@@ -251,6 +251,11 @@ Les guides de référence se trouvent dans [.github/skills/](.github/skills/) : 
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
 
+### 2026-12-10 — Optimisation de la fluidité
+- `Engine` adapte la résolution : le pixel ratio (plafonné à `engine.maxPixelRatio`) baisse par paliers jusqu'à `engine.minPixelRatio` tant que la moyenne passe sous `engine.minFps`. Il ne remonte jamais.
+- Le GTAO est calculé à `ambientOcclusion.resolutionScale` de l'écran (passe G-buffer comprise), avec moins d'échantillons AO et de débruitage.
+- Ombres en 1024² (flou conservé en divisant `shadowRadius` par deux) ; sphères du feuillage, galets et troncs allégés en segments.
+
 ### 2026-12-10 — Direction artistique « pâte à modeler »
 - Nouveau dossier `game/rendering/` : `createClayMaterial` (relief procédural injecté via `onBeforeCompile`, sans UV ni texture) et `createAmbientOcclusion` (GTAO).
 - `GameScene.effects?` : une scène peut fournir ses passes de post-processing ; `Engine` les installe via `renderer.setEffects()` (sans `EffectComposer`).
