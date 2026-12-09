@@ -4,14 +4,18 @@ import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { ITEM_IDS } from "@/game/items/catalog";
 import { ActionBar } from "./ActionBar";
+import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import type { Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
+import { ScreenEffects } from "./ScreenEffects";
 import { Toast } from "./Toast";
 
 /** UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open. */
 export class Overlay implements Disposable {
+  private readonly screenEffects: ScreenEffects;
+  private readonly health: HealthBar;
   private readonly hud: Hud;
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
@@ -22,6 +26,9 @@ export class Overlay implements Disposable {
 
   constructor(container: HTMLElement, events: GameEventBus, keyboard: KeyboardInput, controls = GAME_CONFIG.controls) {
     const close = () => this.show(null);
+    // Mounted first so the full-screen layers stay below the HUD.
+    this.screenEffects = new ScreenEffects(container, events);
+    this.health = new HealthBar(container, events);
     this.hud = new Hud(container, events);
     this.shop = new ShopPanel(container, events, close, controls);
     this.inventory = new InventoryPanel(container, events, close, controls);
@@ -39,6 +46,8 @@ export class Overlay implements Disposable {
 
   dispose(): void {
     for (const unbind of this.unbindKeys) unbind();
+    this.screenEffects.dispose();
+    this.health.dispose();
     this.hud.dispose();
     this.actionBar.dispose();
     this.toast.dispose();

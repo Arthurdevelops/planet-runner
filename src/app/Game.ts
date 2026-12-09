@@ -8,6 +8,7 @@ import { PlanetScene } from "@/scenes/PlanetScene";
 import { Overlay } from "@/ui/Overlay";
 import type { GameEvents } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
+import { HealthState } from "@/game/state/HealthState";
 import { InventoryState } from "@/game/state/InventoryState";
 import { WalletState } from "@/game/state/WalletState";
 
@@ -26,6 +27,7 @@ export class Game implements Disposable {
   private readonly keyboard: KeyboardInput;
   private readonly wallet: WalletState;
   private readonly inventory: InventoryState;
+  private readonly health: HealthState;
   private readonly shop: Shop;
   private readonly overlay: Overlay;
 
@@ -35,6 +37,7 @@ export class Game implements Disposable {
     this.keyboard = new KeyboardInput();
     this.wallet = new WalletState(this.events);
     this.inventory = new InventoryState(this.events);
+    this.health = new HealthState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard);
   }
@@ -56,6 +59,7 @@ export class Game implements Disposable {
     this.overlay.dispose();
     this.shop.dispose();
     this.inventory.dispose();
+    this.health.dispose();
     this.wallet.dispose();
     this.keyboard.dispose();
     this.pointer.dispose();

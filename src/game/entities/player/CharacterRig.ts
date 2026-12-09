@@ -4,6 +4,10 @@ import { createClayMaterial } from "@/game/rendering/clayMaterial";
 
 /** Arm pitch (radians) of the carrying pose: forearms held out in front of the chest. */
 const CARRY_ARM_PITCH = -1.15;
+/** Seconds of the backward jolt when bitten. */
+const FLINCH_DURATION = 0.3;
+/** Lift of the lying body so the torso rests on the ground instead of sinking into it. */
+const LYING_LIFT = 0.3;
 
 /** Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later. */
 export class CharacterRig {
@@ -20,6 +24,10 @@ export class CharacterRig {
   private carrying = false;
   /** 0 = arms swinging, 1 = carrying pose; eased so the pose change is smooth. */
   private carryBlend = 0;
+  private sleeping = false;
+  /** 0 = standing, 1 = lying on the back; eased like the carry pose. */
+  private sleepBlend = 0;
+  private flinchTime = 0;
 
   constructor(config = GAME_CONFIG.character) {
     const skin = createClayMaterial({ color: config.skinColor });
@@ -69,12 +77,24 @@ export class CharacterRig {
     this.carrying = object !== null;
   }
 
+  setSleeping(sleeping: boolean): void {
+    this.sleeping = sleeping;
+  }
+
+  /** Short backward jolt (bitten). */
+  flinch(): void {
+    this.flinchTime = FLINCH_DURATION;
+  }
+
   /** @param run normalized running intensity, 0 (idle) to 1 (full speed) */
   animate(dt: number, run: number, speed: number): void {
     this.runPhase += dt * (4 + speed * 1.6);
     const swing = Math.sin(this.runPhase) * 0.9 * run;
     this.carryBlend = THREE.MathUtils.damp(this.carryBlend, this.carrying ? 1 : 0, 10, dt);
     const carry = this.carryBlend;
+    this.sleepBlend = THREE.MathUtils.damp(this.sleepBlend, this.sleeping ? 1 : 0, 6, dt);
+    this.flinchTime = Math.max(0, this.flinchTime - dt);
+    const flinch = Math.sin((this.flinchTime / FLINCH_DURATION) * Math.PI) * 0.4;
 
     this.leftLeg.rotation.x = swing;
     this.rightLeg.rotation.x = -swing;
@@ -83,8 +103,11 @@ export class CharacterRig {
     // Hands come together around the carried object.
     this.leftArm.rotation.z = 0.25 * carry;
     this.rightArm.rotation.z = -0.25 * carry;
-    this.body.position.y = Math.abs(Math.sin(this.runPhase)) * 0.12 * run;
-    this.body.rotation.x = 0.18 * run * (1 - 0.5 * carry);
+    const bob = Math.abs(Math.sin(this.runPhase)) * 0.12 * run;
+    const lean = 0.18 * run * (1 - 0.5 * carry) - flinch;
+    // Lying down = tipping backward around the feet, onto the back.
+    this.body.position.y = THREE.MathUtils.lerp(bob, LYING_LIFT, this.sleepBlend);
+    this.body.rotation.x = THREE.MathUtils.lerp(lean, -Math.PI / 2, this.sleepBlend);
   }
 
   private addLimb(radius: number, length: number, material: THREE.Material, x: number, y: number): THREE.Group {

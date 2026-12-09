@@ -40,6 +40,41 @@ export const GAME_CONFIG = {
     acceleration: 10, // damping factor toward the target speed
     stopDistance: 0.5,
     colliderRadius: 0.35,
+    knockbackSpeed: 9, // initial push speed when bitten, world units per second
+    knockbackDamping: 7, // how fast the push fades
+  },
+  health: {
+    max: 100,
+    faintRecovery: 50, // health on waking up after fainting
+  },
+  wolves: {
+    count: 6,
+    spawnClearance: 0.7, // radians kept free of wolves around the player's spawn point
+    colliderRadius: 0.4,
+    wanderSpeed: 1.3,
+    wanderTurnRate: 0.9, // max radians per second while roaming
+    chaseSpeed: 5.2, // below the player's maxSpeed: running away always works
+    turnSpeed: 5,
+    acceleration: 6,
+    aggroRadius: 6, // the player gets noticed inside this distance
+    loseRadius: 11, // and lost beyond it
+    attackRange: 1.7, // distance at which the wolf crouches before leaping
+    windupDuration: 0.45, // crouch time: the player's window to dodge
+    lungeSpeed: 9,
+    lungeDuration: 0.22,
+    hitRange: 1.1, // the leap bites if the player is this close during it
+    damage: 15,
+    attackCooldown: 1.1,
+    calmDuration: 4, // seconds wolves leave the player alone after waking up
+    furColor: 0x8e8fa3,
+    bellyColor: 0xd9d4e0,
+    noseColor: 0x2a2320,
+    eyeColor: 0xffc145,
+  },
+  sleep: {
+    tentReach: 0.9, // extra distance from a tent's footprint within which the player can sleep
+    tentDuration: 3, // seconds
+    faintDuration: 3.5,
   },
   character: {
     skinColor: 0xffd9bd,
@@ -98,6 +133,7 @@ export const GAME_CONFIG = {
     inventory: "i",
     place: "e",
     stow: "r",
+    sleep: "f",
     close: "Escape",
   },
   /** Buyable items; key order is the display order in the shop. */

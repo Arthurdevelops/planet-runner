@@ -8,10 +8,12 @@ import { disposeObject3D } from "@/core/utils/dispose";
 import { FollowCamera } from "@/game/camera/FollowCamera";
 import { GemField } from "@/game/entities/collectibles/GemField";
 import { Player } from "@/game/entities/player/Player";
+import { WolfPack } from "@/game/entities/wolves/WolfPack";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
 import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
 import { PointerTargeting } from "@/game/systems/PointerTargeting";
+import { Sleep } from "@/game/systems/Sleep";
 import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
 import { Planet } from "@/game/world/planet/Planet";
@@ -45,6 +47,8 @@ export class PlanetScene implements GameScene {
     const followCamera = new FollowCamera(this.camera, player);
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
+    const wolves = new WolfPack(planet, player, events);
+    const sleep = new Sleep(player, keyboard, events);
     const gems = new GemField(planet.radius, player, events);
     const lighting = new Lighting(player, followCamera);
 
@@ -52,17 +56,18 @@ export class PlanetScene implements GameScene {
       planet.group,
       player.object,
       placement.group,
+      wolves.group,
       gems.group,
       targeting.marker,
       lighting.group,
       createStarfield(),
     );
 
-    this.systems = [targeting, player, placement, followCamera, gems, lighting];
+    this.systems = [targeting, player, placement, wolves, sleep, followCamera, gems, lighting];
 
     const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
     this.effects = [ambientOcclusion];
-    this.disposables = [placement, ambientOcclusion];
+    this.disposables = [placement, sleep, ambientOcclusion];
   }
 
   update(frame: FrameContext): void {

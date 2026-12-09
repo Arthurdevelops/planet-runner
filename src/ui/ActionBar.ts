@@ -12,6 +12,7 @@ export class ActionBar implements Disposable {
   private readonly carryGroup = el("span", "action-bar__group");
   private readonly place: HTMLElement;
   private readonly placeLabel = el("span", undefined, "Poser");
+  private readonly sleep: HTMLElement;
   private readonly close: HTMLElement;
   private readonly unsubscribers: (() => void)[];
 
@@ -19,11 +20,16 @@ export class ActionBar implements Disposable {
     this.place = action(controls.place, this.placeLabel);
     this.carryGroup.append(this.held, this.place, action(controls.stow, "Ranger"), el("span", "action-bar__sep"));
 
+    this.sleep = action(controls.sleep, "Dormir");
+    this.sleep.classList.add("action--highlight");
+    this.sleep.hidden = true;
+
     const move = el("span", "action");
     move.append(icon(MOUSE_ICON, "action__icon"), "Se déplacer");
     this.close = action(controls.close, "Fermer");
     this.root.append(
       this.carryGroup,
+      this.sleep,
       move,
       action(controls.shop, "Boutique"),
       action(controls.inventory, "Inventaire"),
@@ -39,6 +45,7 @@ export class ActionBar implements Disposable {
         this.place.classList.toggle("action--disabled", !canPlace);
         this.placeLabel.textContent = canPlace ? "Poser" : "Pas de place ici";
       }),
+      events.on("sleep:changed", ({ canSleep }) => (this.sleep.hidden = !canSleep)),
     ];
   }
 
