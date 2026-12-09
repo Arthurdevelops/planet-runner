@@ -1,7 +1,9 @@
 /** Every gameplay and rendering tunable lives here, so balancing never requires touching logic. */
 export const GAME_CONFIG = {
   engine: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5, // Retina at 2× costs ~1.8× more pixels for little visible gain
+    minPixelRatio: 1, // floor of the adaptive resolution
+    minFps: 50, // below this for a whole second, the pixel ratio steps down
     maxDelta: 0.05, // seconds; clamps huge frames (tab switch, breakpoint)
   },
   world: {
@@ -96,16 +98,18 @@ export const GAME_CONFIG = {
     hemisphereIntensity: 1.5,
     sunColor: 0xffe4c8,
     sunIntensity: 2.4,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     shadowExtent: 18,
-    shadowRadius: 6, // widens the PCF filter for soft, diffuse shadow edges
+    shadowRadius: 3, // in shadow-map texels: widens the PCF filter for soft, diffuse shadow edges
   },
   ambientOcclusion: {
     enabled: true,
+    resolutionScale: 0.5, // AO is a soft gradient: half resolution is indistinguishable and ~4× cheaper
     radius: 0.6, // world units
     thickness: 1.2,
     intensity: 0.9,
-    samples: 16,
+    samples: 8,
+    denoiseSamples: 8,
   },
   gems: {
     count: 15,
