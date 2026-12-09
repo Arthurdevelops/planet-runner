@@ -12,7 +12,7 @@ export class Planet {
   /** The walkable surface, used for raycasting. */
   readonly ground: THREE.Mesh;
   readonly radius: number;
-  readonly obstacles: Obstacle[];
+  private readonly obstacleList: Obstacle[];
 
   constructor(config = GAME_CONFIG.planet) {
     this.radius = config.radius;
@@ -27,7 +27,7 @@ export class Planet {
       colliderRadius: config.treeColliderRadius,
     });
     this.group.add(...trees.meshes);
-    this.obstacles = trees.obstacles;
+    this.obstacleList = trees.obstacles;
 
     const rocks = createRocks({
       radius: config.radius,
@@ -36,6 +36,15 @@ export class Planet {
       clearance: config.spawnClearance * 0.6,
     });
     this.group.add(rocks);
+  }
+
+  get obstacles(): readonly Obstacle[] {
+    return this.obstacleList;
+  }
+
+  /** Registers a blocker added at runtime (e.g. an item placed by the player). */
+  addObstacle(obstacle: Obstacle): void {
+    this.obstacleList.push(obstacle);
   }
 }
 

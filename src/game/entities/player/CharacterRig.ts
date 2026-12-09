@@ -1,5 +1,8 @@
 import * as THREE from "three";
 
+/** Arm pitch (radians) of the carrying pose: forearms held out in front of the chest. */
+const CARRY_ARM_PITCH = -1.15;
+
 /** Procedural low-poly humanoid with a code-driven run cycle. Swap for a glTF rig later. */
 export class CharacterRig {
   readonly root = new THREE.Group();
@@ -9,7 +12,12 @@ export class CharacterRig {
   private readonly rightLeg: THREE.Group;
   private readonly leftArm: THREE.Group;
   private readonly rightArm: THREE.Group;
+  /** Attachment point of carried objects, in front of the chest; follows the body's bob and lean. */
+  private readonly carrySocket = new THREE.Group();
   private runPhase = 0;
+  private carrying = false;
+  /** 0 = arms swinging, 1 = carrying pose; eased so the pose change is smooth. */
+  private carryBlend = 0;
 
   constructor() {
     const skin = new THREE.MeshStandardMaterial({ color: 0xffd7b0, roughness: 0.7 });
@@ -38,20 +46,34 @@ export class CharacterRig {
     this.body.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) child.castShadow = true;
     });
+    this.carrySocket.position.set(0, 0.98, 0.5);
+    this.body.add(this.carrySocket);
     this.root.add(this.body);
+  }
+
+  /** Replaces the carried object (null empties the arms). */
+  carry(object: THREE.Object3D | null): void {
+    this.carrySocket.clear();
+    if (object) this.carrySocket.add(object);
+    this.carrying = object !== null;
   }
 
   /** @param run normalized running intensity, 0 (idle) to 1 (full speed) */
   animate(dt: number, run: number, speed: number): void {
     this.runPhase += dt * (4 + speed * 1.6);
     const swing = Math.sin(this.runPhase) * 0.9 * run;
+    this.carryBlend = THREE.MathUtils.damp(this.carryBlend, this.carrying ? 1 : 0, 10, dt);
+    const carry = this.carryBlend;
 
     this.leftLeg.rotation.x = swing;
     this.rightLeg.rotation.x = -swing;
-    this.leftArm.rotation.x = -swing * 0.8;
-    this.rightArm.rotation.x = swing * 0.8;
+    this.leftArm.rotation.x = THREE.MathUtils.lerp(-swing * 0.8, CARRY_ARM_PITCH + swing * 0.08, carry);
+    this.rightArm.rotation.x = THREE.MathUtils.lerp(swing * 0.8, CARRY_ARM_PITCH - swing * 0.08, carry);
+    // Hands come together around the carried object.
+    this.leftArm.rotation.z = 0.25 * carry;
+    this.rightArm.rotation.z = -0.25 * carry;
     this.body.position.y = Math.abs(Math.sin(this.runPhase)) * 0.12 * run;
-    this.body.rotation.x = 0.18 * run;
+    this.body.rotation.x = 0.18 * run * (1 - 0.5 * carry);
   }
 
   private addLimb(radius: number, length: number, material: THREE.Material, x: number, y: number): THREE.Group {

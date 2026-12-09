@@ -1,21 +1,25 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { GameScene } from "@/core/GameScene";
+import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PointerInput } from "@/core/input/PointerInput";
-import type { FrameContext, Updatable } from "@/core/types";
+import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { FollowCamera } from "@/game/camera/FollowCamera";
 import { GemField } from "@/game/entities/collectibles/GemField";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus } from "@/game/events/GameEvents";
+import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
 import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
 import { Planet } from "@/game/world/planet/Planet";
 
 export interface PlanetSceneDeps {
-  input: PointerInput;
+  pointer: PointerInput;
+  keyboard: KeyboardInput;
   events: GameEventBus;
+  inventory: HeldItemStore;
 }
 
 /** Composition root of the planet level: builds the world, wires dependencies, orders updates. */
@@ -25,8 +29,10 @@ export class PlanetScene implements GameScene {
 
   /** Run in this exact order every frame: input → simulation → camera → effects. */
   private readonly systems: Updatable[];
+  /** Objects holding listeners or subscriptions, released with the scene. */
+  private readonly disposables: Disposable[];
 
-  constructor({ input, events }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory }: PlanetSceneDeps) {
     const { world, camera: cameraConfig } = GAME_CONFIG;
     this.scene.background = new THREE.Color(world.background);
     this.scene.fog = new THREE.Fog(world.background, world.fogNear, world.fogFar);
@@ -35,20 +41,23 @@ export class PlanetScene implements GameScene {
     const planet = new Planet();
     const player = new Player(planet);
     const followCamera = new FollowCamera(this.camera, player);
-    const targeting = new PointerTargeting(input, this.camera, planet.ground, player);
+    const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player);
+    const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const gems = new GemField(planet.radius, player, events);
     const lighting = new Lighting(player, followCamera);
 
     this.scene.add(
       planet.group,
       player.object,
+      placement.group,
       gems.group,
       targeting.marker,
       lighting.group,
       createStarfield(),
     );
 
-    this.systems = [targeting, player, followCamera, gems, lighting];
+    this.systems = [targeting, player, placement, followCamera, gems, lighting];
+    this.disposables = [placement];
   }
 
   update(frame: FrameContext): void {
@@ -61,6 +70,7 @@ export class PlanetScene implements GameScene {
   }
 
   dispose(): void {
+    for (const disposable of this.disposables) disposable.dispose();
     disposeObject3D(this.scene);
     this.scene.clear();
   }
