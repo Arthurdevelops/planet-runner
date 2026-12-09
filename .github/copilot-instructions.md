@@ -24,7 +24,7 @@ Jeu three.js (r186) en Vite + TypeScript strict. Projet destiné à grossir : pr
 
 ## three.js
 
-- Rester sur three.js r186 et suivre les skills de `.github/skills/threejs-*` (Timer plutôt que Clock, `setAnimationLoop`, `PCFShadowMap`, imports `three/addons/...`).
+- Rester sur three.js r186 et suivre les skills de `.claude/skills/threejs-*` (Timer plutôt que Clock, `setAnimationLoop`, `PCFShadowMap`, imports `three/addons/...`).
 
 ## Validation
 
