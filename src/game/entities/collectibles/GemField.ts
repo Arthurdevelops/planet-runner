@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { FrameContext, Updatable } from "@/core/types";
+import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { placeOnSphere } from "@/math/sphere";
 import type { GameEventBus } from "@/game/events/GameEvents";
 
@@ -26,14 +27,15 @@ export class GemField implements Updatable {
     private readonly events: GameEventBus,
     private readonly config = GAME_CONFIG.gems,
   ) {
-    const geometry = new THREE.OctahedronGeometry(0.35, 0);
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x4cc9f0,
-      emissive: 0x1d6fa5,
-      emissiveIntensity: 0.8,
-      metalness: 0.2,
-      roughness: 0.25,
-      flatShading: true,
+    const geometry = createGemGeometry();
+    // Glossy coat over the clay: the gems read as varnished candy against the matte world.
+    const material = createClayMaterial({
+      color: config.color,
+      emissive: config.emissive,
+      emissiveIntensity: config.emissiveIntensity,
+      roughness: config.roughness,
+      clearcoat: config.clearcoat,
+      clearcoatRoughness: config.clearcoatRoughness,
     });
     for (let i = 0; i < config.count; i++) {
       const mesh = new THREE.Mesh(geometry, material);
@@ -63,4 +65,21 @@ export class GemField implements Updatable {
     placeOnSphere(gem.mesh, this.direction.randomDirection(), this.planetRadius, this.config.altitude);
     gem.baseHeight = gem.mesh.position.length();
   }
+}
+
+/** A chunky diamond with thick rounded bevels, as if cut from a slab of clay. */
+function createGemGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape()
+    .moveTo(0, 0.36)
+    .lineTo(0.24, 0)
+    .lineTo(0, -0.36)
+    .lineTo(-0.24, 0)
+    .closePath();
+  return new THREE.ExtrudeGeometry(shape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.09,
+    bevelSize: 0.08,
+    bevelSegments: 6,
+  }).center();
 }

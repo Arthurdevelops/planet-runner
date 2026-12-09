@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { placeOnSphere, randomDirectionAwayFrom } from "@/math/sphere";
 
 /** Circular blocker on the planet surface (world space). */
@@ -17,34 +19,48 @@ interface ScatterOptions {
 
 interface TreeOptions extends ScatterOptions {
   colliderRadius: number;
+  trunkColor: number;
+  foliageColors: readonly number[];
+}
+
+interface RockOptions extends ScatterOptions {
+  colors: readonly number[];
 }
 
 export function createTrees(options: TreeOptions): { meshes: THREE.InstancedMesh[]; obstacles: Obstacle[] } {
-  const { radius, count, avoid, clearance, colliderRadius } = options;
+  const { radius, count, avoid, clearance, colliderRadius, trunkColor, foliageColors } = options;
   const trunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.15, 0.22, 1.2, 6).translate(0, 0.6, 0),
-    new THREE.MeshStandardMaterial({ color: 0x7a4e2d, roughness: 1, flatShading: true }),
+    new THREE.CapsuleGeometry(0.16, 0.7, 6, 12).translate(0, 0.45, 0),
+    createClayMaterial({ color: trunkColor }),
     count,
   );
-  const leaves = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.9, 2.2, 7).translate(0, 2.2, 0),
-    new THREE.MeshStandardMaterial({ color: 0x2f7d4a, roughness: 0.9, flatShading: true }),
+  // Foliage is a cluster of squashed balls, like a lump of clay pressed together by hand.
+  const foliage = new THREE.InstancedMesh(
+    mergeGeometries([
+      new THREE.SphereGeometry(0.72, 24, 16).translate(0, 1.6, 0),
+      new THREE.SphereGeometry(0.5, 20, 14).translate(0.5, 1.25, 0.12),
+      new THREE.SphereGeometry(0.46, 20, 14).translate(-0.42, 1.3, -0.2),
+      new THREE.SphereGeometry(0.42, 20, 14).translate(0.05, 2.15, -0.05),
+    ]),
+    createClayMaterial({ sheenColor: 0xe4f5d6 }),
     count,
   );
 
   const dummy = new THREE.Object3D();
   const direction = new THREE.Vector3();
+  const color = new THREE.Color();
   const obstacles: Obstacle[] = [];
   for (let i = 0; i < count; i++) {
     placeOnSphere(dummy, randomDirectionAwayFrom(avoid, clearance, direction), radius);
-    dummy.scale.setScalar(THREE.MathUtils.randFloat(0.8, 1.4));
+    dummy.scale.setScalar(THREE.MathUtils.randFloat(0.8, 1.3));
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    leaves.setMatrixAt(i, dummy.matrix);
+    foliage.setMatrixAt(i, dummy.matrix);
+    foliage.setColorAt(i, color.set(foliageColors[i % foliageColors.length]));
     obstacles.push({ position: dummy.position.clone(), radius: colliderRadius });
   }
 
-  const meshes = [trunks, leaves];
+  const meshes = [trunks, foliage];
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;
     // Instances span the whole planet, so the bounding sphere must be recomputed or they get culled.
@@ -53,26 +69,29 @@ export function createTrees(options: TreeOptions): { meshes: THREE.InstancedMesh
   return { meshes, obstacles };
 }
 
-export function createRocks(options: ScatterOptions): THREE.InstancedMesh {
-  const { radius, count, avoid, clearance } = options;
+export function createRocks(options: RockOptions): THREE.InstancedMesh {
+  const { radius, count, avoid, clearance, colors } = options;
   const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(0.35, 0),
-    new THREE.MeshStandardMaterial({ color: 0x8a8f99, roughness: 1, flatShading: true }),
+    new THREE.SphereGeometry(0.35, 20, 14),
+    createClayMaterial({ sheenColor: 0xf4eee8 }),
     count,
   );
   rocks.castShadow = rocks.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const direction = new THREE.Vector3();
+  const color = new THREE.Color();
   for (let i = 0; i < count; i++) {
     placeOnSphere(dummy, randomDirectionAwayFrom(avoid, clearance, direction), radius, 0.05);
+    // Flattened pebbles.
     dummy.scale.set(
-      THREE.MathUtils.randFloat(0.6, 1.4),
-      THREE.MathUtils.randFloat(0.4, 0.9),
-      THREE.MathUtils.randFloat(0.6, 1.4),
+      THREE.MathUtils.randFloat(0.7, 1.4),
+      THREE.MathUtils.randFloat(0.4, 0.7),
+      THREE.MathUtils.randFloat(0.7, 1.4),
     );
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
+    rocks.setColorAt(i, color.set(colors[i % colors.length]));
   }
   rocks.computeBoundingSphere();
   return rocks;

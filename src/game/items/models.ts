@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import type { ItemId } from "./catalog";
 
 /** A buildable item's visual. Origin sits on the ground, +Y is up and +Z is the front. */
@@ -32,7 +33,7 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
 function createCampfire(): ItemModel {
   const object = new THREE.Group();
 
-  const stone = new THREE.MeshStandardMaterial({ color: 0x8a8f99, roughness: 1, flatShading: true });
+  const stone = createClayMaterial({ color: 0x8a8f99, roughness: 1 });
   const stoneGeometry = new THREE.DodecahedronGeometry(0.11, 0);
   const stones = 9;
   for (let i = 0; i < stones; i++) {
@@ -52,7 +53,7 @@ function createCampfire(): ItemModel {
   object.add(embers);
 
   // Logs leaning against each other like a teepee.
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9, flatShading: true });
+  const wood = createClayMaterial({ color: 0x6b4226, roughness: 0.9 });
   const logGeometry = new THREE.CylinderGeometry(0.045, 0.06, 0.62, 6);
   const base = new THREE.Vector3();
   const top = new THREE.Vector3();
@@ -102,7 +103,7 @@ function createTent(): ItemModel {
   shape.closePath();
   const canvas = new THREE.Mesh(
     new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2),
-    new THREE.MeshStandardMaterial({ color: 0xe76f51, roughness: 0.85, flatShading: true }),
+    createClayMaterial({ color: 0xe76f51, roughness: 0.85 }),
   );
 
   const doorShape = new THREE.Shape();
@@ -112,11 +113,11 @@ function createTent(): ItemModel {
   doorShape.closePath();
   const door = new THREE.Mesh(
     new THREE.ShapeGeometry(doorShape),
-    new THREE.MeshStandardMaterial({ color: 0x3a1f1a, roughness: 1 }),
+    createClayMaterial({ color: 0x3a1f1a, roughness: 1 }),
   );
   door.position.z = depth / 2 + 0.005;
 
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4e2d, roughness: 0.9 });
+  const wood = createClayMaterial({ color: 0x7a4e2d, roughness: 0.9 });
   const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, depth + 0.3, 6).rotateX(Math.PI / 2), wood);
   ridge.position.y = height;
   const poleGeometry = new THREE.CylinderGeometry(0.03, 0.03, height + 0.12, 6).translate(0, (height + 0.12) / 2, 0);
@@ -128,7 +129,7 @@ function createTent(): ItemModel {
 
   const groundSheet = new THREE.Mesh(
     new THREE.BoxGeometry(halfWidth * 2 + 0.2, 0.03, depth + 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x3d405b, roughness: 1 }),
+    createClayMaterial({ color: 0x3d405b, roughness: 1 }),
   );
   groundSheet.position.set(0, 0.015, 0.1);
 
@@ -138,8 +139,8 @@ function createTent(): ItemModel {
 
 function createChair(): ItemModel {
   const object = new THREE.Group();
-  const fabric = new THREE.MeshStandardMaterial({ color: 0x2a9d8f, roughness: 0.8 });
-  const frame = new THREE.MeshStandardMaterial({ color: 0x2b2d42, roughness: 0.4, metalness: 0.5 });
+  const fabric = createClayMaterial({ color: 0x2a9d8f, roughness: 0.8 });
+  const frame = createClayMaterial({ color: 0x2b2d42, roughness: 0.4, metalness: 0.5 });
 
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.45), fabric);
   seat.position.y = 0.42;

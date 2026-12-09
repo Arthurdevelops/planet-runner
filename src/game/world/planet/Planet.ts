@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
+import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { createRocks, createTrees, type Obstacle } from "./props";
 
 export type { Obstacle };
@@ -16,7 +17,7 @@ export class Planet {
 
   constructor(config = GAME_CONFIG.planet) {
     this.radius = config.radius;
-    this.ground = createGround(config.radius, config.detail, config.color);
+    this.ground = createGround(config.radius, config.detail, config.colors);
     this.group.add(this.ground);
 
     const trees = createTrees({
@@ -25,6 +26,8 @@ export class Planet {
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance,
       colliderRadius: config.treeColliderRadius,
+      trunkColor: config.trunkColor,
+      foliageColors: config.foliageColors,
     });
     this.group.add(...trees.meshes);
     this.obstacleList = trees.obstacles;
@@ -34,6 +37,7 @@ export class Planet {
       count: config.rockCount,
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance * 0.6,
+      colors: config.rockColors,
     });
     this.group.add(rocks);
   }
@@ -48,21 +52,25 @@ export class Planet {
   }
 }
 
-function createGround(radius: number, detail: number, color: number): THREE.Mesh {
-  // Non-indexed geometry: one random tint per triangle gives a low-poly look.
+function createGround(radius: number, detail: number, colors: readonly [number, number]): THREE.Mesh {
+  // Smooth vertex-color patches: two clay tones blended by a few low-frequency waves over the sphere.
   const geometry = new THREE.IcosahedronGeometry(radius, detail);
-  const colors: number[] = [];
-  const base = new THREE.Color(color);
+  const position = geometry.attributes.position;
+  const [colorA, colorB] = colors.map((color) => new THREE.Color(color));
   const tint = new THREE.Color();
-  for (let i = 0; i < geometry.attributes.position.count; i += 3) {
-    tint.copy(base).offsetHSL((Math.random() - 0.5) * 0.04, 0, (Math.random() - 0.5) * 0.08);
-    for (let v = 0; v < 3; v++) colors.push(tint.r, tint.g, tint.b);
+  const data = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) / radius;
+    const y = position.getY(i) / radius;
+    const z = position.getZ(i) / radius;
+    const wave = Math.sin(x * 4.1 + 1.3) * Math.cos(y * 3.7) + Math.sin(z * 5.3 + x * 2.1);
+    tint.lerpColors(colorA, colorB, THREE.MathUtils.clamp(0.5 + wave * 0.3, 0, 1)).toArray(data, i * 3);
   }
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(data, 3));
 
   const ground = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }),
+    createClayMaterial({ vertexColors: true, sheenColor: colorB.clone().lerp(new THREE.Color(0xffffff), 0.5) }),
   );
   ground.receiveShadow = true;
   return ground;

@@ -24,11 +24,12 @@ export class Lighting implements Updatable {
     private readonly heading: ViewHeading,
     config = GAME_CONFIG.lighting,
   ) {
-    this.group.add(new THREE.HemisphereLight(0xcfe8ff, 0x3b2f2a, config.hemisphereIntensity));
+    this.group.add(new THREE.HemisphereLight(config.skyColor, config.groundColor, config.hemisphereIntensity));
 
-    this.sun = new THREE.DirectionalLight(0xfff1d6, config.sunIntensity);
+    this.sun = new THREE.DirectionalLight(config.sunColor, config.sunIntensity);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    this.sun.shadow.radius = config.shadowRadius;
     const camera = this.sun.shadow.camera;
     camera.left = camera.bottom = -config.shadowExtent;
     camera.right = camera.top = config.shadowExtent;

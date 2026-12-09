@@ -9,6 +9,7 @@ import { FollowCamera } from "@/game/camera/FollowCamera";
 import { GemField } from "@/game/entities/collectibles/GemField";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus } from "@/game/events/GameEvents";
+import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
 import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
 import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Lighting } from "@/game/world/environment/Lighting";
@@ -26,10 +27,11 @@ export interface PlanetSceneDeps {
 export class PlanetScene implements GameScene {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
+  readonly effects: THREE.Effect[];
 
   /** Run in this exact order every frame: input → simulation → camera → effects. */
   private readonly systems: Updatable[];
-  /** Objects holding listeners or subscriptions, released with the scene. */
+  /** Objects holding listeners, subscriptions or GPU resources outside the graph, released with the scene. */
   private readonly disposables: Disposable[];
 
   constructor({ pointer, keyboard, events, inventory }: PlanetSceneDeps) {
@@ -57,7 +59,10 @@ export class PlanetScene implements GameScene {
     );
 
     this.systems = [targeting, player, placement, followCamera, gems, lighting];
-    this.disposables = [placement];
+
+    const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
+    this.effects = [ambientOcclusion];
+    this.disposables = [placement, ambientOcclusion];
   }
 
   update(frame: FrameContext): void {

@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { GAME_CONFIG } from "@/config/game.config";
+import { createClayMaterial } from "@/game/rendering/clayMaterial";
 
 /** Arm pitch (radians) of the carrying pose: forearms held out in front of the chest. */
 const CARRY_ARM_PITCH = -1.15;
 
-/** Procedural low-poly humanoid with a code-driven run cycle. Swap for a glTF rig later. */
+/** Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later. */
 export class CharacterRig {
   readonly root = new THREE.Group();
 
@@ -19,29 +21,38 @@ export class CharacterRig {
   /** 0 = arms swinging, 1 = carrying pose; eased so the pose change is smooth. */
   private carryBlend = 0;
 
-  constructor() {
-    const skin = new THREE.MeshStandardMaterial({ color: 0xffd7b0, roughness: 0.7 });
-    const shirt = new THREE.MeshStandardMaterial({ color: 0xff6b35, roughness: 0.6 });
-    const pants = new THREE.MeshStandardMaterial({ color: 0x2b4c7e, roughness: 0.8 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4 });
+  constructor(config = GAME_CONFIG.character) {
+    const skin = createClayMaterial({ color: config.skinColor });
+    const shirt = createClayMaterial({ color: config.shirtColor });
+    const pants = createClayMaterial({ color: config.pantsColor });
+    const shoes = createClayMaterial({ color: config.shoeColor });
+    // Glossy beads pressed into the clay.
+    const eyes = createClayMaterial({ color: config.eyeColor, roughness: 0.25, clearcoat: 1 });
 
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.4, 4, 12), shirt);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.38, 8, 20), shirt);
     torso.position.y = 1.1;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 14), skin);
-    head.position.y = 1.68;
-    this.body.add(torso, head);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 28, 20), skin);
+    head.position.y = 1.7;
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), skin);
+    nose.position.set(0, 1.67, 0.29);
+    this.body.add(torso, head, nose);
 
-    const eyeGeometry = new THREE.SphereGeometry(0.04, 8, 6);
-    for (const x of [-0.09, 0.09]) {
-      const eye = new THREE.Mesh(eyeGeometry, dark);
-      eye.position.set(x, 1.72, 0.23);
+    const eyeGeometry = new THREE.SphereGeometry(0.045, 12, 8);
+    for (const x of [-0.1, 0.1]) {
+      const eye = new THREE.Mesh(eyeGeometry, eyes);
+      eye.position.set(x, 1.76, 0.26);
       this.body.add(eye);
     }
 
     this.leftLeg = this.addLimb(0.12, 0.5, pants, -0.14, 0.75);
     this.rightLeg = this.addLimb(0.12, 0.5, pants, 0.14, 0.75);
-    this.leftArm = this.addLimb(0.09, 0.42, skin, -0.4, 1.36);
-    this.rightArm = this.addLimb(0.09, 0.42, skin, 0.4, 1.36);
+    this.leftArm = this.addLimb(0.09, 0.42, skin, -0.42, 1.36);
+    this.rightArm = this.addLimb(0.09, 0.42, skin, 0.42, 1.36);
+    for (const leg of [this.leftLeg, this.rightLeg]) {
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 10).scale(1, 0.6, 1.4), shoes);
+      shoe.position.set(0, -0.72, 0.05);
+      leg.add(shoe);
+    }
 
     this.body.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) child.castShadow = true;

@@ -88,9 +88,9 @@ src/
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
-│   ├── Engine.ts                   # WebGLRenderer, Timer, setAnimationLoop, resize, scène active
+│   ├── Engine.ts                   # WebGLRenderer (sortie half-float), Timer, setAnimationLoop, resize, scène active + ses effets
 │   ├── EventBus.ts                 # pub/sub typé : on / off / emit / clear
-│   ├── GameScene.ts                # interface d'une scène (scene, camera, update, resize, dispose)
+│   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
 │   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif
@@ -113,16 +113,19 @@ src/
 │   ├── entities/
 │   │   ├── player/
 │   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry()
-│   │   │   └── CharacterRig.ts     # modèle procédural + animation de course / pose de portage
+│   │   │   └── CharacterRig.ts     # figurine en pâte à modeler procédurale + animation de course / pose de portage
 │   │   └── collectibles/
 │   │       └── GemField.ts         # gemmes, ramassage → "gem:collected"
 │   ├── world/
 │   │   ├── planet/
 │   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle)
-│   │   │   └── props.ts            # arbres et rochers (InstancedMesh)
+│   │   │   └── props.ts            # arbres en boules et galets (InstancedMesh + couleurs par instance)
 │   │   └── environment/
-│   │       ├── Lighting.ts         # ciel + soleil qui suit le joueur (ombres nettes)
+│   │       ├── Lighting.ts         # ciel + soleil qui suit le joueur (ombres douces)
 │   │       └── Starfield.ts        # ciel étoilé (Points)
+│   ├── rendering/                  # direction artistique « pâte à modeler »
+│   │   ├── clayMaterial.ts         # createClayMaterial : MeshPhysicalMaterial (sheen) + relief procédural (bosses, empreintes)
+│   │   └── ambientOcclusion.ts     # createAmbientOcclusion : GTAOPass configuré
 │   ├── camera/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère
 │   └── systems/
@@ -165,7 +168,7 @@ sequenceDiagram
   S->>C: update → suit position + lastMove du joueur
   S->>G: update → bobbing, ramassage → emit("gem:collected")
   S->>L: update → recentre le soleil et son frustum d'ombre
-  E->>E: renderer.render(scene, camera)
+  E->>E: renderer.render(scene, camera) → effets de la scène (GTAO) → tone mapping
 ```
 
 L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante.
@@ -202,6 +205,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 ### Cycle de vie et mémoire
 
 - `Engine.setScene(next)` appelle `dispose()` sur la scène précédente avant d'activer la suivante.
+- Une scène peut exposer des passes de post-processing dans `effects`. `Engine.setScene` les installe via `renderer.setEffects()` (le renderer les redimensionne lui-même) et les retire avant de disposer la scène ; la scène appelle `dispose()` sur ses passes.
 - Une scène libère **tout son graphe** d'un coup avec `disposeObject3D(scene)`. Chaque ressource partagée n'est libérée qu'une fois. Les entités n'ont donc pas à disposer elles-mêmes leurs géométries ou matériaux.
 - Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement`).
 - Un modèle retiré du graphe en cours de partie (objet tenu puis rangé) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
@@ -213,6 +217,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - Imports : utiliser l'alias `@/` (`@/core/...`, `@/game/...`) entre couches, et des chemins relatifs à l'intérieur d'un même module.
 - Pas d'allocation dans `update()` : réutiliser des vecteurs ou quaternions stockés en champs `private readonly`.
 - three.js r186 : `THREE.Timer` (et non `Clock`), `renderer.setAnimationLoop`, `PCFShadowMap`, imports `three/addons/...`.
+- Direction artistique : tout objet visible du monde utilise `createClayMaterial` (ombrage lisse, pas de `flatShading`) ; les couleurs viennent de `GAME_CONFIG`.
 - `InstancedMesh` pour les objets répétés, avec `computeBoundingSphere()` après le placement des instances.
 - Une classe par fichier, nommée comme le fichier (`PascalCase.ts`). Les modules de fonctions utilisent le `camelCase.ts`.
 - Intentions de l'UI : événement nommé `<domaine>:<action>-requested` (ex. `shop:purchase-requested`), traité par un service ou un état de `game/`, jamais par l'UI elle-même.
@@ -233,6 +238,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
 | Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
 | Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. |
+| Nouvel effet de post-processing | `game/rendering/` : fonction qui crée la passe à partir de la config. L'ajouter aux tableaux `effects` et `disposables` de la scène. Pas d'`OutputPass` : le renderer applique le tone mapping après les effets. |
+| Nouveau matériau ou objet du monde | Utiliser `createClayMaterial({ color, ... })` pour rester cohérent avec la direction artistique. |
 
 ### Skills three.js
 
@@ -243,6 +250,13 @@ Les guides de référence se trouvent dans [.github/skills/](.github/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Direction artistique « pâte à modeler »
+- Nouveau dossier `game/rendering/` : `createClayMaterial` (relief procédural injecté via `onBeforeCompile`, sans UV ni texture) et `createAmbientOcclusion` (GTAO).
+- `GameScene.effects?` : une scène peut fournir ses passes de post-processing ; `Engine` les installe via `renderer.setEffects()` (sans `EffectComposer`).
+- `Engine` crée le renderer avec `outputBufferType: HalfFloatType` (prérequis de `setEffects`) ; le tone mapping est appliqué après les effets.
+- Ombres adoucies (`shadow.radius`), arbres, rochers, gemmes et personnage remodelés en formes arrondies.
+- Nouveaux réglages dans `GAME_CONFIG` : `clay`, `character`, `ambientOcclusion`, couleurs de `planet`, `lighting` et `gems`.
 
 ### 2026-12-09 — Boutique, inventaire et pose d'objets
 - Nouveaux dossiers `game/items/` (catalogue statique et modèles procéduraux), `game/shop/` (service `Shop`) et `ui/panels/` (`Panel`, `ShopPanel`, `InventoryPanel`).

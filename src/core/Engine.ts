@@ -17,7 +17,12 @@ export class Engine implements Disposable {
   private activeScene: GameScene | null = null;
 
   constructor(private readonly options: EngineOptions) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    // Half-float output buffer: enables renderer.setEffects() and keeps HDR values until tone mapping.
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+      outputBufferType: THREE.HalfFloatType,
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, options.maxPixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -35,8 +40,10 @@ export class Engine implements Disposable {
 
   /** Replaces the active scene and disposes the previous one. */
   setScene(next: GameScene): void {
+    this.renderer.setEffects(null);
     this.activeScene?.dispose();
     this.activeScene = next;
+    this.renderer.setEffects(next.effects ?? null);
     next.resize(this.options.container.clientWidth, this.options.container.clientHeight);
   }
 
@@ -52,6 +59,7 @@ export class Engine implements Disposable {
   dispose(): void {
     this.stop();
     window.removeEventListener("resize", this.handleResize);
+    this.renderer.setEffects(null);
     this.activeScene?.dispose();
     this.activeScene = null;
     this.timer.dispose();
