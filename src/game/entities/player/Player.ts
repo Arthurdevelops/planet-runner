@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { FrameContext, Updatable } from "@/core/types";
-import { projectOnTangent } from "@/math/sphere";
+import { projectOnTangent, pushOutOfCircles, turnTowards, walkOnSphere } from "@/math/sphere";
 import type { Planet } from "@/game/world/planet/Planet";
 import { CharacterRig } from "./CharacterRig";
 
@@ -20,14 +20,15 @@ export class Player implements Updatable {
 
   private destination: THREE.Vector3 | null = null;
   private speed = 0;
+  private sleeping = false;
+  /** Tangent push received when bitten, fading over time. */
+  private readonly knockback = new THREE.Vector3();
   private readonly rig = new CharacterRig();
 
   private readonly up = new THREE.Vector3();
   private readonly toTarget = new THREE.Vector3();
-  private readonly axis = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly basis = new THREE.Matrix4();
-  private readonly offset = new THREE.Vector3();
 
   constructor(
     private readonly planet: Planet,
@@ -47,9 +48,36 @@ export class Player implements Updatable {
     return this.config.colliderRadius;
   }
 
+  get asleep(): boolean {
+    return this.sleeping;
+  }
+
   /** Puts `object` in the character's arms (null empties them). Movement is unaffected. */
   carry(object: THREE.Object3D | null): void {
     this.rig.carry(object);
+  }
+
+  /** Stops moving and lies down; `hidden` hides the character (asleep inside a tent). */
+  sleep(hidden: boolean): void {
+    this.sleeping = true;
+    this.knockback.set(0, 0, 0);
+    this.object.visible = !hidden;
+    this.rig.setSleeping(true);
+  }
+
+  wake(): void {
+    this.sleeping = false;
+    this.object.visible = true;
+    this.rig.setSleeping(false);
+  }
+
+  /** Bite reaction: pushed away from `from` and a flinch. Health is handled through events. */
+  takeHit(from: THREE.Vector3): void {
+    const up = this.up.copy(this.position).normalize();
+    projectOnTangent(this.knockback.copy(this.position).sub(from), up);
+    if (this.knockback.lengthSq() < 1e-8) this.knockback.copy(this.forward).negate();
+    this.knockback.setLength(this.config.knockbackSpeed);
+    this.rig.flinch();
   }
 
   update({ dt }: FrameContext): void {
@@ -58,48 +86,31 @@ export class Player implements Updatable {
     const up = this.up.copy(this.position).normalize();
 
     let desiredSpeed = 0;
-    if (this.destination) {
+    if (this.destination && !this.sleeping) {
       const arc = up.angleTo(this.toTarget.copy(this.destination).normalize()) * radius;
       projectOnTangent(this.toTarget.copy(this.destination).sub(this.position), up);
       if (arc > stopDistance && this.toTarget.lengthSq() > 1e-8) {
-        this.turnTowards(this.toTarget.normalize(), up, dt);
+        turnTowards(this.forward, this.toTarget.normalize(), up, this.config.turnSpeed * dt);
         desiredSpeed = maxSpeed * Math.min(1, arc / 2);
       }
     }
     this.speed = THREE.MathUtils.damp(this.speed, desiredSpeed, acceleration, dt);
 
-    // Walk along the great circle: rotate around (up × forward).
-    this.axis.crossVectors(up, this.forward).normalize();
-    this.lastMove.setFromAxisAngle(this.axis, (this.speed * dt) / radius);
-    this.position.applyQuaternion(this.lastMove);
-    this.forward.applyQuaternion(this.lastMove);
+    walkOnSphere(this.position, this.forward, this.speed * dt, radius, this.lastMove);
+    if (this.knockback.lengthSq() > 1e-4) {
+      this.position.addScaledVector(this.knockback, dt);
+      this.knockback.multiplyScalar(Math.exp(-this.config.knockbackDamping * dt));
+    }
 
-    this.resolveCollisions();
+    pushOutOfCircles(this.position, this.config.colliderRadius, this.planet.obstacles);
 
     this.position.setLength(radius);
     up.copy(this.position).normalize();
     projectOnTangent(this.forward, up).normalize();
+    projectOnTangent(this.knockback, up);
 
     this.rig.animate(dt, this.speed / maxSpeed, this.speed);
     this.syncObject();
-  }
-
-  private turnTowards(desired: THREE.Vector3, up: THREE.Vector3, dt: number): void {
-    const angle = this.forward.angleTo(desired);
-    if (angle < 1e-4) return;
-    const sign = Math.sign(this.axis.crossVectors(this.forward, desired).dot(up)) || 1;
-    this.forward.applyAxisAngle(up, sign * Math.min(angle, this.config.turnSpeed * dt));
-  }
-
-  private resolveCollisions(): void {
-    for (const obstacle of this.planet.obstacles) {
-      const minDistance = this.config.colliderRadius + obstacle.radius;
-      this.offset.copy(this.position).sub(obstacle.position);
-      const distance = this.offset.length();
-      if (distance < minDistance && distance > 1e-6) {
-        this.position.copy(obstacle.position).addScaledVector(this.offset, minDistance / distance);
-      }
-    }
   }
 
   private syncObject(): void {

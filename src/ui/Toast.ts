@@ -16,6 +16,9 @@ export class Toast implements Disposable {
     this.unsubscribers = [
       events.on("item:purchased", ({ itemId }) => this.show(`Ajouté à l'inventaire : ${ITEMS[itemId].label}`)),
       events.on("placement:blocked", () => this.show("Pas assez de place ici", true)),
+      events.on("sleep:finished", ({ reason }) =>
+        this.show(reason === "tent" ? "Nuit réparatrice : santé au maximum" : "Vous reprenez vos esprits…"),
+      ),
     ];
   }
 

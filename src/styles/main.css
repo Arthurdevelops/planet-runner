@@ -15,6 +15,9 @@ body {
   --muted: rgba(238, 242, 255, 0.62);
   --gem: #4cc9f0;
   --danger: #ff8a8a;
+  --health: #7ee081;
+  --health-low: #ffc145;
+  --health-critical: #ff6b6b;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -85,7 +88,7 @@ body {
 
 .hud {
   position: absolute;
-  top: 16px;
+  top: 64px;
   left: 16px;
   display: flex;
   align-items: center;
@@ -133,6 +136,175 @@ body {
   40% { transform: scale(0.85); color: #ffd166; }
 }
 
+/* ---------- Health bar ---------- */
+
+.health {
+  --fill: var(--health);
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.health--low {
+  --fill: var(--health-low);
+}
+
+.health--critical {
+  --fill: var(--health-critical);
+}
+
+.health__heart svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: var(--health-critical);
+  filter: drop-shadow(0 0 6px rgba(255, 107, 107, 0.55));
+}
+
+.health--critical .health__heart {
+  animation: heart-beat 0.9s ease-in-out infinite;
+}
+
+.health__track {
+  position: relative;
+  width: 168px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.health__fill,
+.health__chip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
+.health__fill {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fill) 70%, white), var(--fill));
+  transition: width 0.25s var(--ease-out), background 0.3s;
+}
+
+/* Lags behind the fill on damage, so the lost chunk stays visible for a moment. */
+.health__chip {
+  background: rgba(255, 255, 255, 0.55);
+  transition: width 0.5s var(--ease-out) 0.35s;
+}
+
+.health--heal .health__fill {
+  transition-duration: 0.9s;
+}
+
+.health__value {
+  min-width: 2.2em;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.health--hit {
+  animation: health-shake 0.35s var(--ease-out);
+}
+
+.health--hit .health__value {
+  animation: health-hit 0.35s var(--ease-out);
+}
+
+@keyframes health-shake {
+  20% { transform: translateX(-4px); }
+  45% { transform: translateX(3px); }
+  70% { transform: translateX(-1.5px); }
+}
+
+@keyframes health-hit {
+  40% { transform: scale(1.25); color: var(--health-critical); }
+}
+
+@keyframes heart-beat {
+  0%, 60%, 100% { transform: scale(1); }
+  30% { transform: scale(1.2); }
+}
+
+/* ---------- Full-screen effects (bite flash, sleep) ---------- */
+
+.screen-damage,
+.screen-sleep {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.screen-damage {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(220, 38, 58, 0.55) 100%);
+}
+
+.screen-damage--flash {
+  animation: damage-flash 0.5s ease-out;
+}
+
+@keyframes damage-flash {
+  15% { opacity: 1; }
+}
+
+.screen-sleep {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at center, rgba(20, 26, 60, 0.88), rgba(6, 8, 22, 0.97));
+  transition: opacity 0.7s ease;
+}
+
+.screen-sleep--visible {
+  opacity: 1;
+}
+
+.screen-sleep--faint {
+  background: radial-gradient(ellipse at center, rgba(60, 14, 24, 0.85), rgba(10, 4, 10, 0.97));
+}
+
+.screen-sleep__zzz {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.screen-sleep__zzz span {
+  animation: zzz-float 2.4s ease-in-out infinite;
+  opacity: 0;
+}
+
+.screen-sleep__zzz span:nth-child(1) { font-size: 40px; }
+.screen-sleep__zzz span:nth-child(2) { font-size: 30px; animation-delay: 0.4s; }
+.screen-sleep__zzz span:nth-child(3) { font-size: 22px; animation-delay: 0.8s; }
+
+@keyframes zzz-float {
+  0% { opacity: 0; transform: translateY(10px); }
+  30%, 60% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-18px); }
+}
+
+.screen-sleep__caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
 /* ---------- Action bar (contextual key hints) ---------- */
 
 .action-bar {
@@ -168,6 +340,11 @@ body {
   align-items: center;
   gap: 7px;
   transition: opacity 0.2s, color 0.2s;
+}
+
+.action--highlight {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .action--disabled {
