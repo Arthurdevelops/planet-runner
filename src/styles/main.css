@@ -1,0 +1,44 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1026;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#viewport {
+  position: fixed;
+  inset: 0;
+}
+
+#viewport canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+/* Overlay layer: click-through by default, UI widgets opt back in with pointer-events: auto. */
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.hud__score {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.hud__hint {
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0.75;
+}
