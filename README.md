@@ -1,6 +1,20 @@
 # Planet Runner
 
-Jeu three.js : un personnage court sur une petite planète sphérique et se pilote à la souris. Il se dirige vers le point de la planète situé sous le curseur et ramasse des gemmes.
+Jeu three.js : un personnage court sur une petite planète sphérique et se pilote à la souris. Il se dirige vers le point de la planète situé sous le curseur et ramasse des gemmes. Les gemmes servent à acheter des objets (feu de camp, tente, chaise de camping) que le personnage porte dans ses bras puis pose sur la planète.
+
+## Commandes
+
+| Touche | Action |
+|---|---|
+| Souris | Le personnage court vers le curseur, y compris quand il porte un objet |
+| `S` | Ouvrir ou fermer la boutique |
+| `I` | Ouvrir ou fermer l'inventaire |
+| `1` `2` `3` | Acheter ou prendre en main l'objet correspondant dans le panneau ouvert |
+| `E` | Poser l'objet tenu devant le personnage (anneau rouge si la place est prise) |
+| `R` | Ranger l'objet tenu dans l'inventaire |
+| `Échap` | Fermer le panneau ouvert |
+
+Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
 
 ## Démarrage
 
@@ -31,7 +45,7 @@ npm run preview   # sert le build de production
 2. **Le moteur ne connaît pas le jeu** : `core/` est générique et réutilisable, il ne contient aucune règle métier.
 3. **Une scène = une racine de composition** : c'est la scène qui instancie les objets, injecte leurs dépendances et fixe l'ordre de mise à jour. Les objets ne vont pas chercher eux-mêmes leurs dépendances.
 4. **Dépendre de petites interfaces plutôt que de classes concrètes**, par exemple `SurfaceFollowTarget`, `Steerable`, `LightingAnchor`. La caméra peut ainsi suivre n'importe quel objet qui expose `position` et `lastMove`, pas seulement `Player`.
-5. **Communication découplée par événements typés** : le gameplay émet des événements, l'état et l'UI y réagissent. L'UI ne lit jamais directement l'état interne d'une entité.
+5. **Communication découplée par événements typés** : le gameplay émet des événements, l'état et l'UI y réagissent. L'UI ne lit jamais directement l'état interne d'une entité. Dans l'autre sens, l'UI exprime une intention par un événement `*-requested` ; le jeu la valide et répond par un événement d'état.
 6. **Aucune valeur de réglage dans la logique** : vitesses, tailles, quantités, couleurs de base… sont regroupées dans `config/game.config.ts`.
 7. **Cycle de vie explicite** : tout ce qui alloue des ressources (GPU, listeners DOM, abonnements) implémente `Disposable`.
 
@@ -44,6 +58,7 @@ graph TD
   app --> ui
   scenes[scenes/<br/>racines de composition] --> game
   ui[ui/<br/>overlay DOM] --> game
+  ui --> config
   game[game/<br/>domaine : entités, monde, systèmes, état, événements] --> core
   game --> math
   game --> config
@@ -55,9 +70,9 @@ graph TD
 | Couche | Peut importer | Responsabilité |
 |---|---|---|
 | `main.ts` | `app` | Monte le jeu dans le DOM et gère le cleanup HMR. Rien d'autre. |
-| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, Input, état, HUD) et choisit la scène active. |
+| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, Overlay) et choisit la scène active. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
-| `ui/` | `game/events`, `core` | Overlays HTML/CSS pilotés uniquement par les événements. |
+| `ui/` | `game/events`, `game/items/catalog` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
 | `core/` | `three` uniquement | Moteur : renderer, boucle, resize, bus d'événements, input, utilitaires de dispose. |
 | `math/` | `three` uniquement | Fonctions géométriques pures (sphère, tangentes…). |
@@ -69,16 +84,17 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   └── Game.ts                     # racine applicative : Engine, EventBus, PointerInput, ScoreState, Hud
+│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, Shop, Overlay
 ├── config/
-│   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables
+│   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
 │   ├── Engine.ts                   # WebGLRenderer, Timer, setAnimationLoop, resize, scène active
 │   ├── EventBus.ts                 # pub/sub typé : on / off / emit / clear
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
-│   │   └── PointerInput.ts         # pointeur en coordonnées NDC + état actif
+│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif
+│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
@@ -87,16 +103,22 @@ src/
 │   ├── events/
 │   │   └── GameEvents.ts           # catalogue des événements (nom → payload)
 │   ├── state/
-│   │   └── ScoreState.ts           # score de la session
+│   │   ├── WalletState.ts          # solde de gemmes : gagnées au ramassage, dépensées en boutique
+│   │   └── InventoryState.ts       # objets possédés (sac) + objet tenu en main
+│   ├── items/
+│   │   ├── catalog.ts              # ItemId, ITEMS, ITEM_IDS : textes + réglages (prix, emprise, échelle portée)
+│   │   └── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise)
+│   ├── shop/
+│   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory)
 │   ├── entities/
 │   │   ├── player/
-│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions
-│   │   │   └── CharacterRig.ts     # modèle procédural + animation de course
+│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry()
+│   │   │   └── CharacterRig.ts     # modèle procédural + animation de course / pose de portage
 │   │   └── collectibles/
 │   │       └── GemField.ts         # gemmes, ramassage → "gem:collected"
 │   ├── world/
 │   │   ├── planet/
-│   │   │   ├── Planet.ts           # sol, rayon, obstacles
+│   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle)
 │   │   │   └── props.ts            # arbres et rochers (InstancedMesh)
 │   │   └── environment/
 │   │       ├── Lighting.ts         # ciel + soleil qui suit le joueur (ombres nettes)
@@ -104,13 +126,23 @@ src/
 │   ├── camera/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère
 │   └── systems/
-│       └── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur
+│       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur
+│       └── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   └── Hud.ts                      # score + aide, abonné à "score:changed"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/1-3, un panneau à la fois
+│   ├── Hud.ts                      # compteur de gemmes, abonné à "wallet:changed"
+│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles)
+│   ├── Toast.ts                    # message de retour bref (achat, pose impossible)
+│   ├── dom.ts                      # helpers DOM : el, icon, keycap
+│   ├── icons.ts                    # icônes SVG inline + couleurs d'accent des objets
+│   └── panels/
+│       ├── Panel.ts                # panneau latéral de base (en-tête, liste, pied, ouverture)
+│       ├── ShopPanel.ts            # boutique → "shop:purchase-requested"
+│       └── InventoryPanel.ts       # inventaire → "inventory:take-requested"
 └── styles/
-    └── main.css                    # #viewport (canvas), #ui (overlay click-through), .hud
+    └── main.css                    # #viewport (canvas), #ui (overlay click-through), HUD, barre d'actions, panneaux
 ```
 
 ### Cycle d'une frame
@@ -121,6 +153,7 @@ sequenceDiagram
   participant S as PlanetScene
   participant T as PointerTargeting
   participant P as Player
+  participant I as ItemPlacement
   participant C as FollowCamera
   participant G as GemField
   participant L as Lighting
@@ -128,30 +161,52 @@ sequenceDiagram
   E->>S: update(frame)
   S->>T: update → raycast pointeur → player.setDestination()
   S->>P: update → rotation + déplacement sur grand cercle, collisions, animation
+  S->>I: update → animation des objets, aperçu d'emprise devant le joueur → emit("placement:changed") si besoin
   S->>C: update → suit position + lastMove du joueur
   S->>G: update → bobbing, ramassage → emit("gem:collected")
   S->>L: update → recentre le soleil et son frustum d'ombre
   E->>E: renderer.render(scene, camera)
 ```
 
-L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**.
+L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante.
+
+Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`).
 
 ### Flux d'événements
 
 ```mermaid
 graph LR
-  GemField -- "gem:collected" --> ScoreState
-  ScoreState -- "score:changed" --> Hud
+  GemField -- "gem:collected" --> WalletState
+  WalletState -- "wallet:changed" --> Hud
+  WalletState -- "wallet:changed" --> ShopPanel
+  ShopPanel -- "shop:purchase-requested" --> Shop
+  Shop -- "trySpend()" --> WalletState
+  Shop -- "add()" --> InventoryState
+  Shop -- "item:purchased" --> ShopPanel
+  Shop -- "item:purchased" --> Toast
+  InventoryPanel -- "inventory:take-requested" --> InventoryState
+  InventoryState -- "inventory:changed" --> InventoryPanel
+  InventoryState -- "inventory:changed" --> ActionBar
+  InventoryState -- "inventory:changed" --> ItemPlacement
+  ItemPlacement -- "stow() / consumeHeld()" --> InventoryState
+  ItemPlacement -- "placement:changed" --> ActionBar
+  ItemPlacement -- "placement:blocked" --> Toast
 ```
 
-Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents.ts). `EventBus<GameEvents>` vérifie au type-check le nom de chaque événement et le type de son payload.
+`item:placed` est émis à chaque pose mais n'a pas encore d'abonné (point d'accroche pour des quêtes, une sauvegarde, des sons…). Les flèches `trySpend()`, `add()`, `stow()` et `consumeHeld()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`), pas des événements.
+
+Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents.ts). `EventBus<GameEvents>` vérifie au type-check le nom de chaque événement et le type de son payload. Les événements `*-requested` sont des intentions émises par l'UI ; les autres décrivent un état ou un fait accompli.
+
+**Objet en main** : `InventoryState.held` est la source de vérité. `ItemPlacement` s'y synchronise via `inventory:changed` et construit le modèle porté (`Player.carry`). À la pose, ce même modèle est transféré dans le monde (pas de reconstruction), enregistré comme obstacle (`Planet.addObstacle`), puis `consumeHeld()` est appelé.
 
 ### Cycle de vie et mémoire
 
 - `Engine.setScene(next)` appelle `dispose()` sur la scène précédente avant d'activer la suivante.
 - Une scène libère **tout son graphe** d'un coup avec `disposeObject3D(scene)`. Chaque ressource partagée n'est libérée qu'une fois. Les entités n'ont donc pas à disposer elles-mêmes leurs géométries ou matériaux.
-- Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()`.
-- `Game.dispose()` détruit tout (renderer, contexte WebGL, listeners, HUD). En dev, il est appelé à chaque HMR via `import.meta.hot.dispose`, ce qui évite d'empiler des canvas.
+- Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement`).
+- Un modèle retiré du graphe en cours de partie (objet tenu puis rangé) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
+- L'inventaire et le portefeuille vivent dans `Game` et survivent donc à un changement de scène. Une nouvelle scène relit `inventory.held` à sa construction.
+- `Game.dispose()` détruit tout (renderer, contexte WebGL, listeners, états, Overlay). En dev, il est appelé à chaque HMR via `import.meta.hot.dispose`, ce qui évite d'empiler des canvas.
 
 ### Conventions de code
 
@@ -160,19 +215,24 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - three.js r186 : `THREE.Timer` (et non `Clock`), `renderer.setAnimationLoop`, `PCFShadowMap`, imports `three/addons/...`.
 - `InstancedMesh` pour les objets répétés, avec `computeBoundingSphere()` après le placement des instances.
 - Une classe par fichier, nommée comme le fichier (`PascalCase.ts`). Les modules de fonctions utilisent le `camelCase.ts`.
+- Intentions de l'UI : événement nommé `<domaine>:<action>-requested` (ex. `shop:purchase-requested`), traité par un service ou un état de `game/`, jamais par l'UI elle-même.
+- Touches : jamais codées en dur, toujours lues depuis `GAME_CONFIG.controls` (affichage compris, via `keycap`). Les touches de lettre utilisent `KeyboardEvent.key`, qui suit la disposition du clavier ; les chiffres utilisent `KeyboardEvent.code` (`Digit1`…) pour fonctionner sans Maj en AZERTY.
+- UI : icônes en SVG inline dans `ui/icons.ts` (pas d'asset à charger). Un panneau étend `Panel` et c'est `Overlay` qui gère son ouverture.
 
 ### Recettes d'extension
 
 | Besoin | Où et comment |
 |---|---|
 | Nouvelle entité (ennemi, PNJ…) | `game/entities/<famille>/` : classe qui expose un `object` (Object3D) et implémente `Updatable`. L'instancier dans la scène et l'ajouter à `systems`. |
-| Nouveau système (IA, physique, spawner…) | `game/systems/` : implémente `Updatable` et reçoit ses dépendances par le constructeur sous forme d'interfaces. L'insérer dans `systems` au bon endroit. |
+| Nouveau système (IA, physique, spawner…) | `game/systems/` : implémente `Updatable` et reçoit ses dépendances par le constructeur sous forme d'interfaces. L'insérer dans `systems` au bon endroit, et dans `disposables` s'il s'abonne à quelque chose. |
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
 | Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. |
+| Nouvel objet achetable | Ajouter son prix, son emprise et son échelle portée dans `GAME_CONFIG.items`, ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts`, ainsi que son icône et sa couleur dans `ui/icons.ts`. Le type `ItemId` impose de compléter chaque table. |
 | Nouvel écran ou niveau (menu, game over…) | `scenes/` : implémenter `GameScene`, puis `engine.setScene(new MaScene(deps))` depuis `Game`. |
-| Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui` et pilotée par les événements. Ajouter `pointer-events: auto` si elle est cliquable. |
+| Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
-| Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état, créée dans `Game` et passée aux scènes. |
+| Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
+| Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. |
 
 ### Skills three.js
 
@@ -183,6 +243,16 @@ Les guides de référence se trouvent dans [.github/skills/](.github/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-09 — Boutique, inventaire et pose d'objets
+- Nouveaux dossiers `game/items/` (catalogue statique et modèles procéduraux), `game/shop/` (service `Shop`) et `ui/panels/` (`Panel`, `ShopPanel`, `InventoryPanel`).
+- `ScoreState` est remplacé par `WalletState`, car le solde de gemmes peut maintenant diminuer. L'événement `score:changed` devient `wallet:changed { gems }`.
+- Nouveaux services globaux dans `Game` : `KeyboardInput` (core), `InventoryState`, `Shop`, ainsi que `Overlay`, qui remplace l'instanciation directe de `Hud`.
+- Nouveau système `ItemPlacement`, inséré entre `Player` et `FollowCamera` dans l'ordre des systèmes. `PlanetScene` gagne un tableau `disposables`.
+- Nouveaux événements : `shop:purchase-requested`, `item:purchased`, `inventory:take-requested`, `inventory:changed`, `placement:changed`, `placement:blocked`, `item:placed`.
+- Nouvelle convention : l'UI émet des intentions `*-requested` et peut importer `config` et `game/items/catalog` (données statiques uniquement).
+- `Planet.obstacles` est désormais en lecture seule et s'enrichit via `addObstacle` (objets posés). `PlanetSceneDeps.input` est renommé `pointer`.
+- Nouvelles sections de config : `controls`, `items`, `placement`.
 
 ### 2026-12-09 — Passage à une architecture en couches
 - Découpage en couches `core / math / config / game / scenes / ui / app` avec des dépendances unidirectionnelles.

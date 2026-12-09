@@ -15,7 +15,8 @@ Jeu three.js (r186) en Vite + TypeScript strict. Projet destiné à grossir : pr
 - Les dépendances vont dans un seul sens : `main → app → scenes/ui → game → core/math/config`. `core/` n'importe jamais `game/`.
 - Les scènes (`src/scenes/`) sont les racines de composition : elles instancient les objets, injectent les dépendances et ordonnent les `Updatable` (input → simulation → caméra → effets).
 - Dépendre de petites interfaces plutôt que de classes concrètes.
-- Communication transverse par `EventBus<GameEvents>` ; l'UI ne lit l'état qu'au travers des événements.
+- Communication transverse par `EventBus<GameEvents>` ; l'UI ne lit l'état qu'au travers des événements et exprime ses intentions par des événements `*-requested`.
+- Touches clavier uniquement via `GAME_CONFIG.controls` et `KeyboardInput.onPress`.
 - Tous les réglages vont dans `src/config/game.config.ts`.
 - Tout ce qui alloue des listeners ou abonnements implémente `Disposable` ; les ressources GPU du graphe sont libérées par la scène via `disposeObject3D`.
 - Aucune allocation dans les boucles `update()`.
