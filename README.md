@@ -29,7 +29,7 @@ npm run preview   # sert le build de production
 
 | Outil | Version | Rôle |
 |---|---|---|
-| [three.js](https://threejs.org) | r186 (`~0.186`) | Rendu 3D (WebGLRenderer). Version volontairement alignée sur les skills de `.github/skills/` |
+| [three.js](https://threejs.org) | r186 (`~0.186`) | Rendu 3D (WebGLRenderer). Version volontairement alignée sur les skills de `.claude/skills/` |
 | TypeScript | 7 | Typage strict (`strict`, `noUnused*`) |
 | Vite | 8 | Dev server, HMR, build ; alias `@/` résolu via `resolve.tsconfigPaths` |
 
@@ -243,7 +243,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 ### Skills three.js
 
-Les guides de référence se trouvent dans [.github/skills/](.github/skills/) : fundamentals, geometry, materials, lighting, textures, loaders, animation, interaction, shaders, postprocessing, performance, asset-pipeline, react-three-fiber. Les consulter avant de toucher au domaine concerné.
+Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : fundamentals, geometry, materials, lighting, textures, loaders, animation, interaction, shaders, postprocessing, performance, asset-pipeline, react-three-fiber. Les consulter avant de toucher au domaine concerné.
 
 ---
 
