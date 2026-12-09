@@ -1,23 +1,19 @@
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
+import { el, icon } from "./dom";
+import { GEM_ICON } from "./icons";
 
-/** DOM overlay. Reads game state only through events, never by reaching into entities. */
+/** Gem balance counter. Reads game state only through events, never by reaching into entities. */
 export class Hud implements Disposable {
-  private readonly root = document.createElement("div");
-  private readonly score = document.createElement("div");
+  private readonly root = el("div", "hud");
+  private readonly value = el("span", "hud__value", "0");
+  private gems = 0;
   private readonly unsubscribe: () => void;
 
   constructor(container: HTMLElement, events: GameEventBus) {
-    this.root.className = "hud";
-    this.score.className = "hud__score";
-    const hint = document.createElement("div");
-    hint.className = "hud__hint";
-    hint.textContent = "Déplace la souris sur la planète : le personnage court vers le curseur";
-    this.root.append(this.score, hint);
+    this.root.append(icon(GEM_ICON, "hud__gem"), this.value, el("span", "hud__label", "gemmes"));
     container.appendChild(this.root);
-
-    this.setScore(0);
-    this.unsubscribe = events.on("score:changed", ({ score }) => this.setScore(score));
+    this.unsubscribe = events.on("wallet:changed", ({ gems }) => this.setGems(gems));
   }
 
   dispose(): void {
@@ -25,7 +21,12 @@ export class Hud implements Disposable {
     this.root.remove();
   }
 
-  private setScore(score: number): void {
-    this.score.textContent = `Gemmes : ${score}`;
+  private setGems(gems: number): void {
+    const gained = gems > this.gems;
+    this.gems = gems;
+    this.value.textContent = String(gems);
+    this.root.classList.remove("hud--gain", "hud--spend");
+    void this.root.offsetWidth; // restart the CSS animation
+    this.root.classList.add(gained ? "hud--gain" : "hud--spend");
   }
 }

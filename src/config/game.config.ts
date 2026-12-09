@@ -50,6 +50,26 @@ export const GAME_CONFIG = {
     minDistance: 150,
     maxDistance: 300,
   },
+  /** KeyboardEvent.key values (letters are case-insensitive). */
+  controls: {
+    shop: "s",
+    inventory: "i",
+    place: "e",
+    stow: "r",
+    close: "Escape",
+  },
+  /** Buyable items; key order is the display order in the shop. */
+  items: {
+    campfire: { price: 3, footprint: 0.55, carryScale: 0.5 },
+    tent: { price: 5, footprint: 1.15, carryScale: 0.3 },
+    chair: { price: 1, footprint: 0.4, carryScale: 0.6 },
+  },
+  placement: {
+    margin: 0.3, // gap kept between the player and the item about to be placed
+    popDuration: 0.35, // seconds of the "pop" animation when an item is placed
+    validColor: 0xbff5d8,
+    invalidColor: 0xff6b6b,
+  },
 } as const;
 
 export type GameConfig = typeof GAME_CONFIG;

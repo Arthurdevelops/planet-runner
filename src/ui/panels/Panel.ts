@@ -1,0 +1,45 @@
+import type { Disposable } from "@/core/types";
+import { el, keycap } from "../dom";
+
+export interface PanelOptions {
+  title: string;
+  /** Key that toggles the panel, shown next to the title. */
+  shortcut: string;
+  /** Asks the owner (Overlay) to close the panel. */
+  onClose: () => void;
+}
+
+/** Side sheet with a header, a list of slots and a footer hint. The Overlay opens one at a time. */
+export abstract class Panel implements Disposable {
+  protected readonly root = el("section", "panel");
+  protected readonly headerExtra = el("div", "panel__extra");
+  protected readonly list = el("div", "panel__list");
+  protected readonly footer = el("footer", "panel__footer");
+
+  constructor(container: HTMLElement, { title, shortcut, onClose }: PanelOptions) {
+    const heading = el("h2", "panel__title", title);
+    heading.append(keycap(shortcut));
+    const close = el("button", "panel__close", "×");
+    close.type = "button";
+    close.title = "Fermer";
+    close.addEventListener("click", onClose);
+
+    const header = el("header", "panel__header");
+    header.append(heading, this.headerExtra, close);
+    this.root.append(header, this.list, this.footer);
+    this.root.inert = true;
+    container.appendChild(this.root);
+  }
+
+  setOpen(open: boolean): void {
+    this.root.classList.toggle("panel--open", open);
+    this.root.inert = !open;
+  }
+
+  /** Triggers the slot at `index` (number-key shortcut). */
+  abstract activate(index: number): void;
+
+  dispose(): void {
+    this.root.remove();
+  }
+}

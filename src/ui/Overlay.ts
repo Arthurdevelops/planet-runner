@@ -1,0 +1,59 @@
+import { GAME_CONFIG } from "@/config/game.config";
+import type { KeyboardInput } from "@/core/input/KeyboardInput";
+import type { Disposable } from "@/core/types";
+import type { GameEventBus } from "@/game/events/GameEvents";
+import { ITEM_IDS } from "@/game/items/catalog";
+import { ActionBar } from "./ActionBar";
+import { Hud } from "./Hud";
+import { InventoryPanel } from "./panels/InventoryPanel";
+import type { Panel } from "./panels/Panel";
+import { ShopPanel } from "./panels/ShopPanel";
+import { Toast } from "./Toast";
+
+/** UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open. */
+export class Overlay implements Disposable {
+  private readonly hud: Hud;
+  private readonly actionBar: ActionBar;
+  private readonly toast: Toast;
+  private readonly shop: ShopPanel;
+  private readonly inventory: InventoryPanel;
+  private active: Panel | null = null;
+  private readonly unbindKeys: (() => void)[];
+
+  constructor(container: HTMLElement, events: GameEventBus, keyboard: KeyboardInput, controls = GAME_CONFIG.controls) {
+    const close = () => this.show(null);
+    this.hud = new Hud(container, events);
+    this.shop = new ShopPanel(container, events, close, controls);
+    this.inventory = new InventoryPanel(container, events, close, controls);
+    this.toast = new Toast(container, events);
+    this.actionBar = new ActionBar(container, events, controls);
+
+    this.unbindKeys = [
+      keyboard.onPress(controls.shop, () => this.toggle(this.shop)),
+      keyboard.onPress(controls.inventory, () => this.toggle(this.inventory)),
+      keyboard.onPress(controls.close, close),
+      // Physical digit keys, so AZERTY layouts work without Shift.
+      ...ITEM_IDS.map((_, index) => keyboard.onPress(`Digit${index + 1}`, () => this.active?.activate(index))),
+    ];
+  }
+
+  dispose(): void {
+    for (const unbind of this.unbindKeys) unbind();
+    this.hud.dispose();
+    this.actionBar.dispose();
+    this.toast.dispose();
+    this.shop.dispose();
+    this.inventory.dispose();
+  }
+
+  private toggle(panel: Panel): void {
+    this.show(this.active === panel ? null : panel);
+  }
+
+  private show(panel: Panel | null): void {
+    this.active?.setOpen(false);
+    this.active = panel;
+    panel?.setOpen(true);
+    this.actionBar.setPanelOpen(panel !== null);
+  }
+}

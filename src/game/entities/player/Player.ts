@@ -43,6 +43,15 @@ export class Player implements Updatable {
     this.destination = point;
   }
 
+  get colliderRadius(): number {
+    return this.config.colliderRadius;
+  }
+
+  /** Puts `object` in the character's arms (null empties them). Movement is unaffected. */
+  carry(object: THREE.Object3D | null): void {
+    this.rig.carry(object);
+  }
+
   update({ dt }: FrameContext): void {
     const { radius } = this.planet;
     const { maxSpeed, stopDistance, acceleration } = this.config;

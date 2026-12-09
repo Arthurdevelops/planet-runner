@@ -1,12 +1,15 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import { Engine } from "@/core/Engine";
 import { EventBus } from "@/core/EventBus";
+import { KeyboardInput } from "@/core/input/KeyboardInput";
 import { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable } from "@/core/types";
 import { PlanetScene } from "@/scenes/PlanetScene";
-import { Hud } from "@/ui/Hud";
+import { Overlay } from "@/ui/Overlay";
 import type { GameEvents } from "@/game/events/GameEvents";
-import { ScoreState } from "@/game/state/ScoreState";
+import { Shop } from "@/game/shop/Shop";
+import { InventoryState } from "@/game/state/InventoryState";
+import { WalletState } from "@/game/state/WalletState";
 
 export interface GameMounts {
   /** Element that receives the WebGL canvas. */
@@ -19,27 +22,43 @@ export interface GameMounts {
 export class Game implements Disposable {
   readonly events = new EventBus<GameEvents>();
   private readonly engine: Engine;
-  private readonly input: PointerInput;
-  private readonly score: ScoreState;
-  private readonly hud: Hud;
+  private readonly pointer: PointerInput;
+  private readonly keyboard: KeyboardInput;
+  private readonly wallet: WalletState;
+  private readonly inventory: InventoryState;
+  private readonly shop: Shop;
+  private readonly overlay: Overlay;
 
   constructor(mounts: GameMounts) {
     this.engine = new Engine({ container: mounts.viewport, ...GAME_CONFIG.engine });
-    this.input = new PointerInput(this.engine.canvas);
-    this.score = new ScoreState(this.events);
-    this.hud = new Hud(mounts.ui, this.events);
+    this.pointer = new PointerInput(this.engine.canvas);
+    this.keyboard = new KeyboardInput();
+    this.wallet = new WalletState(this.events);
+    this.inventory = new InventoryState(this.events);
+    this.shop = new Shop(this.events, this.wallet, this.inventory);
+    this.overlay = new Overlay(mounts.ui, this.events, this.keyboard);
   }
 
   start(): void {
-    this.engine.setScene(new PlanetScene({ input: this.input, events: this.events }));
+    this.engine.setScene(
+      new PlanetScene({
+        pointer: this.pointer,
+        keyboard: this.keyboard,
+        events: this.events,
+        inventory: this.inventory,
+      }),
+    );
     this.engine.start();
   }
 
   dispose(): void {
     this.engine.dispose();
-    this.hud.dispose();
-    this.score.dispose();
-    this.input.dispose();
+    this.overlay.dispose();
+    this.shop.dispose();
+    this.inventory.dispose();
+    this.wallet.dispose();
+    this.keyboard.dispose();
+    this.pointer.dispose();
     this.events.clear();
   }
 }
