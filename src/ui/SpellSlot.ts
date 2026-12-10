@@ -7,7 +7,8 @@ import { MANA_ICON, MOUSE_RIGHT_ICON, SPELL_ACCENTS, SPELL_ICONS } from "./icons
 
 /**
  * The spell slot, in the bottom-left corner: the spell ready to cast, its mana cost and its keys. The icon dims
- * when the pool is too low, and a sweep shows the cooldown after a cast. A click (or `controls.switchSpell`)
+ * when the pool is too low, and a sweep shows the cooldown after a cast. With a magic focus in hand (the mage staff),
+ * the cost shown is the reduced one and the slot glows. A click (or `controls.switchSpell`)
  * puts the next spell in the slot (`spell:equip-requested`).
  */
 export class SpellSlot implements Disposable {
@@ -18,6 +19,8 @@ export class SpellSlot implements Disposable {
   private readonly cost = el("span", "spell-slot__cost");
   private spell: SpellId = SPELL_IDS[0];
   private mana: number;
+  /** Share of the mana a spell costs with the weapon in hand. */
+  private costRatio = 1;
   private readonly unsubscribers: (() => void)[];
 
   constructor(container: HTMLElement, events: GameEventBus, controls = GAME_CONFIG.controls, config = GAME_CONFIG.mana) {
@@ -47,7 +50,12 @@ export class SpellSlot implements Disposable {
       }),
       events.on("mana:changed", ({ mana }) => {
         this.mana = mana;
-        this.root.classList.toggle("spell-slot--drained", mana < SPELLS[this.spell].cost);
+        this.root.classList.toggle("spell-slot--drained", mana < this.costOf(this.spell));
+      }),
+      events.on("spell:focus-changed", ({ cost }) => {
+        this.costRatio = cost;
+        this.root.classList.toggle("spell-slot--focused", cost < 1);
+        this.render();
       }),
       events.on("spell:cast", ({ cooldown }) => {
         this.root.style.setProperty("--cooldown", `${cooldown}s`);
@@ -63,8 +71,14 @@ export class SpellSlot implements Disposable {
     this.root.remove();
   }
 
+  /** Mana actually spent by `spell`, with the weapon in hand (rounded like the game does). */
+  private costOf(spell: SpellId): number {
+    return Math.round(SPELLS[spell].cost * this.costRatio);
+  }
+
   private render(): void {
-    const { label, description, cost } = SPELLS[this.spell];
+    const { label, description } = SPELLS[this.spell];
+    const cost = this.costOf(this.spell);
     this.root.style.setProperty("--accent", SPELL_ACCENTS[this.spell]);
     this.icon.innerHTML = SPELL_ICONS[this.spell];
     this.name.textContent = label;

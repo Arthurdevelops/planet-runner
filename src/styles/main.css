@@ -392,6 +392,15 @@ body {
   to { opacity: 1; --sweep: 0; }
 }
 
+/* A magic focus in hand (mage staff): the slot glows. */
+.spell-slot--focused .spell-slot__button {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--orb) 65%, transparent);
+}
+
+.spell-slot--focused .spell-slot__cost {
+  color: var(--orb);
+}
+
 .spell-slot--drained .spell-slot__button {
   filter: grayscale(0.85) brightness(0.7);
 }

@@ -139,6 +139,7 @@ const ATTACK_LABELS: Readonly<Record<WeaponAttack, string>> = {
   swing: "Frapper",
   throw: "Maintenir pour lancer",
   shoot: "Maintenir pour tirer",
+  return: "Lancer",
 };
 
 function action(key: string, label: string | HTMLElement): HTMLElement {

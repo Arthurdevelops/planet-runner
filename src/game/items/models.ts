@@ -3,10 +3,12 @@ import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import type { ItemId } from "./catalog";
 import { OUTFIT_BUILDERS } from "./outfitModels";
+import { WEAPON_BUILDERS } from "./weaponModels";
 
 /**
  * A buildable item's visual. Placeable items: origin on the ground, +Y up, +Z front.
- * Weapons: origin in the middle of the grip, blade along +Y (the bow: limbs along ±Y, belly toward +Z).
+ * Weapons: origin in the middle of the grip, blade along +Y (the bow: limbs along ±Y, belly toward +Z; the crossbow:
+ * stock along +Z, prod along ±X).
  * Cosmetic items: in the frame of the character's socket they are worn in (see `outfitModels.ts`).
  */
 export interface ItemModel {
@@ -15,6 +17,11 @@ export interface ItemModel {
   animate?(elapsed: number): void;
   /** Optional bowstring pull, 0 (at rest) to 1 (full draw), with or without an arrow nocked. */
   draw?(pull: number, nocked: boolean): void;
+  /**
+   * Paired weapons (twin daggers): the second blade, a child of `object` (both are slung on the back together)
+   * until the weapon is wielded, when it moves to the left hand.
+   */
+  readonly offhand?: THREE.Group;
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -28,6 +35,22 @@ const BOW_HALF_LENGTH = 0.55;
 const BOW_STRING_REST = -0.17;
 /** How far the string comes back at full draw. */
 const BOW_PULL = 0.3;
+/** Crossbow: the prod's middle along the stock, its half-span, and how far the string is cranked back. */
+const PROD_Z = 0.4;
+const PROD_HALF_SPAN = 0.42;
+const PROD_SWEEP = 0.12;
+const CROSSBOW_PULL = 0.24;
+/** Height of the rail on top of the stock, where the bolt rests. */
+const RAIL_Y = 0.065;
+/** Crossbow bolts: shorter and stouter than arrows (x, y = length, z). */
+export const BOLT_SCALE = new THREE.Vector3(1.4, 0.7, 1.4);
+
+/** Colors of an arrow (or a bolt). */
+interface ArrowLook {
+  readonly arrowShaftColor: number;
+  readonly arrowHeadColor: number;
+  readonly fletchingColor: number;
+}
 
 /** Builds a fresh model with its own geometries and materials, so it can be disposed on its own. */
 export function createItemModel(id: ItemId): ItemModel {
@@ -49,6 +72,8 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   sword: createSword,
   spear: createSpear,
   bow: createBow,
+  crossbow: createCrossbow,
+  ...WEAPON_BUILDERS,
   ...OUTFIT_BUILDERS,
 };
 
@@ -325,8 +350,67 @@ function createBow(config = GAME_CONFIG.bow): ItemModel {
   return { object, draw };
 }
 
+/**
+ * Crossbow: a wooden stock pointing at the target (+Z) with a rail on top, a steel prod across its front, and a
+ * string cranked back along the rail as it is drawn; the bolt lies on the rail, tip forward.
+ */
+function createCrossbow(config = GAME_CONFIG.crossbow): ItemModel {
+  const object = new THREE.Group();
+  const wood = createClayMaterial({ color: config.gripColor, roughness: 0.85 });
+  const steel = createClayMaterial({ color: config.limbColor, roughness: 0.35, metalness: 0.55, clearcoat: 0.6 });
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.8).translate(0, RAIL_Y - 0.045, 0.06), wood);
+  const butt = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.15, 0.2).translate(0, -0.03, -0.3), wood);
+  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.03).translate(0, -0.03, 0.05), steel);
+  const leftTip = new THREE.Vector3(PROD_HALF_SPAN, RAIL_Y, PROD_Z - PROD_SWEEP);
+  const rightTip = new THREE.Vector3(-PROD_HALF_SPAN, RAIL_Y, PROD_Z - PROD_SWEEP);
+  const prod = new THREE.Mesh(
+    new THREE.TubeGeometry(
+      new THREE.QuadraticBezierCurve3(rightTip, new THREE.Vector3(0, RAIL_Y, PROD_Z + PROD_SWEEP), leftTip),
+      20,
+      0.024,
+      8,
+    ),
+    steel,
+  );
+  const tipGeometry = new THREE.SphereGeometry(0.032, 10, 8);
+  const tipMaterial = createClayMaterial({ color: config.tipColor, roughness: 0.35, metalness: 0.4, clearcoat: 0.6 });
+  for (const end of [leftTip, rightTip]) {
+    const tip = new THREE.Mesh(tipGeometry, tipMaterial);
+    tip.position.copy(end);
+    object.add(tip);
+  }
+
+  const stringMaterial = createClayMaterial({ color: config.stringColor, roughness: 0.6 });
+  const stringGeometry = new THREE.CylinderGeometry(0.006, 0.006, 1, 5);
+  const left = new THREE.Mesh(stringGeometry, stringMaterial);
+  const right = new THREE.Mesh(stringGeometry, stringMaterial);
+  const bolt = createArrow(config);
+  bolt.rotation.x = Math.PI / 2; // tip along +Z, toward the target
+  bolt.scale.copy(BOLT_SCALE);
+  bolt.position.y = RAIL_Y + 0.02;
+  object.add(stock, butt, trigger, prod, left, right, bolt);
+
+  const nock = new THREE.Vector3();
+  const span = new THREE.Vector3();
+  const stretch = (mesh: THREE.Mesh, end: THREE.Vector3) => {
+    span.subVectors(end, nock);
+    mesh.position.copy(nock).addScaledVector(span, 0.5);
+    mesh.scale.y = span.length();
+    mesh.quaternion.setFromUnitVectors(Y_AXIS, span.normalize());
+  };
+  const draw = (pull: number, nocked: boolean) => {
+    nock.set(0, RAIL_Y, PROD_Z - PROD_SWEEP - CROSSBOW_PULL * pull);
+    stretch(left, leftTip);
+    stretch(right, rightTip);
+    bolt.visible = nocked;
+    bolt.position.z = nock.z + ARROW_LENGTH * BOLT_SCALE.y;
+  };
+  draw(0, false);
+  return { object, draw };
+}
+
 /** Arrow: metal head, light shaft and colored fletching. Origin at the tip, shaft along -Y. */
-export function createArrow(config = GAME_CONFIG.bow): THREE.Group {
+export function createArrow(config: ArrowLook = GAME_CONFIG.bow): THREE.Group {
   const object = new THREE.Group();
   const headLength = 0.12;
   const shaftLength = ARROW_LENGTH - headLength;

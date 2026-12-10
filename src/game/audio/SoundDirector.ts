@@ -127,7 +127,12 @@ export class SoundDirector implements Updatable, Disposable {
         const [sound, pitch] = SWING_SOUNDS[move];
         this.cue(sound, null, 1, pitch);
       }),
-      events.on("sword:slammed", ({ position }) => this.cue("slam", position)),
+      events.on("sword:slammed", ({ position, runic }) => {
+        this.cue("slam", position);
+        if (runic) this.cue("runeBurst", position);
+      }),
+      events.on("chakram:thrown", () => this.cue("chakramThrow", null)),
+      events.on("chakram:caught", () => this.cue("chakramCatch", null)),
       events.on("weapon:charge-changed", ({ weapon, charge }) => this.onCharge(weapon, charge)),
       events.on("spear:thrown", ({ power }) => {
         const { lerp } = THREE.MathUtils;
@@ -140,9 +145,10 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("weapon:drawn", () => this.cue("weaponDraw", null)),
       events.on("outfit:changed", () => this.cue("dress", null)),
       events.on("enemy:acted", ({ kind, id, action, position }) => this.enemyCall(kind, id, action, position)),
-      events.on("enemy:hit", ({ kind, position, killed, cause }) => {
+      events.on("enemy:hit", ({ kind, position, killed, cause, status }) => {
         const hit = WEAPON_HITS[cause];
         if (hit) this.cue(hit, position);
+        if (status === "chilled") this.cue("frost", position);
         this.cue(CRIES[kind][killed ? 1 : 0], position, 1, VOICES[kind]);
       }),
       events.on("enemy:killed", ({ position }) => this.cue("poof", position)),

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GAME_CONFIG } from "@/config/game.config";
+import type { HitEffects } from "@/game/combat/moves";
 import type { EnemyAction, EnemyKind } from "@/game/events/GameEvents";
 import { projectOnTangent, pushOutOfCircle, pushOutOfCircles, turnTowards, walkOnSphere, type Circle } from "@/math/sphere";
 
@@ -66,6 +67,17 @@ export interface EnemyRig {
 }
 
 /**
+ * Markers of the statuses an enemy may suffer, built from parts shared by the horde: a ring of ice crystals at its
+ * feet while chilled, stars circling over its head while stunned.
+ */
+export interface StatusMarkers {
+  readonly frost: THREE.Object3D;
+  readonly daze: THREE.Object3D;
+}
+
+const NO_EFFECTS: HitEffects = {};
+
+/**
  * wander → (prey close) → chase → (in range) → windup → lunge → recover → chase or wander.
  * The windup is the player's cue: running away before the lunge dodges the attack.
  * A weapon hit interrupts any state: hurt (stagger) → chase, or dying at 0 health.
@@ -94,6 +106,9 @@ export class Enemy {
   private calm = 0;
   private hasStruck = false;
   private health: number;
+  /** Seconds left slowed down by frost, and the share of its speed it keeps meanwhile. */
+  private chillTime = 0;
+  private chillSlow = 1;
   /** Tangent push received when struck, fading over time. */
   private readonly impulse = new THREE.Vector3();
   private readonly preyCircle = { position: new THREE.Vector3(), radius: 0 };
@@ -112,9 +127,17 @@ export class Enemy {
     private readonly rig: EnemyRig,
     private readonly terrain: EnemyTerrain,
     readonly config: EnemySettings,
+    private readonly markers: StatusMarkers,
   ) {
     this.health = config.health;
     this.object.add(rig.root);
+    // The stars circle just above the head, whatever the size of the creature.
+    rig.root.updateMatrixWorld(true);
+    const top = new THREE.Box3().setFromObject(rig.root).max.y;
+    markers.daze.position.y = top + 0.15;
+    markers.frost.scale.setScalar(config.colliderRadius / 0.5);
+    markers.frost.visible = markers.daze.visible = false;
+    this.object.add(markers.frost, markers.daze);
     this.position.copy(direction).setLength(terrain.radius);
     this.up.copy(this.position).normalize();
     projectOnTangent(this.forward.randomDirection(), this.up).normalize();
@@ -135,9 +158,13 @@ export class Enemy {
    * Weapon hit from `from`: knock-back, flash, stagger. Returns true on the killing blow.
    * An unstoppable kind (`hurtDuration` 0) is not staggered: it keeps attacking, and starts hunting if it was not.
    */
-  strike(damage: number, from: THREE.Vector3): boolean {
+  strike(damage: number, from: THREE.Vector3, { stun = 0, chill }: HitEffects = NO_EFFECTS): boolean {
     if (!this.alive) return false;
     const { config } = this;
+    if (chill) {
+      this.chillTime = Math.max(this.chillTime, chill.duration);
+      this.chillSlow = chill.slow;
+    }
     this.health -= damage;
     const up = this.up.copy(this.position).normalize();
     projectOnTangent(this.impulse.copy(this.position).sub(from), up);
@@ -145,22 +172,32 @@ export class Enemy {
     this.impulse.setLength(config.knockbackSpeed);
     this.rig.hurt(config.flashDuration);
     const killed = this.health <= 0;
+    // A stun takes even an unstoppable enemy out of its attack; a plain hit does not cut a stun short.
+    const stagger = Math.max(config.hurtDuration, stun, this.state === "hurt" ? this.timer : 0);
     if (killed) this.enter("dying", config.dyingDuration);
-    else if (config.hurtDuration > 0) this.enter("hurt", config.hurtDuration);
+    else if (stagger > 0) this.enter("hurt", stagger);
     else if (this.state === "wander") this.enter("chase");
-    if (killed || config.hurtDuration > 0) this.speed = 0;
+    if (killed || stagger > 0) this.speed = 0;
+    if (stun > 0) this.markers.daze.visible = true;
+    if (killed) {
+      this.markers.daze.visible = false;
+      this.chillTime = 0;
+    }
     return killed;
   }
 
   /** Advances the AI, movement and animation. Returns what the enemy did this frame, if anything. */
   update(dt: number, prey: Prey): EnemyCue | null {
     const { config } = this;
+    this.updateMarkers(dt);
     if (this.state === "dying") return this.updateDying(dt);
     const up = this.up.copy(this.position).normalize();
     const distance = this.position.distanceTo(prey.position);
     this.calm = prey.asleep ? config.calmDuration : Math.max(0, this.calm - dt);
     const hunting = this.calm === 0;
-    this.timer -= dt;
+    // Chilled, it moves, winds up and recovers in slow motion.
+    const slow = this.chillTime > 0 ? this.chillSlow : 1;
+    this.timer -= dt * slow;
 
     let desiredSpeed = 0;
     let cue: EnemyCue | null = null;
@@ -210,13 +247,16 @@ export class Enemy {
         break;
       case "hurt":
         // Struck: it now hunts its attacker, whatever its range.
-        if (this.timer <= 0) this.enter(hunting ? "chase" : "wander");
+        if (this.timer <= 0) {
+          this.enter(hunting ? "chase" : "wander");
+          this.markers.daze.visible = false;
+        }
         break;
     }
 
     this.speed =
       this.state === "lunge" ? config.lungeSpeed : THREE.MathUtils.damp(this.speed, desiredSpeed, config.acceleration, dt);
-    walkOnSphere(this.position, this.forward, this.speed * dt, this.terrain.radius, this.step);
+    walkOnSphere(this.position, this.forward, this.speed * slow * dt, this.terrain.radius, this.step);
     this.applyImpulse(dt);
 
     const blocked = pushOutOfCircles(this.position, config.colliderRadius, this.terrain.obstacles);
@@ -231,7 +271,7 @@ export class Enemy {
 
     const state = this.state;
     const alert = state !== "wander";
-    this.rig.animate(dt, Math.min(1, this.speed / config.chaseSpeed), this.speed, state === "windup", state === "lunge", alert);
+    this.rig.animate(dt * slow, Math.min(1, this.speed / config.chaseSpeed), this.speed * slow, state === "windup", state === "lunge", alert);
     this.sync();
     return cue;
   }
@@ -245,6 +285,13 @@ export class Enemy {
     this.rig.setDeath(1 - Math.max(0, this.timer) / this.config.dyingDuration);
     this.sync();
     return null;
+  }
+
+  /** Frost fades away; the stun stars circle. */
+  private updateMarkers(dt: number): void {
+    this.chillTime = Math.max(0, this.chillTime - dt);
+    this.markers.frost.visible = this.chillTime > 0;
+    if (this.markers.daze.visible) this.markers.daze.rotation.y += dt * 5;
   }
 
   private applyImpulse(dt: number): void {

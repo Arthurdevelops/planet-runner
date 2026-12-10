@@ -103,9 +103,9 @@ export class Player implements Updatable {
     root.rotation.y = amount * Math.PI * 6;
   }
 
-  /** Puts a weapon in the right hand, replacing the one held. */
-  wield(object: THREE.Object3D): void {
-    this.rig.wield(object);
+  /** Puts a weapon in the right hand (and its twin, if any, in the left one), replacing the one held. */
+  wield(object: THREE.Object3D, offhand?: THREE.Object3D): void {
+    this.rig.wield(object, offhand);
   }
 
   /** Empties the right hand if it still holds `object`. */

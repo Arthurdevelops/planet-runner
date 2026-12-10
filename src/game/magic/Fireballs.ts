@@ -34,6 +34,8 @@ interface Fireball {
   readonly heading: THREE.Vector3;
   /** Distance flown so far. */
   travelled: number;
+  /** Damage multiplier, set at launch. */
+  power: number;
   flying: boolean;
   /** Order of launch, to reuse the oldest fireball when all of them are out. */
   launch: number;
@@ -87,14 +89,18 @@ export class Fireballs implements Updatable {
         ground: new THREE.Vector3(),
         heading: new THREE.Vector3(),
         travelled: 0,
+        power: 1,
         flying: false,
         launch: 0,
       });
     }
   }
 
-  /** Launches a fireball from `origin` (on the surface), `ahead` units along the tangent heading `forward`. */
-  launch(origin: THREE.Vector3, forward: THREE.Vector3, ahead: number): void {
+  /**
+   * Launches a fireball from `origin` (on the surface), `ahead` units along the tangent heading `forward`;
+   * `power` multiplies its damage.
+   */
+  launch(origin: THREE.Vector3, forward: THREE.Vector3, ahead: number, power: number): void {
     const fireball =
       this.fireballs.find((candidate) => !candidate.flying) ??
       this.fireballs.reduce((oldest, candidate) => (candidate.launch < oldest.launch ? candidate : oldest));
@@ -103,6 +109,7 @@ export class Fireballs implements Updatable {
     projectOnTangent(fireball.heading.copy(forward), up).normalize();
     walkOnSphere(fireball.ground, fireball.heading, ahead, this.terrain.radius, this.step);
     fireball.travelled = 0;
+    fireball.power = power;
     fireball.flying = true;
     fireball.launch = ++this.launches;
     fireball.object.visible = true;
@@ -143,7 +150,7 @@ export class Fireballs implements Updatable {
     const { blastPass } = this;
     blastPass.position.copy(fireball.ground);
     blastPass.radius = config.blastRadius;
-    blastPass.damage = config.damage;
+    blastPass.damage = config.damage * fireball.power;
     this.targets.blast(blastPass);
     this.feedback.burst(fireball.object.position, fireball.ground, config.blastRadius);
     this.shaker.addTrauma(config.shake);

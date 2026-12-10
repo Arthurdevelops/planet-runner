@@ -498,6 +498,27 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
     noise(voice, { filter: "lowpass", frequency: 900, attack: 0.01, decay: 0.12, gain: 0.6 });
     tone(voice, { frequency: [[0, 220], [0.1, 330]], decay: 0.1, gain: 0.3 });
   },
+  // Orb weapons: the chakram whirs off and lands back in the hand, the rune hammer's shockwave hums, frost crackles.
+  chakramThrow: (voice) => {
+    noise(voice, { filter: "bandpass", q: 3, frequency: [[0, 900], [0.5, 1600]], rough: [28, 0.9], attack: 0.03, decay: 0.5, gain: 0.8 });
+    tone(voice, { type: "triangle", frequency: [[0, 520], [0.5, 640]], vibrato: [28, 60], attack: 0.03, decay: 0.45, gain: 0.12 });
+  },
+  chakramCatch: (voice) => {
+    noise(voice, { filter: "bandpass", q: 2, frequency: 2200, decay: 0.05, gain: 0.5 });
+    tone(voice, { frequency: [[0, 1400], [0.3, 1380]], attack: 0.003, decay: 0.35, gain: 0.12 });
+    tone(voice, { frequency: [[0, 160], [0.1, 110]], decay: 0.1, gain: 0.4 });
+  },
+  runeBurst: (voice) => {
+    tone(voice, { frequency: [[0, 100], [0.5, 40]], attack: 0.003, decay: 0.5, gain: 0.9 });
+    noise(voice, { filter: "lowpass", frequency: [[0, 1400], [0.4, 200]], decay: 0.4, gain: 0.7 });
+    tone(voice, { type: "triangle", frequency: [[0, 440], [0.7, 880]], vibrato: [9, 30], attack: 0.02, decay: 0.7, gain: 0.2 });
+    tone(voice, { frequency: [[0, 660], [0.7, 1320]], start: 0.05, attack: 0.02, decay: 0.6, gain: 0.12 });
+  },
+  frost: (voice) => {
+    noise(voice, { filter: "highpass", frequency: 4000, rough: [40, 0.8], attack: 0.005, decay: 0.25, gain: 0.4 });
+    tone(voice, { frequency: 2349, attack: 0.002, decay: 0.3, gain: 0.15 });
+    tone(voice, { frequency: 3136, start: 0.04, attack: 0.002, decay: 0.25, gain: 0.1 });
+  },
   // A monster orb: a hollow, glassy chime with a low hum of the soul inside.
   orb: (voice) => {
     tone(voice, { frequency: [[0, 880], [0.4, 900]], vibrato: [7, 25], attack: 0.005, decay: 0.45, gain: 0.45 });

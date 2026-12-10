@@ -41,12 +41,20 @@ export interface GearStore {
 /**
  * How each weapon hangs in its back socket (whose +Y runs up along its slant): `flip` turns it upside down
  * (the sword's hilt sticks out over the shoulder), `offset` slides it along the slant, `turn` spins it around
- * its length so it lies flat against the back (the bow's limbs curve in its YZ plane).
+ * its length so it lies flat against the back (the bow's limbs curve in its YZ plane), `tilt` stands it up
+ * (the crossbow's stock points along +Z).
  */
-const SLUNG: Readonly<Record<WeaponId, { flip: boolean; offset: number; turn: number }>> = {
-  sword: { flip: true, offset: 0.32, turn: 0 },
-  spear: { flip: false, offset: 0, turn: 0 },
-  bow: { flip: false, offset: 0, turn: Math.PI / 2 },
+const SLUNG: Readonly<Record<WeaponId, { flip: boolean; offset: number; turn: number; tilt: number }>> = {
+  sword: { flip: true, offset: 0.32, turn: 0, tilt: 0 },
+  spear: { flip: false, offset: 0, turn: 0, tilt: 0 },
+  bow: { flip: false, offset: 0, turn: Math.PI / 2, tilt: 0 },
+  battleAxe: { flip: false, offset: -0.2, turn: 0, tilt: 0 },
+  runeHammer: { flip: false, offset: -0.15, turn: 0, tilt: 0 },
+  frostBlade: { flip: true, offset: 0.36, turn: 0, tilt: 0 },
+  twinDaggers: { flip: true, offset: 0.15, turn: 0, tilt: 0 },
+  mageStaff: { flip: false, offset: -0.1, turn: 0, tilt: 0 },
+  crossbow: { flip: false, offset: 0, turn: 0, tilt: -Math.PI / 2 },
+  chakram: { flip: false, offset: -0.2, turn: 0, tilt: 0 },
 };
 
 /**
@@ -139,9 +147,9 @@ export class Gear implements Updatable, Disposable {
       this.slung[slot] = null;
       if (!id) continue;
       const model = createItemModel(id);
-      const { flip, offset, turn } = SLUNG[id];
+      const { flip, offset, turn, tilt } = SLUNG[id];
       model.object.position.y = offset;
-      model.object.rotation.set(0, turn, flip ? Math.PI : 0);
+      model.object.rotation.set(tilt, turn, flip ? Math.PI : 0);
       this.character.sheathe(slot, model.object);
       this.slung[slot] = { id, model };
     }

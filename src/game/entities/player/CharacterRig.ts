@@ -126,6 +126,8 @@ export class CharacterRig {
   private readonly carrySocket = new THREE.Group();
   /** Right fist: the wielded weapon is attached here, blade along the socket's +Y. */
   private readonly handSocket = new THREE.Group();
+  /** Left fist: the twin of a paired weapon (the second dagger), held like the right one at rest. */
+  private readonly offhandSocket = new THREE.Group();
   /**
    * Where each cosmetic item is worn, in the body frame (+Z front): the head socket is at the head's center,
    * the torso socket at the body's origin, the back socket at the top of the shoulders (the cape sways from there).
@@ -202,6 +204,9 @@ export class CharacterRig {
     this.body.add(this.carrySocket);
     this.handSocket.position.y = -0.56;
     this.rightArm.add(this.handSocket);
+    this.offhandSocket.position.y = -0.56;
+    this.offhandSocket.rotation.x = Math.PI - GUARD.grip;
+    this.leftArm.add(this.offhandSocket);
     this.castGlow = new THREE.Mesh(
       new THREE.SphereGeometry(0.16, 16, 12),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -228,9 +233,16 @@ export class CharacterRig {
   }
 
   /** Puts a weapon (origin on the grip, blade along +Y) in the right hand, replacing the one held. */
-  wield(object: THREE.Object3D): void {
+  wield(object: THREE.Object3D, offhand?: THREE.Object3D): void {
     this.handSocket.clear();
     this.handSocket.add(object);
+    this.offhandSocket.clear();
+    if (offhand) {
+      // It rode next to the main blade until now: straight in the fist from here on.
+      offhand.position.set(0, 0, 0);
+      offhand.rotation.set(0, 0, 0);
+      this.offhandSocket.add(offhand);
+    }
     this.wielding = true;
   }
 
@@ -241,6 +253,7 @@ export class CharacterRig {
   unwield(object: THREE.Object3D): void {
     if (object.parent !== this.handSocket) return;
     this.handSocket.remove(object);
+    this.offhandSocket.clear();
     this.wielding = false;
   }
 

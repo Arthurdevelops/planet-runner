@@ -520,11 +520,122 @@ export const GAME_CONFIG = {
     gravity: 3,
     damage: [1, 3] as const,
     hitRadius: 0.35, // half-width of the arrow's path that hits enemies
+    pierces: 1, // stops in the first enemy hit
     shakePerHit: 0.15,
     turnSmoothing: 18, // how fast the arrow's axis follows its velocity
     stuckDuration: 2.5, // seconds a planted arrow stays before fading out
     fadeDuration: 0.4,
     maxArrows: 8, // arrows in the air or planted at once; the oldest one is reused beyond
+  },
+  /**
+   * Crossbow: handled like the bow (same fields, see `bow`), but cranked faster and shooting heavy bolts that go
+   * through up to `pierces` enemies before stopping.
+   */
+  crossbow: {
+    limbColor: 0x5a5f6b, // steel prod
+    gripColor: 0x6b4226, // wooden stock
+    tipColor: 0xc8d2df,
+    stringColor: 0xf3ead8,
+    arrowShaftColor: 0x6b4226,
+    arrowHeadColor: 0xc8d2df,
+    fletchingColor: 0x3d3a4f,
+    shootDuration: 0.5,
+    chargeDuration: 0.55,
+    releaseHeight: 1.35,
+    speed: [22, 30] as const,
+    lift: [0.5, 0.7] as const,
+    gravity: 2.5,
+    damage: [2, 3] as const,
+    hitRadius: 0.3,
+    pierces: 3,
+    shakePerHit: 0.2,
+    turnSmoothing: 20,
+    stuckDuration: 2.5,
+    fadeDuration: 0.4,
+    maxArrows: 8,
+  },
+  /**
+   * Melee weapons (`attack: "swing"`), all played with the sword's moves (`sword.moves`). `combo`: the moves of
+   * each step of the combo (one picked at random when there are several). `damage` and `reach` scale and extend
+   * every move, `speed` makes it faster (above 1) or slower; `trail` tints the blade trail (null: the move's color).
+   * Optional perks: `slam` (the overhead move sends a shockwave hurting and stunning every enemy within `radius`),
+   * `chill` (every hit slows the enemy down to `slow` of its speed for `duration` seconds),
+   * `focus` (while in hand, spells cost `cost` of their mana and hit `power` times harder),
+   * `offhand` (a second blade in the left hand).
+   */
+  melee: {
+    sword: { combo: [["slash"], ["backslash"], ["overhead", "spin"]], damage: 1, reach: 0, speed: 1, trail: null },
+    /** Heavy, slow, wide swings: every blow sweeps all around. */
+    battleAxe: { combo: [["spin"], ["spin"], ["overhead"]], damage: 1.5, reach: 0.3, speed: 0.75, trail: 0xff8a5c },
+    /** Its overhead blow shakes the ground: the runes burst out in a stunning shockwave. */
+    runeHammer: {
+      combo: [["slash"], ["overhead"]],
+      damage: 1.5,
+      reach: 0.1,
+      speed: 0.8,
+      trail: 0x6ff3ff,
+      slam: { radius: 3.2, damage: 2, stun: 1.6, color: 0x6ff3ff },
+    },
+    /** A sword of ice: chills what it cuts. */
+    frostBlade: {
+      combo: [["slash"], ["backslash"], ["overhead", "spin"]],
+      damage: 1,
+      reach: 0.1,
+      speed: 1,
+      trail: 0x9fe8ff,
+      chill: { duration: 2.5, slow: 0.45 },
+    },
+    /** One in each hand: a flurry of quick, light cuts. */
+    twinDaggers: {
+      combo: [["slash"], ["backslash"], ["slash"], ["backslash"], ["spin"]],
+      damage: 0.8,
+      reach: -0.35,
+      speed: 1.7,
+      trail: 0xc7a6ff,
+      offhand: true,
+    },
+    /** A weak stick in melee, but it channels the magic. */
+    mageStaff: {
+      combo: [["slash"], ["backslash"]],
+      damage: 0.7,
+      reach: 0.3,
+      speed: 0.9,
+      trail: 0xb48cff,
+      focus: { cost: 0.6, power: 1.5 },
+    },
+  },
+  /**
+   * Chakram (`attack: "return"`): a tap of the attack input flings it; it flies straight out, slicing through every
+   * enemy on its way, turns back at `range` (or on an obstacle), slices through them again on its way back and
+   * returns to the hand by itself.
+   */
+  chakram: {
+    bladeColor: 0xdfe7f2,
+    gripColor: 0x6b4226,
+    gemColor: 0xb46bff,
+    throwDuration: 0.32,
+    height: 1.15, // above the ground
+    outSpeed: 17,
+    backSpeed: 19,
+    range: 12,
+    damage: 2,
+    hitRadius: 0.5,
+    spin: 22, // radians per second
+    catchDistance: 0.8,
+    shakePerHit: 0.15,
+  },
+  /** Clay colors of the melee weapons bought with orbs (the chakram's and the crossbow's are in their own sections). */
+  weaponLooks: {
+    battleAxe: { bladeColor: 0xc8d2df, haftColor: 0x5c3a24, wrapColor: 0xc8323c },
+    runeHammer: { headColor: 0x7a808c, haftColor: 0x4a3326, runeColor: 0x6ff3ff },
+    frostBlade: { bladeColor: 0xbfefff, guardColor: 0x8fd8ff, gripColor: 0x3d5a80 },
+    twinDaggers: { bladeColor: 0xdfe7f2, guardColor: 0x7d5ba6, gripColor: 0x2a2320 },
+    mageStaff: { woodColor: 0x6b4a32, clawColor: 0xffc145, orbColor: 0xb48cff },
+  },
+  /** Status effects of the weapons on the enemies: chilled (frost blade) or stunned (rune hammer). */
+  status: {
+    frostColor: 0xbfefff,
+    dazeColor: 0xffe27a,
   },
   /** Primary and secondary weapons: the one not in hand is slung across the back. */
   loadout: {
@@ -762,6 +873,10 @@ export const GAME_CONFIG = {
       coins: { volume: 0.5, spread: 0.05 },
       gem: { volume: 0.35 },
       pelt: { volume: 0.4, spread: 0.1, cooldown: 0.05 },
+      chakramThrow: { volume: 0.55, spread: 0.06 },
+      chakramCatch: { volume: 0.45, spread: 0.05 },
+      runeBurst: { volume: 0.8, spread: 0.06, reach: 14 }, // the rune hammer's shockwave
+      frost: { volume: 0.45, spread: 0.1, cooldown: 0.05 }, // an enemy chilled by the frost blade
       orb: { volume: 0.4, spread: 0.04, cooldown: 0.04 },
     },
   },
@@ -769,7 +884,8 @@ export const GAME_CONFIG = {
    * Buyable items; key order is the display order in the shop and at the merchant's stall.
    * "placeable" items (basic necessities) are sold by the shop, carried in both arms and set down on the planet;
    * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
-   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat), "throw" (SpearThrow) or "shoot" (BowShot).
+   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat, tuned by `melee`), "throw" (SpearThrow),
+   * "shoot" (BowShot, tuned by `bow` or `crossbow`) or "return" (ChakramThrow).
    * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot` (purely visual).
    * Prices are in gems unless a `currency` says otherwise.
    */
@@ -780,6 +896,14 @@ export const GAME_CONFIG = {
     sword: { kind: "weapon", attack: "swing", price: 10 },
     spear: { kind: "weapon", attack: "throw", price: 15 },
     bow: { kind: "weapon", attack: "shoot", price: 12 },
+    // Bought with monster orbs.
+    battleAxe: { kind: "weapon", attack: "swing", price: 12, currency: "orbs" },
+    runeHammer: { kind: "weapon", attack: "swing", price: 20, currency: "orbs" },
+    frostBlade: { kind: "weapon", attack: "swing", price: 16, currency: "orbs" },
+    twinDaggers: { kind: "weapon", attack: "swing", price: 10, currency: "orbs" },
+    mageStaff: { kind: "weapon", attack: "swing", price: 18, currency: "orbs" },
+    crossbow: { kind: "weapon", attack: "shoot", price: 14, currency: "orbs" },
+    chakram: { kind: "weapon", attack: "return", price: 15, currency: "orbs" },
     wizardHat: { kind: "cosmetic", slot: "head", price: 8 },
     warriorHelmet: { kind: "cosmetic", slot: "head", price: 12 },
     beanie: { kind: "cosmetic", slot: "head", price: 3 },
