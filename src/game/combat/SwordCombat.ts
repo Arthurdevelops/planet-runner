@@ -64,7 +64,8 @@ export class SwordCombat implements Updatable, Disposable {
     arc: 0,
     damage: 0,
   };
-  private readonly slamPoint = new THREE.Vector3();
+  /** Reused payload: its position is the slam point. */
+  private readonly slamEvent = { position: new THREE.Vector3() };
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -75,7 +76,7 @@ export class SwordCombat implements Updatable, Disposable {
     store: HeldItemSource,
     keyboard: KeyboardInput,
     pointer: PointerInput,
-    events: GameEventBus,
+    private readonly events: GameEventBus,
     private readonly config = GAME_CONFIG.sword,
     controls = GAME_CONFIG.controls,
   ) {
@@ -149,6 +150,7 @@ export class SwordCombat implements Updatable, Disposable {
     const { duration, lunge, color } = this.config.moves[move];
     this.fighter.swing(move, duration, lunge);
     this.feedback.swing(move, duration, color);
+    this.events.emit("sword:swung", { move });
   }
 
   private hit(move: SwingMove): void {
@@ -164,12 +166,13 @@ export class SwordCombat implements Updatable, Disposable {
     if (hits > 0) this.shaker.addTrauma(this.config.shakePerHit * damage * Math.min(hits, 2));
 
     if (move === "overhead") {
-      this.slamPoint
+      const slamPoint = this.slamEvent.position
         .copy(this.fighter.position)
         .addScaledVector(this.fighter.forward, reach * 0.6)
         .setLength(this.fighter.position.length());
-      this.feedback.slam(this.slamPoint);
+      this.feedback.slam(slamPoint);
       this.shaker.addTrauma(0.3);
+      this.events.emit("sword:slammed", this.slamEvent);
     }
   }
 }

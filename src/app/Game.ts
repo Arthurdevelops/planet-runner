@@ -7,6 +7,7 @@ import type { Disposable } from "@/core/types";
 import { PlanetScene } from "@/scenes/PlanetScene";
 import { Overlay } from "@/ui/Overlay";
 import { AmbientMusic } from "@/game/audio/AmbientMusic";
+import { SoundEffects } from "@/game/audio/SoundEffects";
 import type { GameEvents } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
 import { HealthState } from "@/game/state/HealthState";
@@ -32,6 +33,7 @@ export class Game implements Disposable {
   private readonly shop: Shop;
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
+  private readonly sounds: SoundEffects;
   private readonly unsubscribe: () => void;
   private paused = false;
 
@@ -45,8 +47,9 @@ export class Game implements Disposable {
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
+    this.sounds = new SoundEffects(this.events);
     this.unsubscribe = this.events.on("pause:requested", ({ paused }) => this.setPaused(paused));
-    // Audio may only start after a user gesture; unlock() is a no-op once the music plays.
+    // Audio may only start after a user gesture; unlock() is a no-op once the audio runs.
     window.addEventListener("pointerdown", this.unlockAudio);
     window.addEventListener("keydown", this.unlockAudio);
   }
@@ -58,6 +61,7 @@ export class Game implements Disposable {
         keyboard: this.keyboard,
         events: this.events,
         inventory: this.inventory,
+        sounds: this.sounds,
       }),
     );
     this.engine.start();
@@ -68,6 +72,7 @@ export class Game implements Disposable {
     window.removeEventListener("keydown", this.unlockAudio);
     this.unsubscribe();
     this.music.dispose();
+    this.sounds.dispose();
     this.engine.dispose();
     this.overlay.dispose();
     this.shop.dispose();
@@ -96,5 +101,8 @@ export class Game implements Disposable {
     this.events.emit("pause:changed", { paused });
   }
 
-  private readonly unlockAudio = (): void => this.music.unlock();
+  private readonly unlockAudio = (): void => {
+    this.music.unlock();
+    this.sounds.unlock();
+  };
 }

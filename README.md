@@ -15,7 +15,7 @@ L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre
 | Touche | Action |
 |---|---|
 | Souris | Le personnage court vers le curseur, y compris quand il porte un objet (il reste immobile tant que la boutique, l'inventaire ou l'étal du marchand est ouvert) |
-| `X` | Rester sur place : le personnage ne fait plus que se tourner vers le curseur (pour viser) ; appuyer de nouveau pour repartir. Aussi cliquable dans la barre d'actions |
+| `X` (maintenu) | Rester sur place : tant que la touche est enfoncée, le personnage ne fait plus que se tourner vers le curseur (pour viser) ; il repart dès qu'elle est relâchée. Le bouton de la barre d'actions fonctionne de même (maintenir le clic) |
 | `S` | Ouvrir ou fermer la boutique |
 | `I` | Ouvrir ou fermer l'inventaire |
 | `T` | Ouvrir ou fermer l'étal du marchand d'armes (seulement à côté de lui) |
@@ -32,6 +32,8 @@ L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre
 Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
 
 Une musique d'ambiance douce démarre au premier clic ou à la première touche (les navigateurs interdisent le son avant une interaction). Elle est composée en direct (accords et notes de piano tirées au hasard), sans fichier audio.
+
+Les actions ont leurs bruitages, eux aussi synthétisés en direct : souffle de l'épée (un par coup du combo), choc au sol, impact sur un loup, lance qu'on arme, jauge pleine, sifflement du lancer, lance qui se plante (ou bute contre un arbre), ramassage ; loups qui aboient en repérant le joueur, grondent en s'accroupissant, grognent en bondissant, mordent, glapissent sous les coups et gémissent en mourant ; marchand qui salue et baragouine quand on ouvre son étal, pièces à l'achat ; gemmes et peaux ramassées. Rien n'est joué mécaniquement : un loup n'aboie ni ne gronde à chaque attaque, chaque loup a sa voix et la repose après un cri, un son entendu souvent se fait plus rare, et chaque son varie légèrement d'une fois à l'autre. Les sons sont placés autour du joueur (plus faibles, étouffés et décalés à gauche ou à droite selon la distance et la direction). Au loin, un loup hurle parfois, et un autre lui répond.
 
 ## Démarrage
 
@@ -87,7 +89,7 @@ graph TD
 | Couche | Peut importer | Responsabilité |
 |---|---|---|
 | `main.ts` | `app` | Monte le jeu dans le DOM et gère le cleanup HMR. Rien d'autre. |
-| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, Overlay), choisit la scène active et applique la pause. |
+| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, bruitages, Overlay), choisit la scène active et applique la pause. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
 | `ui/` | `game/events`, `game/items/catalog` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
@@ -101,7 +103,7 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, Overlay ; pause ("pause:requested") ; déblocage audio au premier geste
+│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, SoundEffects, Overlay ; pause ("pause:requested") ; déblocage audio au premier geste
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
@@ -120,7 +122,7 @@ src/
 │   └── easing.ts                   # courbes d'animation (easeOutCubic, easeInOutCubic, easeOutBack, easeOutBounce)
 ├── game/                           # domaine du jeu
 │   ├── events/
-│   │   └── GameEvents.ts           # catalogue des événements (nom → payload)
+│   │   └── GameEvents.ts           # catalogue des événements (nom → payload) ; PanelId, WolfAction, WolfHitCause
 │   ├── state/
 │   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux) : gagnés au ramassage, dépensés en boutique
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet tenu en main + objets « au sol » (lance lancée) : releaseHeld() / retrieve()
@@ -131,7 +133,10 @@ src/
 │   ├── shop/
 │   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois, et seulement près du marchand ("merchant:changed")
 │   ├── audio/
-│   │   └── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords + mélodie clairsemée + échos ; muette → contexte audio suspendu
+│   │   ├── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords + mélodie clairsemée + échos ; muette → contexte audio suspendu
+│   │   ├── SoundEffects.ts         # bruitages (Web Audio, son propre contexte) : SoundPlayer.play(son, volume, pan, étouffement, hauteur) ; suspendu en pause et après quelques secondes de silence
+│   │   ├── SoundDirector.ts        # système de la scène : événements → bruitages, avec règles (chance, recharge, lassitude), voix et repos de chaque loup, réponse aux hurlements, placement autour de l'auditeur
+│   │   └── sounds.ts               # SoundId, recettes procédurales SOUNDS (couches d'oscillateurs et de bruit filtré, variations aléatoires)
 │   ├── entities/
 │   │   ├── player/
 │   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, ancrage (setAnchored), carry(), wield()/unwield()/swing()/aim()/hurl()/lower(), sleep()/wake(), takeHit() (recul)
@@ -139,8 +144,8 @@ src/
 │   │   ├── merchant/
 │   │   │   └── Merchant.ts         # marchand d'armes : CharacterRig + chapeau, sac de lances, pièce tournante ; errance, accueil du joueur, "merchant:changed"
 │   │   ├── wolves/
-│   │   │   ├── WolfPack.ts         # apparition, séparation, morsure → "player:hit", strike() / pierce() → "wolf:hit", mort → "wolf:killed", réapparition
-│   │   │   ├── Wolf.ts             # IA : errance → poursuite → accroupi → bond → récupération ; touché → recul ; mort
+│   │   │   ├── WolfPack.ts         # apparition, séparation, morsure → "player:hit", actions audibles → "wolf:acted", strike() / pierce() → "wolf:hit", mort → "wolf:killed", réapparition
+│   │   │   ├── Wolf.ts             # IA : errance (hurlements) → poursuite → accroupi → bond → récupération ; touché → recul ; mort ; update() renvoie un WolfCue
 │   │   │   └── WolfRig.ts          # loup en pâte à modeler (pièces partagées) + trot, poses d'attaque, flash blanc, chute sur le flanc
 │   │   └── collectibles/
 │   │       ├── GemField.ts         # gemmes, ramassage → "gem:collected"
@@ -165,19 +170,19 @@ src/
 │   ├── camera/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma) ; vues rapprochée / éloignée (V) avec portée du brouillard
 │   └── systems/
-│       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur ; ancrage ("anchor:toggle-requested" → "anchor:changed"), immobile pendant qu'un panneau est ouvert ("panel:changed")
+│       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur ; ancrage tant que X est maintenu ("anchor:requested" → "anchor:changed"), immobile pendant qu'un panneau est ouvert ("panel:changed")
 │       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
 │       └── Sleep.ts                # sommeil : tente proche (F) ou évanouissement → "sleep:started" / "sleep:finished"
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/X/M/Échap/chiffres/⌘I, un panneau à la fois ("panel:changed"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/X (maintenu)/M/Échap/chiffres/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
 │   ├── PauseMenu.ts                # écran de pause (« Reprendre », bascule de la musique), abonné à "pause:changed" et "music:changed"
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
 │   ├── ScreenEffects.ts            # flash rouge des morsures + écran de nuit pendant le sommeil
-│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » ou « Maintenir pour lancer », « Dormir », « Marchand d'armes ») ; bouton « Rester sur place » cliquable
+│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » ou « Maintenir pour lancer », « Dormir », « Marchand d'armes ») ; bouton « Maintenir pour rester sur place » (appui maintenu)
 │   ├── ThrowGauge.ts               # jauge de force du lancer de lance, abonnée à "spear:charge-changed"
 │   ├── Toast.ts                    # message de retour bref (achat, pose impossible, loup vaincu)
 │   ├── dom.ts                      # helpers DOM : el, icon, keycap, shortcutKeycaps
@@ -208,6 +213,7 @@ sequenceDiagram
   participant G as GemField
   participant R as PeltDrops
   participant X as CombatEffects
+  participant A as SoundDirector
   participant L as Lighting
   E->>E: timer.update(), dt clampé (config.engine.maxDelta)
   E->>S: update(frame)
@@ -223,11 +229,12 @@ sequenceDiagram
   S->>G: update → bobbing, ramassage → emit("gem:collected")
   S->>R: update → vol / aimant des peaux, ramassage → emit("pelt:collected")
   S->>X: update → traînées, particules, ondes de choc
+  S->>A: update → horloge des règles sonores, orientation de l'auditeur (droite de la caméra), réponse différée à un hurlement
   S->>L: update → recentre le soleil et son frustum d'ombre
   E->>E: renderer.render(scene, camera) → effets de la scène (GTAO) → tone mapping
 ```
 
-L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` puis `SpearThrow` viennent ensuite, avant `WolfPack` : un coup ou une lance touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack`, `Merchant` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame.
+L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` puis `SpearThrow` viennent ensuite, avant `WolfPack` : un coup ou une lance touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack`, `Merchant` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame. `SoundDirector` joue les sons au moment où les événements arrivent ; sa mise à jour, en fin de frame, n'avance que son horloge et lit l'orientation de la caméra (celle de la frame précédente, l'écart est inaudible).
 
 Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat` et `SpearThrow`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat` et `SpearThrow` ; chacun ignore l'appui si l'arme en main n'est pas la sienne. `SpearThrow` écoute aussi les relâchements (`onRelease` du clavier et du pointeur) pour lancer la lance chargée.
 
@@ -285,13 +292,23 @@ graph LR
   PauseMenu -- "music:toggle-requested" --> AmbientMusic
   AmbientMusic -- "music:changed" --> PauseMenu
   SpearThrow -- "spear:charge-changed" --> ThrowGauge
-  Overlay -- "anchor:toggle-requested" --> PointerTargeting
-  ActionBar -- "anchor:toggle-requested" --> PointerTargeting
+  SpearThrow -- "spear:charge-changed / spear:thrown / spear:landed / spear:retrieved" --> SoundDirector
+  SwordCombat -- "sword:swung / sword:slammed" --> SoundDirector
+  WolfPack -- "wolf:acted / wolf:hit / wolf:killed / player:hit" --> SoundDirector
+  Merchant -- "merchant:changed" --> SoundDirector
+  Overlay -- "panel:changed" --> SoundDirector
+  Shop -- "item:purchased" --> SoundDirector
+  GemField -- "gem:collected" --> SoundDirector
+  PeltDrops -- "pelt:collected" --> SoundDirector
+  SoundDirector -- "play()" --> SoundEffects
+  Game -- "pause:changed" --> SoundEffects
+  Overlay -- "anchor:requested" --> PointerTargeting
+  ActionBar -- "anchor:requested" --> PointerTargeting
   PointerTargeting -- "anchor:changed" --> ActionBar
   Overlay -- "panel:changed" --> PointerTargeting
 ```
 
-`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()`, `releaseHeld()`, `retrieve()`, `strike()` et `pierce()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `ThrownItemStore`, `StrikeTarget`, `PierceTarget`), pas des événements.
+`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()`, `releaseHeld()`, `retrieve()`, `strike()`, `pierce()` et `play()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `ThrownItemStore`, `StrikeTarget`, `PierceTarget`, `SoundPlayer`), pas des événements.
 
 Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents.ts). `EventBus<GameEvents>` vérifie au type-check le nom de chaque événement et le type de son payload. Les événements `*-requested` sont des intentions émises par l'UI ; les autres décrivent un état ou un fait accompli.
 
@@ -303,13 +320,15 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 **Marchand d'armes** : `vendorOf` (catalogue) range chaque objet chez un vendeur : toutes les armes chez le marchand, le reste à la boutique. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) ; `Overlay` en crée deux (boutique sur `S`, étal du marchand sur `T`). Les deux émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` n'ouvre l'étal qu'à portée et le referme quand le joueur s'éloigne, `ActionBar` affiche l'action, et `Shop` refuse un achat d'arme hors de portée. Le marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
 
-**Rester sur place et panneaux** : `X` (via `Overlay`) ou un clic sur le bouton de la barre d'actions émettent `anchor:toggle-requested`. `PointerTargeting`, le contrôleur souris, bascule l'ancrage, le transmet au joueur (`Steerable.setAnchored`) et répond par `anchor:changed`, qu'affiche `ActionBar`. Ancré, `Player` continue de se tourner vers le curseur (pour viser un lancer) mais n'avance plus, et l'épée ne donne plus d'élan. `Overlay` émet `panel:changed { open }` quand un panneau s'ouvre ou que le dernier se ferme : tant qu'un panneau est ouvert, `PointerTargeting` ne donne plus de destination au joueur et l'ancre, donc le personnage ne bouge plus du tout.
+**Rester sur place et panneaux** : l'ancrage dure tant que `X` est enfoncé. `Overlay` émet `anchor:requested { anchored: true }` à l'appui (`KeyboardInput.onPress`) et `{ anchored: false }` au relâchement (`onRelease`, distribué même pendant la pause et à la perte du focus, donc l'ancre ne reste jamais bloquée). Le bouton de la barre d'actions fait de même à l'appui et au relâchement du clic (pointeur capturé). `PointerTargeting`, le contrôleur souris, applique l'ancrage, le transmet au joueur (`Steerable.setAnchored`) et répond par `anchor:changed`, qu'affiche `ActionBar`. Ancré, `Player` continue de se tourner vers le curseur (pour viser un lancer) mais n'avance plus, et l'épée ne donne plus d'élan. `Overlay` émet `panel:changed { panel }` (`PanelId` ou `null`) à chaque changement de panneau : tant qu'un panneau est ouvert, `PointerTargeting` ne donne plus de destination au joueur et l'ancre, donc le personnage ne bouge plus du tout ; `SoundDirector` fait parler le marchand quand son étal s'ouvre.
 
 **Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`) ; `wallet:changed` transporte tous les soldes. Les prix de la boutique sont aujourd'hui en gemmes (`Shop` dépense `"gems"`).
 
 **Pause** : `Échap` ferme d'abord le panneau ouvert ; sans panneau, `Overlay` émet `pause:requested`. `Game` arrête alors la boucle (`Engine.stop()` : ni update ni rendu, donc ni CPU ni GPU consommés, la dernière image reste affichée) et verrouille le clavier sur les seules touches de pause et de musique (`KeyboardInput.lock`), pour qu'aucune action de jeu ne s'exécute hors de la boucle. Le fond de `PauseMenu` intercepte les clics destinés au canvas. À la reprise, `Engine.start()` réinitialise le `Timer` : le temps passé en pause n'est pas simulé. Pendant la pause, un redimensionnement redessine l'image figée, et la musique continue à volume réduit (`music.pausedVolume`).
 
 **Musique** : `AmbientMusic` vit dans `Game` (elle survit aux changements de scène). Elle compose en continu avec la Web Audio API : un ordonnanceur sur minuterie (pas un `Updatable`, pour continuer pendant la pause) programme les notes environ 1,5 s à l'avance sur l'horloge audio. Les navigateurs exigent un geste avant de jouer du son : `Game` appelle `music.unlock()` à chaque `pointerdown` / `keydown` (sans effet une fois la musique lancée). Coupée, elle s'éteint en fondu puis suspend le contexte audio : plus aucun calcul audio.
+
+**Bruitages** : la production et la décision sont séparées. `SoundEffects` (service de `Game`, son propre `AudioContext` : couper la musique garde les bruitages) synthétise un son à la demande (`SoundPlayer.play(son, volume, pan, étouffement, hauteur)`) à partir des recettes de `sounds.ts` : des couches d'oscillateurs et de bruit filtré, enveloppées, avec des tirages au hasard qui font varier chaque son. Chaque son passe par son propre passe-bas (distance), panoramique et volume, puis par un compresseur commun ; une source silencieuse calée sur l'horloge audio signale sa fin et le débranche. Le contexte est suspendu pendant la pause (les sons se figent avec le jeu) et après `sounds.idleSuspend` secondes de silence : le silence ne coûte pas de CPU. `SoundDirector` (système de la scène, `Updatable` et `Disposable`) écoute les événements du jeu et décide : chaque cue de `GAME_CONFIG.sounds.cues` a une chance d'être joué, une recharge et une lassitude (chaque lecture divise les chances suivantes ; l'effet s'estompe de moitié toutes les `fatigueHalfLife` secondes). Les loups exposent leurs actions audibles (`Wolf.update` renvoie un `WolfCue`, `WolfPack` émet `wolf:acted { id, action }`) : chaque loup a une hauteur de voix tirée de son `id` et se tait `wolfVoiceRest` secondes après un cri, donc un loup qui gronde en s'accroupissant ne grogne presque jamais en bondissant. Un hurlement peut recevoir une réponse lointaine (étouffée, d'un côté au hasard). Les sons sont placés par rapport à l'auditeur (`Listener`, le joueur) : volume divisé par deux à `reach`, passe-bas qui se ferme jusqu'à `muffleDistance`, panoramique selon la droite de la caméra ; un son trop faible n'est pas joué et ne compte pas dans les règles. Les événements à position (`wolf:hit`, `sword:slammed`…) transportent leur position ; `sword:slammed` et `spear:landed` / `spear:retrieved` réutilisent leur payload (pas d'allocation dans `update`).
 
 **Vues de caméra** : `FollowCamera` parcourt `GAME_CONFIG.camera.views` (`close`, `far`) avec `controls.view`. Chaque vue fixe hauteur, recul, anticipation et portée du brouillard ; ces valeurs sont amorties (`viewSmoothing`) puis appliquées à la caméra et au `THREE.Fog` de la scène (interface `ViewFog`). Les ombres restent centrées sur le joueur dans les deux vues.
 
@@ -322,6 +341,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - Une scène libère **tout son graphe** d'un coup avec `disposeObject3D(scene)`. Chaque ressource partagée n'est libérée qu'une fois. Les entités n'ont donc pas à disposer elles-mêmes leurs géométries ou matériaux.
 - Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement`, `Sleep` et `FollowCamera`).
 - `AmbientMusic` (dans `Game`) ferme son `AudioContext` et arrête ses minuteries dans `dispose()`. Chaque voix se déconnecte du graphe audio à la fin de sa note (`onended`).
+- `SoundEffects` (dans `Game`) ferme son `AudioContext` dans `dispose()` ; chaque son se débranche à sa fin (source témoin `onended`). `SoundDirector` se désabonne avec la scène ; une réponse de hurlement en attente est abandonnée.
 - Les loups morts et les peaux ramassées sont retirés du graphe sans être libérés : leurs géométries et matériaux sont partagés. `WolfPack` et `PeltDrops` libèrent ces ressources partagées dans leur `dispose()`, car aucune instance n'est peut-être dans le graphe à ce moment-là.
 - Un modèle retiré du graphe en cours de partie (objet tenu puis rangé, épée rangée, lance ramassée) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
 - L'inventaire, le portefeuille et la santé vivent dans `Game` et survivent donc à un changement de scène. Une nouvelle scène relit `inventory.held` à sa construction. À la libération d'une scène, une lance restée au sol est rendue à l'inventaire (`SpearThrow.dispose`) et `Merchant.dispose` émet `merchant:changed { canTrade: false }` si un échange était possible.
@@ -361,6 +381,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
 | Nouvelle vue de caméra | Ajouter une entrée dans `GAME_CONFIG.camera.views` (hauteur, recul, anticipation, brouillard) : `V` la parcourt dans l'ordre des clés. |
+| Nouveau bruitage | Ajouter son cue (volume et règles) dans `GAME_CONFIG.sounds.cues` et sa recette dans `SOUNDS` de `game/audio/sounds.ts` (le type `SoundId` impose de compléter la table), puis le déclencher dans `SoundDirector` depuis un événement (`this.cue(id, position)`). Pour une créature, passer par une voix qui se repose comme `wolfCall`. |
 | Nouveau morceau d'ambiance | Changer `GAME_CONFIG.music.chords` (accords en notes MIDI), le tempo (`step`) ou la densité (`noteChance`, `restChance`). Pour jouer un fichier audio à la place, le lire en streaming avec un `<audio loop>` plutôt que de le décoder en entier dans un `AudioBuffer`. |
 | Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
 | Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. Pour un raccourci Cmd/Ctrl+touche (outils, debug), utiliser `keyboard.onShortcut` : il bloque l'action du navigateur uniquement pour les raccourcis liés. |
@@ -377,6 +398,13 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Bruitages dynamiques, rester sur place en maintenant X
+- Nouveau service global dans `Game` : `SoundEffects` (`game/audio/SoundEffects.ts`, son propre `AudioContext`, débloqué au premier geste comme la musique, suspendu en pause et après un silence), passé à `PlanetScene` (`PlanetSceneDeps.sounds`, interface `SoundPlayer`). Recettes procédurales dans `game/audio/sounds.ts` (`SoundId`, `SOUNDS`).
+- Nouveau système `game/audio/SoundDirector.ts` (événements → sons, règles chance / recharge / lassitude, voix des loups, placement autour de l'auditeur), inséré dans `systems` après `CombatEffects` et dans les `disposables`.
+- Nouveaux événements : `wolf:acted { id, action }` (`WolfAction`), `sword:swung`, `sword:slammed`, `spear:thrown`, `spear:landed`, `spear:retrieved`. `wolf:hit` gagne `cause` (`WolfHitCause`). `Wolf` reçoit un `id` et `update()` renvoie un `WolfCue` (au lieu d'un booléen de morsure).
+- `anchor:toggle-requested` devient `anchor:requested { anchored }` : l'ancrage dure tant que `X` (ou le bouton de la barre d'actions) est maintenu. `panel:changed { open }` devient `panel:changed { panel }` (`PanelId`), émis à chaque changement de panneau ; `Overlay` range ses panneaux par `PanelId`.
+- Nouveaux réglages dans `GAME_CONFIG` : `sounds`, `wolves.howlChance`.
 
 ### 2026-12-10 — Lancer chargé, rester sur place
 - `KeyboardInput.onRelease` et `PointerInput.onRelease` : relâchement d'une touche ou du clic gauche (pointeur capturé à l'appui ; clavier relâché en bloc sur `blur`).

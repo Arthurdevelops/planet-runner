@@ -5,6 +5,8 @@ import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
+import { SoundDirector } from "@/game/audio/SoundDirector";
+import type { SoundPlayer } from "@/game/audio/SoundEffects";
 import { FollowCamera } from "@/game/camera/FollowCamera";
 import { CombatEffects } from "@/game/combat/CombatEffects";
 import { SpearThrow, type ThrownItemStore } from "@/game/combat/SpearThrow";
@@ -28,6 +30,7 @@ export interface PlanetSceneDeps {
   keyboard: KeyboardInput;
   events: GameEventBus;
   inventory: HeldItemStore & ThrownItemStore;
+  sounds: SoundPlayer;
 }
 
 /** Composition root of the planet level: builds the world, wires dependencies, orders updates. */
@@ -41,7 +44,7 @@ export class PlanetScene implements GameScene {
   /** Objects holding listeners, subscriptions or GPU resources outside the graph, released with the scene. */
   private readonly disposables: Disposable[];
 
-  constructor({ pointer, keyboard, events, inventory }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, sounds }: PlanetSceneDeps) {
     const { world, camera: cameraConfig } = GAME_CONFIG;
     const fog = new THREE.Fog(world.background);
     this.scene.background = new THREE.Color(world.background);
@@ -62,6 +65,7 @@ export class PlanetScene implements GameScene {
     const gems = new GemField(planet.radius, player, events);
     const pelts = new PeltDrops(planet.radius, player, events);
     const lighting = new Lighting(player, followCamera);
+    const soundDirector = new SoundDirector(sounds, player, this.camera, events);
 
     this.scene.add(
       planet.group,
@@ -91,6 +95,7 @@ export class PlanetScene implements GameScene {
       gems,
       pelts,
       combatEffects,
+      soundDirector,
       lighting,
     ];
 
@@ -107,6 +112,7 @@ export class PlanetScene implements GameScene {
       wolves,
       sleep,
       pelts,
+      soundDirector,
       ambientOcclusion,
     ];
   }

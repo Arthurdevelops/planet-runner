@@ -8,7 +8,8 @@ import { Wolf, type Prey, type WolfTerrain } from "./Wolf";
 import { createWolfParts, type WolfParts } from "./WolfRig";
 
 /**
- * Spawns the wolves away from the prey, keeps them from overlapping and emits `player:hit` on bites.
+ * Spawns the wolves away from the prey, keeps them from overlapping and emits `player:hit` on bites
+ * and `wolf:acted` when a wolf spots the prey, crouches, leaps or howls (heard by the SoundDirector).
  * Takes sword strikes and spear passes (`wolf:hit`), removes slain wolves once their death animation ends
  * (`wolf:killed`, with the pelts they drop) and replaces them after `respawnDelay`.
  */
@@ -18,6 +19,7 @@ export class WolfPack implements Updatable, Disposable {
   private readonly parts: WolfParts;
   /** Countdowns of the wolves waiting to respawn. */
   private readonly respawns: number[] = [];
+  private nextId = 0;
   private readonly offset = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
   private readonly avoid = new THREE.Vector3();
@@ -37,8 +39,11 @@ export class WolfPack implements Updatable, Disposable {
     this.separate();
     for (let i = this.wolves.length - 1; i >= 0; i--) {
       const wolf = this.wolves[i];
-      if (wolf.update(dt, this.prey)) {
+      const cue = wolf.update(dt, this.prey);
+      if (cue === "bite") {
         this.events.emit("player:hit", { damage: this.config.damage, from: wolf.position.clone() });
+      } else if (cue) {
+        this.events.emit("wolf:acted", { id: wolf.id, action: cue, position: wolf.position.clone() });
       }
       if (wolf.vanished) this.remove(i);
     }
@@ -68,7 +73,7 @@ export class WolfPack implements Updatable, Disposable {
       // The wolf's body widens the sweep: a wolf at the edge of the arc is still grazed.
       if (distance > 1e-6 && this.offset.angleTo(forward) > arc + Math.atan2(colliderRadius, distance)) continue;
       const killed = wolf.strike(damage, origin);
-      this.events.emit("wolf:hit", { position: wolf.position.clone(), killed });
+      this.events.emit("wolf:hit", { position: wolf.position.clone(), killed, cause: "strike" });
       hits++;
     }
     return hits;
@@ -82,7 +87,7 @@ export class WolfPack implements Updatable, Disposable {
       if (!wolf.alive || struck.has(wolf) || wolf.position.distanceTo(position) > reach) continue;
       struck.add(wolf);
       const killed = wolf.strike(damage, from);
-      this.events.emit("wolf:hit", { position: wolf.position.clone(), killed });
+      this.events.emit("wolf:hit", { position: wolf.position.clone(), killed, cause: "pierce" });
       hits++;
     }
     return hits;
@@ -91,7 +96,7 @@ export class WolfPack implements Updatable, Disposable {
   private spawn(): void {
     const avoid = this.avoid.copy(this.prey.position).normalize();
     const direction = randomDirectionAwayFrom(avoid, this.config.spawnClearance, this.direction);
-    const wolf = new Wolf(direction, this.parts, this.terrain, this.config);
+    const wolf = new Wolf(this.nextId++, direction, this.parts, this.terrain, this.config);
     this.wolves.push(wolf);
     this.group.add(wolf.object);
   }

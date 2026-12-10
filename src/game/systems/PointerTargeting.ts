@@ -13,8 +13,8 @@ export interface Steerable {
 /**
  * Mouse controller: raycasts the pointer onto a surface every frame
  * (the camera moves even when the mouse is still) and steers the target there.
- * "anchor:toggle-requested" anchors the target (it only turns toward the cursor, to aim) or frees it;
- * while a UI panel is open the target gets no destination at all and holds still.
+ * "anchor:requested" anchors the target while the anchor key is held (it only turns toward the cursor, to aim)
+ * and frees it on release; while a UI panel is open the target gets no destination at all and holds still.
  */
 export class PointerTargeting implements Updatable, Disposable {
   readonly marker: THREE.Mesh;
@@ -40,11 +40,11 @@ export class PointerTargeting implements Updatable, Disposable {
     );
     this.marker.visible = false;
     this.unsubscribers = [
-      events.on("anchor:toggle-requested", () => this.setAnchored(!this.anchored)),
-      events.on("panel:changed", ({ open }) => {
-        this.panelOpen = open;
+      events.on("anchor:requested", ({ anchored }) => this.setAnchored(anchored)),
+      events.on("panel:changed", ({ panel }) => {
+        this.panelOpen = panel !== null;
         // Anchored meanwhile too, so not even a sword lunge moves the character.
-        steerable.setAnchored(this.anchored || open);
+        steerable.setAnchored(this.anchored || this.panelOpen);
       }),
     ];
   }
@@ -68,6 +68,7 @@ export class PointerTargeting implements Updatable, Disposable {
   }
 
   private setAnchored(anchored: boolean): void {
+    if (anchored === this.anchored) return;
     this.anchored = anchored;
     this.steerable.setAnchored(anchored || this.panelOpen);
     this.events.emit("anchor:changed", { anchored });

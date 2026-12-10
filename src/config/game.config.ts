@@ -76,6 +76,7 @@ export const GAME_CONFIG = {
     dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
     respawnDelay: 12, // seconds before a slain wolf is replaced elsewhere on the planet
     peltDrop: [1, 2] as const, // min and max pelts dropped by a slain wolf
+    howlChance: 0.12, // chance that a wolf stopping while roaming howls
   },
   pelts: {
     altitude: 0.18, // resting height above the ground
@@ -231,7 +232,7 @@ export const GAME_CONFIG = {
     sleep: "f",
     trade: "t", // opens the weapon merchant's stall when standing next to him
     attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
-    anchor: "x", // the character stays where it stands and only turns toward the cursor (aiming); press again to walk
+    anchor: "x", // held down, the character stays where it stands and only turns toward the cursor (aiming)
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
@@ -267,6 +268,61 @@ export const GAME_CONFIG = {
       [45, 52, 55, 60], // Am7
       [43, 50, 55, 59], // G
     ] as const,
+  },
+  /**
+   * Sound effects synthesized live with the Web Audio API (no audio file); the SoundDirector decides
+   * which ones play, so the same action never sounds mechanical. Rules of each cue:
+   * - `volume` (0..1) at the listener;
+   * - `chance` that it plays at all (default 1);
+   * - `cooldown`: seconds before the same cue may play again (default 0);
+   * - `fatigue`: every play divides the next chances by (1 + fatigue × recent plays), the count of recent
+   *   plays halving every `fatigueHalfLife` seconds: a cue heard a lot fades into the background (default 0);
+   * - `reach`: distance at which its volume halves (default `reach`);
+   * - `spread`: random pitch variation, ± ratio (default 0).
+   */
+  sounds: {
+    volume: 0.8, // master gain of the effects (the music has its own)
+    maxVoices: 24, // sounds playing at once; beyond, new ones are dropped
+    idleSuspend: 6, // seconds of silence before the audio thread is suspended (no CPU cost)
+    fatigueHalfLife: 6,
+    reach: 9,
+    muffleDistance: 22, // sounds this far away are fully low-passed
+    audibleThreshold: 0.03, // a sound quieter than this is not played at all
+    panWidth: 0.75, // stereo width of the sounds placed around the listener
+    wolfVoiceRest: 3, // seconds a wolf stays silent after a bark, growl, snarl or howl
+    howlAnswerChance: 0.5, // a wolf far away answers a howl
+    howlAnswerDelay: [1.2, 3.2] as const,
+    gemStreakWindow: 2.5, // gems picked within this many seconds of each other climb the scale
+    gemScale: [0, 2, 4, 7, 9, 12, 14, 16] as const, // semitones of the gem streak (major pentatonic)
+    cues: {
+      swing: { volume: 0.45, spread: 0.06 },
+      heavySwing: { volume: 0.55, spread: 0.05 },
+      spinSwing: { volume: 0.5, spread: 0.05 },
+      slam: { volume: 0.8, spread: 0.08 },
+      slash: { volume: 0.7, spread: 0.1, cooldown: 0.04 }, // a spin hitting three wolves: not three cracks at once
+      pierce: { volume: 0.7, spread: 0.1, cooldown: 0.04 },
+      spearDraw: { volume: 0.35, spread: 0.08 },
+      spearReady: { volume: 0.3, spread: 0.02 },
+      spearThrow: { volume: 0.6, spread: 0.04 },
+      spearLand: { volume: 0.65, spread: 0.1, reach: 12 },
+      spearBlocked: { volume: 0.7, spread: 0.1, reach: 12 },
+      spearPickup: { volume: 0.4, spread: 0.03 },
+      bark: { volume: 0.6, chance: 0.7, cooldown: 1.5, fatigue: 0.5, spread: 0.08 }, // a wolf spots the player
+      growl: { volume: 0.6, chance: 0.6, cooldown: 1.2, fatigue: 0.7, spread: 0.08 }, // crouching before the leap
+      snarl: { volume: 0.55, chance: 0.55, cooldown: 0.8, fatigue: 0.5, spread: 0.08 }, // leaping
+      bite: { volume: 0.75, spread: 0.1 },
+      grunt: { volume: 0.5, chance: 0.7, cooldown: 1.5, fatigue: 0.6, spread: 0.08 }, // the player, bitten
+      yelp: { volume: 0.55, chance: 0.85, cooldown: 0.15, fatigue: 0.3, spread: 0.12 },
+      whimper: { volume: 0.55, spread: 0.1 },
+      poof: { volume: 0.45, spread: 0.15 },
+      howl: { volume: 0.5, cooldown: 14, fatigue: 0.8, spread: 0.06, reach: 30 }, // carries across the planet
+      greet: { volume: 0.55, spread: 0.05, cooldown: 25 }, // the merchant, when the player comes to trade
+      talk: { volume: 0.5, spread: 0.05, cooldown: 0.6 }, // opening the merchant's stall
+      thanks: { volume: 0.55, spread: 0.05 },
+      coins: { volume: 0.5, spread: 0.05 },
+      gem: { volume: 0.35 },
+      pelt: { volume: 0.4, spread: 0.1, cooldown: 0.05 },
+    },
   },
   /**
    * Buyable items; key order is the display order in the shop and at the merchant's stall.

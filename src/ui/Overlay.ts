@@ -2,7 +2,7 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PerformanceSource } from "@/core/PerformanceMonitor";
 import type { Disposable } from "@/core/types";
-import type { GameEventBus } from "@/game/events/GameEvents";
+import type { GameEventBus, PanelId } from "@/game/events/GameEvents";
 import { ITEM_IDS } from "@/game/items/catalog";
 import { ActionBar } from "./ActionBar";
 import { HealthBar } from "./HealthBar";
@@ -18,7 +18,7 @@ import { Toast } from "./Toast";
 
 /**
  * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open
- * ("panel:changed" tells the game when the character must hold still).
+ * ("panel:changed" tells the game when the character must hold still, and who the player talks to).
  * The merchant's stall only opens next to the merchant, and closes when the player walks away.
  */
 export class Overlay implements Disposable {
@@ -27,13 +27,11 @@ export class Overlay implements Disposable {
   private readonly hud: Hud;
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
-  private readonly shop: ShopPanel;
-  private readonly merchant: ShopPanel;
-  private readonly inventory: InventoryPanel;
+  private readonly panels: Readonly<Record<PanelId, Panel>>;
   private readonly throwGauge: ThrowGauge;
   private readonly performance: PerformancePanel;
   private readonly pauseMenu: PauseMenu;
-  private active: Panel | null = null;
+  private active: PanelId | null = null;
   private paused = false;
   private canTrade = false;
   private readonly unbindKeys: (() => void)[];
@@ -51,13 +49,15 @@ export class Overlay implements Disposable {
     this.screenEffects = new ScreenEffects(container, events);
     this.health = new HealthBar(container, events);
     this.hud = new Hud(container, events);
-    this.shop = new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop });
-    this.merchant = new ShopPanel(container, events, close, {
-      vendor: "merchant",
-      title: "Marchand d'armes",
-      shortcut: controls.trade,
-    });
-    this.inventory = new InventoryPanel(container, events, close, controls);
+    this.panels = {
+      shop: new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop }),
+      merchant: new ShopPanel(container, events, close, {
+        vendor: "merchant",
+        title: "Marchand d'armes",
+        shortcut: controls.trade,
+      }),
+      inventory: new InventoryPanel(container, events, close, controls),
+    };
     this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
     this.actionBar = new ActionBar(container, events, controls);
@@ -66,23 +66,29 @@ export class Overlay implements Disposable {
     this.pauseMenu = new PauseMenu(container, events, controls);
 
     this.unbindKeys = [
-      keyboard.onPress(controls.shop, () => this.toggle(this.shop)),
-      keyboard.onPress(controls.inventory, () => this.toggle(this.inventory)),
+      keyboard.onPress(controls.shop, () => this.toggle("shop")),
+      keyboard.onPress(controls.inventory, () => this.toggle("inventory")),
       keyboard.onPress(controls.trade, () => {
-        if (this.canTrade) this.toggle(this.merchant);
+        if (this.canTrade) this.toggle("merchant");
       }),
       keyboard.onPress(controls.close, () => this.back()),
-      keyboard.onPress(controls.anchor, () => events.emit("anchor:toggle-requested", {})),
+      // Held down: the character stays put until the key goes up.
+      keyboard.onPress(controls.anchor, () => events.emit("anchor:requested", { anchored: true })),
+      keyboard.onRelease(controls.anchor, () => events.emit("anchor:requested", { anchored: false })),
       keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
-      ...ITEM_IDS.map((_, index) => keyboard.onPress(`Digit${index + 1}`, () => this.active?.activate(index))),
+      ...ITEM_IDS.map((_, index) =>
+        keyboard.onPress(`Digit${index + 1}`, () => {
+          if (this.active) this.panels[this.active].activate(index);
+        }),
+      ),
     ];
     this.unsubscribers = [
       events.on("pause:changed", ({ paused }) => (this.paused = paused)),
       events.on("merchant:changed", ({ canTrade }) => {
         this.canTrade = canTrade;
-        if (!canTrade && this.active === this.merchant) this.show(null);
+        if (!canTrade && this.active === "merchant") this.show(null);
       }),
     ];
   }
@@ -95,9 +101,7 @@ export class Overlay implements Disposable {
     this.hud.dispose();
     this.actionBar.dispose();
     this.toast.dispose();
-    this.shop.dispose();
-    this.merchant.dispose();
-    this.inventory.dispose();
+    for (const panel of Object.values(this.panels)) panel.dispose();
     this.throwGauge.dispose();
     this.performance.dispose();
     this.pauseMenu.dispose();
@@ -109,16 +113,16 @@ export class Overlay implements Disposable {
     else this.events.emit("pause:requested", { paused: !this.paused });
   }
 
-  private toggle(panel: Panel): void {
+  private toggle(panel: PanelId): void {
     this.show(this.active === panel ? null : panel);
   }
 
-  private show(panel: Panel | null): void {
-    const wasOpen = this.active !== null;
-    this.active?.setOpen(false);
+  private show(panel: PanelId | null): void {
+    if (panel === this.active) return;
+    if (this.active) this.panels[this.active].setOpen(false);
     this.active = panel;
-    panel?.setOpen(true);
+    if (panel) this.panels[panel].setOpen(true);
     this.actionBar.setPanelOpen(panel !== null);
-    if (wasOpen !== (panel !== null)) this.events.emit("panel:changed", { open: panel !== null });
+    this.events.emit("panel:changed", { panel });
   }
 }
