@@ -15,6 +15,9 @@ import { SwordCombat } from "@/game/combat/SwordCombat";
 import { GemField } from "@/game/entities/collectibles/GemField";
 import { LootDrops } from "@/game/entities/collectibles/LootDrops";
 import { Horde } from "@/game/entities/enemies/Horde";
+import { Fireballs } from "@/game/magic/Fireballs";
+import { MagicEffects } from "@/game/magic/MagicEffects";
+import { Spellcasting, type SpellStore, type Vitals } from "@/game/magic/Spellcasting";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
@@ -35,6 +38,10 @@ export interface PlanetSceneDeps {
   keyboard: KeyboardInput;
   events: GameEventBus;
   inventory: HeldItemStore & ThrownItemStore & GearStore;
+  /** Health, to tell whether healing is of any use. */
+  health: Vitals;
+  /** Mana pool and spell slot. */
+  magic: SpellStore;
   sounds: SoundPlayer;
   /** Which planet to build (`GAME_CONFIG.worlds`). */
   world: WorldId;
@@ -61,7 +68,7 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, health, magic, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
     const { camera: cameraConfig } = GAME_CONFIG;
     const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
@@ -87,6 +94,9 @@ export class PlanetScene implements GameScene {
     const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, keyboard, pointer, events);
     const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
     const bow = new BowShot(player, horde, followCamera, inventory, planet, keyboard, pointer, events);
+    const magicEffects = new MagicEffects();
+    const fireballs = new Fireballs(horde, planet, magicEffects, followCamera, events);
+    const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, keyboard, pointer, events);
     // Only on the planets where the weapon merchant roams.
     const merchant = world.merchant ? new Merchant(planet, player, events) : null;
     const sleep = new Sleep(player, keyboard, events);
@@ -111,8 +121,10 @@ export class PlanetScene implements GameScene {
       placement.group,
       spear.group,
       bow.group,
+      fireballs.group,
       horde.group,
       combatEffects.group,
+      magicEffects.group,
       gems.group,
       loot.group,
       targeting.marker,
@@ -130,6 +142,8 @@ export class PlanetScene implements GameScene {
       combat,
       spear,
       bow,
+      spellcasting,
+      fireballs,
       horde,
       ...(merchant ? [merchant] : []),
       sleep,
@@ -137,6 +151,7 @@ export class PlanetScene implements GameScene {
       gems,
       loot,
       combatEffects,
+      magicEffects,
       soundDirector,
       lighting,
     ];
@@ -151,6 +166,7 @@ export class PlanetScene implements GameScene {
       combat,
       spear,
       bow,
+      spellcasting,
       ...(merchant ? [merchant] : []),
       combatEffects,
       horde,

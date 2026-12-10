@@ -3,8 +3,8 @@ import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "../events/GameEvents";
 
 /**
- * Player health: lowered by `player:hit`, restored by sleeping (`sleep:finished`):
- * fully in a tent, partially after fainting. Publishes `health:changed` and `player:fainted` at 0.
+ * Player health: lowered by `player:hit`, restored by sleeping (`sleep:finished`): fully in a tent, partially
+ * after fainting; and by the healing spell (`player:healed`). Publishes `health:changed` and `player:fainted` at 0.
  */
 export class HealthState implements Disposable {
   private health: number;
@@ -18,6 +18,7 @@ export class HealthState implements Disposable {
     this.unsubscribers = [
       events.on("player:hit", ({ damage }) => this.damage(damage)),
       events.on("sleep:finished", ({ reason }) => this.heal(reason === "tent" ? config.max : config.faintRecovery)),
+      events.on("player:healed", ({ amount }) => this.heal(amount)),
     ];
   }
 

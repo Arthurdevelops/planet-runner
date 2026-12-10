@@ -49,3 +49,10 @@ export interface Pierce {
   readonly damage: number;
   readonly struck: Set<unknown>;
 }
+
+/** A burst (fireball): every target within `radius` of `position` (on the surface) takes `damage` and is blown away from it. */
+export interface Blast {
+  readonly position: THREE.Vector3;
+  readonly radius: number;
+  readonly damage: number;
+}

@@ -15,6 +15,8 @@ body {
   --muted: rgba(238, 242, 255, 0.62);
   --gem: #4cc9f0;
   --pelt: #c9c3d9;
+  --orb: #c77dff;
+  --mana: #6fb8ff;
   --danger: #ff8a8a;
   --health: #7ee081;
   --health-low: #ffc145;
@@ -89,7 +91,7 @@ body {
 
 .hud {
   position: absolute;
-  top: 64px;
+  top: 102px;
   left: 16px;
   display: flex;
   gap: 8px;
@@ -110,6 +112,10 @@ body {
 
 .counter--pelts {
   --accent: var(--pelt);
+}
+
+.counter--orbs {
+  --accent: var(--orb);
 }
 
 .counter__icon svg {
@@ -246,6 +252,190 @@ body {
 @keyframes heart-beat {
   0%, 60%, 100% { transform: scale(1); }
   30% { transform: scale(1.2); }
+}
+
+/* ---------- Mana bar (under the health bar) ---------- */
+
+.mana {
+  position: absolute;
+  top: 60px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.mana__star svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: var(--mana);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mana) 60%, transparent));
+}
+
+.mana__track {
+  position: relative;
+  width: 140px;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.mana__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8a6bff, var(--mana));
+  transition: width 0.3s var(--ease-out);
+}
+
+.mana__value {
+  min-width: 2.2em;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mana--gain {
+  animation: mana-gain 0.6s var(--ease-out);
+}
+
+.mana--gain .mana__value,
+.mana--spend .mana__value {
+  animation: counter-gain 0.35s var(--ease-out);
+  --accent: var(--mana);
+}
+
+@keyframes mana-gain {
+  30% { box-shadow: 0 0 22px color-mix(in srgb, var(--mana) 70%, transparent); }
+}
+
+/* ---------- Spell slot (bottom-left corner) ---------- */
+
+.spell-slot {
+  --accent: var(--mana);
+  --cooldown: 1s;
+  position: absolute;
+  left: 16px;
+  bottom: 68px; /* above the action bar, which may stretch across narrow windows */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.spell-slot__button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 35%, transparent), rgba(255, 255, 255, 0.04));
+  color: var(--accent);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s, filter 0.2s;
+}
+
+.spell-slot__button:hover {
+  transform: scale(1.05);
+}
+
+.spell-slot__icon svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 70%, transparent));
+}
+
+/* Sweeps around the icon, then vanishes, while the spell cools down. */
+.spell-slot__cooldown {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: conic-gradient(rgba(6, 8, 22, 0.7) calc(var(--sweep, 0) * 360deg), transparent 0);
+}
+
+@property --sweep {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.spell-slot--cooling .spell-slot__cooldown {
+  animation: spell-cooldown var(--cooldown) linear;
+}
+
+@keyframes spell-cooldown {
+  from { opacity: 1; --sweep: 1; }
+  to { opacity: 1; --sweep: 0; }
+}
+
+.spell-slot--drained .spell-slot__button {
+  filter: grayscale(0.85) brightness(0.7);
+}
+
+.spell-slot--drained .spell-slot__cost {
+  color: var(--danger);
+}
+
+.spell-slot__body {
+  display: grid;
+  gap: 5px;
+}
+
+.spell-slot__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.spell-slot__name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.spell-slot__cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--mana);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.spell-slot__cost svg {
+  width: 12px;
+  height: 12px;
+}
+
+.spell-slot__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 /* ---------- Full-screen effects (bite flash, sleep) ---------- */

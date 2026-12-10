@@ -1,6 +1,6 @@
 import type { Disposable } from "@/core/types";
 import { GAME_CONFIG } from "@/config/game.config";
-import type { EnemyKind, GameEventBus, WorldId } from "@/game/events/GameEvents";
+import type { EnemyKind, GameEventBus, SpellFailure, WorldId } from "@/game/events/GameEvents";
 import { ITEMS, type ItemDefinition } from "@/game/items/catalog";
 import { el } from "./dom";
 
@@ -9,9 +9,18 @@ const VISIBLE_MS = 1800;
 const ARRIVAL_MS = 3200;
 
 const VICTORIES: Record<EnemyKind, string> = {
-  wolf: "Loup vaincu ! Ramasse sa peau",
-  orc: "Orc terrassé ! Ramasse ses gemmes",
-  goblin: "Gobelin vaincu ! Ramasse ses gemmes",
+  wolf: "Loup vaincu ! Ramasse sa peau et son orbe",
+  warg: "Warg abattu ! Ramasse ses gemmes et ses orbes",
+  orc: "Orc terrassé ! Ramasse ses gemmes et ses orbes",
+  goblin: "Gobelin vaincu ! Ramasse ses gemmes et son orbe",
+  warlord: "Seigneur de guerre terrassé ! Un beau butin t'attend",
+  troll: "Troll des cavernes abattu ! Un beau butin t'attend",
+  golem: "Golem de pierre brisé ! Ses orbes sont à toi",
+};
+
+const SPELL_FAILURES: Record<SpellFailure, string> = {
+  mana: "Pas assez de magie",
+  "full-health": "Santé déjà au maximum",
 };
 
 /** Purchase message of each kind of item: weapons take a loadout slot, outfits are put on if the slot is free. */
@@ -40,6 +49,7 @@ export class Toast implements Disposable {
         this.show(PURCHASES[kind](label));
       }),
       events.on("placement:blocked", () => this.show("Pas assez de place ici", true)),
+      events.on("spell:failed", ({ reason }) => this.show(SPELL_FAILURES[reason], true)),
       events.on("enemy:hit", ({ kind, killed }) => {
         if (killed) this.show(VICTORIES[kind]);
       }),

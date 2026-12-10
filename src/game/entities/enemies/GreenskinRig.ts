@@ -6,7 +6,7 @@ import { easeOutBounce } from "@/math/easing";
 import type { EnemyRig } from "./Enemy";
 
 /** The humanoid enemies of Morgrath. */
-export type GreenskinKind = "orc" | "goblin";
+export type GreenskinKind = "orc" | "goblin" | "warlord" | "troll";
 
 type GreenskinConfig = (typeof GAME_CONFIG.enemies)[GreenskinKind];
 
@@ -55,6 +55,46 @@ const BUILDS: Readonly<Record<GreenskinKind, Build>> = {
     earRadius: 0.06,
     hunch: 0.15,
   },
+  warlord: {
+    hipY: 0.62,
+    hipX: 0.18,
+    legLength: 0.3,
+    legRadius: 0.15,
+    torsoY: 1.06,
+    torsoRadius: 0.37,
+    torsoLength: 0.32,
+    torsoScale: [1.25, 1.02, 1],
+    shoulderY: 1.34,
+    shoulderX: 0.52,
+    armLength: 0.4,
+    armRadius: 0.14,
+    headY: 1.58,
+    headZ: 0.08,
+    headRadius: 0.25,
+    earLength: 0.14,
+    earRadius: 0.06,
+    hunch: 0.08, // stands prouder than its warriors
+  },
+  troll: {
+    hipY: 0.6,
+    hipX: 0.2,
+    legLength: 0.26,
+    legRadius: 0.17,
+    torsoY: 1.08,
+    torsoRadius: 0.42,
+    torsoLength: 0.3,
+    torsoScale: [1.15, 1.05, 1.05],
+    shoulderY: 1.38,
+    shoulderX: 0.56,
+    armLength: 0.6, // knuckles nearly drag on the ground
+    armRadius: 0.15,
+    headY: 1.6,
+    headZ: 0.24,
+    headRadius: 0.22,
+    earLength: 0.12,
+    earRadius: 0.05,
+    hunch: 0.35,
+  },
   goblin: {
     hipY: 0.5,
     hipX: 0.11,
@@ -89,12 +129,25 @@ interface ArmPose {
   crouch: number;
 }
 
-/** The orc raises its club behind its head and smashes it down; the goblin draws its dagger back and stabs. */
+/**
+ * The orc raises its club behind its head and smashes it down, the warlord its axe, the troll its tree;
+ * the goblin draws its dagger back and stabs.
+ */
 const POSES: Readonly<Record<GreenskinKind, Readonly<Record<"rest" | "windup" | "attack", ArmPose>>>> = {
   orc: {
     rest: { arm: -0.35, grip: 1.4, lean: 0, crouch: 0 },
     windup: { arm: -3.3, grip: 1.4, lean: -0.25, crouch: 0.04 },
     attack: { arm: -1.2, grip: 2.9, lean: 0.45, crouch: 0.1 },
+  },
+  warlord: {
+    rest: { arm: -0.3, grip: 1.3, lean: 0, crouch: 0 },
+    windup: { arm: -3.3, grip: 1.2, lean: -0.3, crouch: 0.04 },
+    attack: { arm: -1.1, grip: 2.9, lean: 0.5, crouch: 0.12 },
+  },
+  troll: {
+    rest: { arm: -0.15, grip: 1.6, lean: 0, crouch: 0 }, // the tree drags behind
+    windup: { arm: -3.4, grip: 1.6, lean: -0.35, crouch: 0 },
+    attack: { arm: -0.9, grip: 2.8, lean: 0.55, crouch: 0.15 },
   },
   goblin: {
     rest: { arm: -0.5, grip: 1.9, lean: 0, crouch: 0 },
@@ -128,8 +181,11 @@ export interface GreenskinParts {
   readonly foot: THREE.BufferGeometry;
   readonly arm: THREE.BufferGeometry;
   readonly hand: THREE.BufferGeometry;
-  /** Orc: a metal pauldron on the left shoulder; goblin: none. */
+  /** Orc: a metal pauldron on the left shoulder; warlord: one on each shoulder; goblin, troll: none. */
   readonly pauldron: THREE.BufferGeometry | null;
+  /** Warlord: a metal helmet (dome) and its two horns; the others are bareheaded. */
+  readonly helmet: THREE.BufferGeometry | null;
+  readonly horns: THREE.BufferGeometry | null;
   /** Weapon, grip at the origin and pointing along +Y: wooden part, metal part. */
   readonly weaponWood: THREE.BufferGeometry;
   readonly weaponMetal: THREE.BufferGeometry;
@@ -137,7 +193,8 @@ export interface GreenskinParts {
 
 export function createGreenskinParts(kind: GreenskinKind, config: GreenskinConfig): GreenskinParts {
   const build = BUILDS[kind];
-  const orc = kind === "orc";
+  // Orcs, warlords and trolls share the heavy, tusked face; goblins have a long nose and fangs.
+  const orc = kind !== "goblin";
   const [sx, sy, sz] = build.torsoScale;
   return {
     kind,
@@ -182,11 +239,26 @@ export function createGreenskinParts(kind: GreenskinKind, config: GreenskinConfi
       0,
     ),
     hand: new THREE.SphereGeometry(build.armRadius * 1.25, 12, 8),
-    pauldron: orc ? new THREE.SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1) : null,
-    weaponWood: orc ? createClubWood() : createDaggerHandle(),
-    weaponMetal: orc ? createClubSpikes() : createDaggerBlade(),
+    pauldron:
+      kind === "orc" || kind === "warlord"
+        ? new THREE.SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1)
+        : null,
+    helmet:
+      kind === "warlord"
+        ? new THREE.SphereGeometry(build.headRadius * 1.08, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1.1, 0.95, 1.05)
+        : null,
+    horns: kind === "warlord" ? createHorns(build.headRadius) : null,
+    ...WEAPONS[kind](),
   };
 }
+
+/** Each kind's weapon: wooden part and metal (or stone) part. */
+const WEAPONS: Readonly<Record<GreenskinKind, () => Pick<GreenskinParts, "weaponWood" | "weaponMetal">>> = {
+  orc: () => ({ weaponWood: createClubWood(), weaponMetal: createClubSpikes() }),
+  goblin: () => ({ weaponWood: createDaggerHandle(), weaponMetal: createDaggerBlade() }),
+  warlord: () => ({ weaponWood: createAxeHaft(), weaponMetal: createAxeHead() }),
+  troll: () => ({ weaponWood: createTrunk(), weaponMetal: createTrunkStones() }),
+};
 
 /** Seconds of the recoil when struck. */
 const RECOIL_DURATION = 0.3;
@@ -195,8 +267,8 @@ const TOPPLE_END = 0.35;
 const VANISH_START = 0.7;
 
 /**
- * Procedural clay orc or goblin (one rig, two builds): a hunched humanoid with glowing eyes and a weapon
- * in its right hand, with a code-driven run cycle, a windup and an attack pose.
+ * Procedural clay orc, goblin, warlord or troll (one rig, four builds): a hunched humanoid with glowing eyes and
+ * a weapon in its right hand, with a code-driven run cycle, a windup and an attack pose.
  * Local +X is the creature's left (+Z its front), like the player's figurine.
  */
 export class GreenskinRig implements EnemyRig {
@@ -229,7 +301,7 @@ export class GreenskinRig implements EnemyRig {
   constructor(private readonly parts: GreenskinParts) {
     const build = (this.build = BUILDS[parts.kind]);
     this.poses = POSES[parts.kind];
-    const orc = parts.kind === "orc";
+    const orc = parts.kind !== "goblin";
 
     const torso = new THREE.Mesh(parts.torso, parts.skin);
     torso.position.y = build.torsoY;
@@ -265,6 +337,12 @@ export class GreenskinRig implements EnemyRig {
       fang.rotation.z = side * (orc ? -0.25 : 0);
       this.head.add(eye, ear, fang);
     }
+    if (parts.helmet) {
+      const helmet = new THREE.Mesh(parts.helmet, parts.metal);
+      helmet.position.y = build.headRadius * 0.12;
+      this.head.add(helmet);
+    }
+    if (parts.horns) this.head.add(new THREE.Mesh(parts.horns, parts.tusk));
     this.body.add(this.head);
 
     this.leftLeg = this.addLeg(build.hipX);
@@ -272,10 +350,14 @@ export class GreenskinRig implements EnemyRig {
     this.leftArm = this.addArm(build.shoulderX);
     this.rightArm = this.addArm(-build.shoulderX);
     if (parts.pauldron) {
-      const pauldron = new THREE.Mesh(parts.pauldron, parts.metal);
-      pauldron.position.set(0.04, 0.02, 0);
-      pauldron.rotation.z = -0.3;
-      this.leftArm.add(pauldron);
+      const shoulders = parts.kind === "warlord" ? [this.leftArm, this.rightArm] : [this.leftArm];
+      for (const arm of shoulders) {
+        const side = arm === this.leftArm ? 1 : -1;
+        const pauldron = new THREE.Mesh(parts.pauldron, parts.metal);
+        pauldron.position.set(0.04 * side, 0.02, 0);
+        pauldron.rotation.z = -0.3 * side;
+        arm.add(pauldron);
+      }
     }
     this.weapon.add(new THREE.Mesh(parts.weaponWood, parts.wood), new THREE.Mesh(parts.weaponMetal, parts.metal));
     this.weapon.position.y = -(build.armLength + build.armRadius * 2);
@@ -417,6 +499,64 @@ function createClubSpikes(): THREE.BufferGeometry {
   spike.dispose();
   const merged = mergeGeometries(spikes);
   for (const geometry of spikes) geometry.dispose();
+  return merged;
+}
+
+/** Long haft of the warlord's great axe. */
+function createAxeHaft(): THREE.BufferGeometry {
+  return mergeGeometries([
+    new THREE.CylinderGeometry(0.04, 0.045, 1.05, 10).translate(0, 0.32, 0),
+    new THREE.SphereGeometry(0.06, 10, 8).translate(0, -0.2, 0), // pommel
+  ]);
+}
+
+/** Crescent blade on the front of the haft (+Z: the edge leads the blow), and a spike on its back. */
+function createAxeHead(): THREE.BufferGeometry {
+  return mergeGeometries([
+    // Half-disc in the YZ plane: a cylinder around X keeps its +Z half.
+    new THREE.CylinderGeometry(0.3, 0.3, 0.035, 20, 1, false, -Math.PI / 2, Math.PI)
+      .rotateZ(Math.PI / 2)
+      .scale(1, 1.25, 1)
+      .translate(0, 0.72, 0.04),
+    new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10).translate(0, 0.72, 0), // socket around the haft
+    new THREE.ConeGeometry(0.05, 0.2, 8).rotateX(-Math.PI / 2).translate(0, 0.72, -0.14),
+  ]);
+}
+
+/** An uprooted young tree: a trunk thickening toward its top, with broken branch stubs. */
+function createTrunk(): THREE.BufferGeometry {
+  return mergeGeometries([
+    new THREE.CylinderGeometry(0.15, 0.07, 1.25, 12).translate(0, 0.45, 0),
+    new THREE.SphereGeometry(0.17, 12, 8).scale(1, 0.8, 1).translate(0, 1.07, 0),
+    new THREE.CylinderGeometry(0.035, 0.05, 0.3, 8).rotateZ(0.9).translate(0.14, 0.75, 0),
+    new THREE.CylinderGeometry(0.03, 0.045, 0.25, 8).rotateX(-0.9).translate(0, 0.9, -0.12),
+    new THREE.CylinderGeometry(0.03, 0.04, 0.22, 8).rotateZ(-1.1).translate(-0.12, 0.55, 0.02),
+  ]);
+}
+
+/** Stones wedged into the trunk's head. */
+function createTrunkStones(): THREE.BufferGeometry {
+  const stones = [
+    [0.12, 1.02, 0.1, 0.08],
+    [-0.13, 0.95, 0.06, 0.07],
+    [0.02, 1.12, -0.13, 0.075],
+    [-0.04, 0.85, 0.15, 0.06],
+  ].map(([x, y, z, radius]) => new THREE.SphereGeometry(radius, 10, 8).scale(1, 0.8, 1.1).translate(x, y, z));
+  const merged = mergeGeometries(stones);
+  for (const stone of stones) stone.dispose();
+  return merged;
+}
+
+/** Two horns sweeping out of the warlord's helmet, then up. */
+function createHorns(headRadius: number): THREE.BufferGeometry {
+  const horns = [-1, 1].map((side) =>
+    new THREE.ConeGeometry(0.06, 0.32, 10)
+      .translate(0, 0.16, 0)
+      .rotateZ(-side * 0.9)
+      .translate(side * headRadius * 0.95, headRadius * 0.35, 0),
+  );
+  const merged = mergeGeometries(horns);
+  for (const horn of horns) horn.dispose();
   return merged;
 }
 

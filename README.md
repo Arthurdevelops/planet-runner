@@ -2,7 +2,7 @@
 
 Jeu three.js : un personnage court sur une petite planète sphérique et se pilote à la souris. Il se dirige vers le point de la planète situé sous le curseur et ramasse des gemmes. Les gemmes servent à acheter, dans la boutique, les objets de première nécessité (feu de camp, tente, chaise de camping) que le personnage porte dans ses bras puis pose sur la planète.
 
-Sur la planète natale se dresse un énorme portail de pierre, gravé de runes, autour d'un vortex tourbillonnant. Il mène à Morgrath, une planète sordide et inquiétante : sol sombre, arbres morts, champignons luminescents, brume rouge sang, musique en mineur. Des orcs (lents, massue cloutée, très résistants, coups puissants après une longue préparation) et des gobelins (petits, rapides, fragiles, dague rouillée) y rôdent à la place des loups ; vaincus, ils lâchent des gemmes. Il suffit de marcher dans le portail : le personnage est aspiré en tournoyant, l'écran se voile, puis il ressort à côté d'une petite faille temporelle sur Morgrath. La faille, en lévitation et entourée de débris figés dans le temps, ramène de la même façon sur la planète natale. Chaque planète garde son état (objets posés, arbres) tant que la partie dure, et il faut sortir du passage avant de pouvoir le reprendre.
+Sur la planète natale se dresse un énorme portail de pierre, gravé de runes, autour d'un vortex tourbillonnant. Il mène à Morgrath, une planète sordide et inquiétante : sol sombre, arbres morts, champignons luminescents, brume rouge sang, musique en mineur. Des orcs (lents, massue cloutée, très résistants, coups puissants après une longue préparation) et des gobelins (petits, rapides, fragiles, dague rouillée) y rôdent à la place des loups, ainsi que des créatures bien plus dangereuses : des wargs (loups géants noirs aux yeux rouges, presque aussi rapides que le joueur, qui bondissent de loin), un seigneur de guerre orc (casque à cornes, grande hache, très résistant et presque insensible aux coups), un troll des cavernes (énorme, armé d'un arbre déraciné, très lent mais dévastateur) et un golem de pierre (blocs de roche tenus par des runes luisantes, le plus lent et le plus résistant : il ne s'interrompt jamais quand on le frappe, il faut esquiver son coup des deux poings qui ébranle le sol). Vaincus, ils lâchent des gemmes. Il suffit de marcher dans le portail : le personnage est aspiré en tournoyant, l'écran se voile, puis il ressort à côté d'une petite faille temporelle sur Morgrath. La faille, en lévitation et entourée de débris figés dans le temps, ramène de la même façon sur la planète natale. Chaque planète garde son état (objets posés, arbres) tant que la partie dure, et il faut sortir du passage avant de pouvoir le reprendre.
 
 Le personnage a 100 points de vie. Des loups errent sur la planète natale et attaquent s'il s'approche trop : ils s'accroupissent puis bondissent (s'éloigner pendant l'accroupissement esquive la morsure). Dormir dans une tente posée rend toute la santé ; à 0 PV, le personnage s'évanouit sur place et se réveille avec une partie de sa santé.
 
@@ -18,7 +18,15 @@ L'arc (12 gemmes) tire des flèches à l'infini : maintenir le clic gauche ou `E
 
 L'épée (10 gemmes) permet de combattre les loups. Les coups s'enchaînent en combo : taille, revers, puis un coup final tiré au hasard (coup vertical sauté avec onde de choc, ou attaque tournoyante à 360°), chacun avec sa traînée lumineuse, ses étincelles et une secousse de caméra. Un loup touché recule et interrompt son attaque ; vaincu, il bascule sur le flanc, disparaît dans un nuage de fumée et lâche des peaux de loup à ramasser. Les peaux sont une seconde monnaie, qui sert à acheter la cape en peau de loup. Un nouveau loup réapparaît ailleurs après quelques secondes.
 
-La partie se sauvegarde depuis le menu pause (`Échap`, « Sauvegarder la partie ») dans un emplacement unique du navigateur (`localStorage`), écrasé à chaque sauvegarde. Au lancement, le jeu reprend directement la dernière sauvegarde : gemmes, peaux, objets possédés et objet porté, armes principale et secondaire (et celle en main), tenue portée, santé, position du personnage, objets posés, et la planète elle-même. Les arbres et les rochers sont tirés au hasard à partir d'une graine enregistrée avec la partie, donc la même graine redonne exactement la même planète. Une lance plantée dans le sol revient à sa place (main ou dos). La sauvegarde retient aussi la planète où se trouve le personnage et l'état de chaque planète visitée. Les ennemis, les gemmes, le butin au sol et le marchand ne sont pas sauvegardés : ils réapparaissent ailleurs. Sans sauvegarde, une nouvelle planète est tirée à chaque lancement (et Morgrath à la première visite). Les sauvegardes de l'ancien format (une seule planète) sont reprises sur la planète natale. Dans les sauvegardes antérieures aux armes principale et secondaire, les armes possédées remplissent les deux emplacements.
+Chaque monstre tué (loups compris) lâche aussi des orbes de monstre, une perle violette luisante entourée d'un tourbillon : d'autant plus que le monstre est fort (1 pour un loup ou un gobelin, jusqu'à 6 pour un golem). Les orbes sont une troisième monnaie, comptée dans le HUD ; elles serviront plus tard à acheter de nouvelles armes.
+
+Le personnage a une barre de magie (100 points), sous sa barre de vie. Elle se remplit lentement avec le temps, et d'un coup à chaque monstre tué (de 6 pour un gobelin à 30 pour un golem). L'emplacement de sort, en bas à gauche de l'écran, contient le sort prêt à lancer : clic droit ou `C` le lance et consomme sa magie, `G` (ou un clic sur l'emplacement) passe au sort suivant. Le personnage lance le sort de sa main libre, qui s'illumine. Deux sorts existent :
+- **Boule de feu** (20 de magie) : le bras se tend et une boule de feu part droit devant, en semant des braises ; elle explose sur le premier ennemi touché, sur un arbre ou un objet posé, ou au bout de sa portée (environ 22 unités), et brûle tous les ennemis dans un rayon d'environ 2 unités (4 points de dégâts : un loup d'un coup, un orc en trois).
+- **Soin** (30 de magie) : la main se lève, une lueur verte monte autour du personnage et rend 35 points de vie. Il ne se lance pas quand la santé est déjà au maximum.
+
+Sans assez de magie, le sort ne part pas (message « Pas assez de magie »). Après chaque sort, un court temps de recharge s'affiche sur l'emplacement.
+
+La partie se sauvegarde depuis le menu pause (`Échap`, « Sauvegarder la partie ») dans un emplacement unique du navigateur (`localStorage`), écrasé à chaque sauvegarde. Au lancement, le jeu reprend directement la dernière sauvegarde : gemmes, peaux, orbes, magie restante et sort dans l'emplacement, objets possédés et objet porté, armes principale et secondaire (et celle en main), tenue portée, santé, position du personnage, objets posés, et la planète elle-même. Les arbres et les rochers sont tirés au hasard à partir d'une graine enregistrée avec la partie, donc la même graine redonne exactement la même planète. Une lance plantée dans le sol revient à sa place (main ou dos). La sauvegarde retient aussi la planète où se trouve le personnage et l'état de chaque planète visitée. Les ennemis, les gemmes, le butin au sol et le marchand ne sont pas sauvegardés : ils réapparaissent ailleurs. Sans sauvegarde, une nouvelle planète est tirée à chaque lancement (et Morgrath à la première visite). Les sauvegardes de l'ancien format (une seule planète) sont reprises sur la planète natale. Dans les sauvegardes antérieures aux armes principale et secondaire, les armes possédées remplissent les deux emplacements. Les sauvegardes antérieures à la magie reprennent sans orbe, la magie pleine et la boule de feu dans l'emplacement.
 
 ## Commandes
 
@@ -35,6 +43,8 @@ La partie se sauvegarde depuis le menu pause (`Échap`, « Sauvegarder la partie
 | `R` | Ranger l'objet tenu dans l'inventaire, ou l'arme tenue dans le dos |
 | `F` | Dormir dans une tente toute proche (santé au maximum) |
 | Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) ; avec la lance, maintenir pour charger le lancer, relâcher pour lancer ; avec l'arc, maintenir pour bander, relâcher pour tirer |
+| Clic droit / `C` | Lancer le sort de l'emplacement de sort (boule de feu ou soin) |
+| `G` | Changer de sort (aussi en cliquant sur l'emplacement de sort) |
 | `V` | Changer de vue : rapprochée (par défaut) ou éloignée (toute la planète) |
 | `M` | Couper ou remettre la musique (aussi depuis le menu pause) |
 | `Échap` | Fermer le panneau ouvert ; sans panneau ouvert, mettre en pause ou reprendre (le menu pause permet aussi de sauvegarder la partie) |
@@ -44,7 +54,7 @@ Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas 
 
 Une musique d'ambiance douce démarre au premier clic ou à la première touche (les navigateurs interdisent le son avant une interaction). Elle est composée en direct (accords et notes de piano tirées au hasard), sans fichier audio.
 
-Les actions ont leurs bruitages, eux aussi synthétisés en direct : souffle de l'épée (un par coup du combo), choc au sol, impact sur un loup, lance qu'on arme, jauge pleine, sifflement du lancer, lance qui se plante (ou bute contre un arbre), ramassage ; corde de l'arc qui grince, claque au tir, flèche qui se plante ; arme dégainée du dos ; froissement d'étoffe quand on change de tenue ; loups qui aboient en repérant le joueur, grondent en s'accroupissant, grognent en bondissant, mordent, glapissent sous les coups et gémissent en mourant ; marchand qui salue et baragouine quand on ouvre son étal, pièces à l'achat ; gemmes et peaux ramassées. Rien n'est joué mécaniquement : un loup n'aboie ni ne gronde à chaque attaque, chaque loup a sa voix et la repose après un cri, un son entendu souvent se fait plus rare, et chaque son varie légèrement d'une fois à l'autre. Les sons sont placés autour du joueur (plus faibles, étouffés et décalés à gauche ou à droite selon la distance et la direction). Au loin, un loup hurle parfois, et un autre lui répond. Sur Morgrath, les orcs rugissent, ahanent en levant leur massue, beuglent en frappant et grommellent un chant de guerre ; les gobelins ricanent, sifflent, glapissent en se jetant sur le joueur et gloussent au loin. Le portail aspire dans un souffle grave et montant, et l'arrivée scintille.
+Les actions ont leurs bruitages, eux aussi synthétisés en direct : souffle de l'épée (un par coup du combo), choc au sol, impact sur un loup, lance qu'on arme, jauge pleine, sifflement du lancer, lance qui se plante (ou bute contre un arbre), ramassage ; corde de l'arc qui grince, claque au tir, flèche qui se plante ; arme dégainée du dos ; froissement d'étoffe quand on change de tenue ; loups qui aboient en repérant le joueur, grondent en s'accroupissant, grognent en bondissant, mordent, glapissent sous les coups et gémissent en mourant ; marchand qui salue et baragouine quand on ouvre son étal, pièces à l'achat ; gemmes et peaux ramassées. Rien n'est joué mécaniquement : un loup n'aboie ni ne gronde à chaque attaque, chaque loup a sa voix et la repose après un cri, un son entendu souvent se fait plus rare, et chaque son varie légèrement d'une fois à l'autre. Les sons sont placés autour du joueur (plus faibles, étouffés et décalés à gauche ou à droite selon la distance et la direction). Au loin, un loup hurle parfois, et un autre lui répond. Sur Morgrath, les orcs rugissent, ahanent en levant leur massue, beuglent en frappant et grommellent un chant de guerre ; les gobelins ricanent, sifflent, glapissent en se jetant sur le joueur et gloussent au loin. Les wargs parlent comme les loups, le seigneur de guerre et le troll comme les orcs, en plus grave ; le golem gronde comme un éboulement, fait crisser la pierre en levant les poings, ébranle le sol en frappant, se fissure sous les coups et s'écroule dans un fracas de cailloux. La boule de feu part dans un souffle crépitant et explose ; le soin monte en carillon ; un sort refusé s'éteint dans un petit pschitt, et changer de sort tourne une page. Les orbes ramassées tintent comme du verre. Le portail aspire dans un souffle grave et montant, et l'arrivée scintille.
 
 ## Démarrage
 
@@ -102,7 +112,7 @@ graph TD
 | `main.ts` | `app` | Monte le jeu dans le DOM et gère le cleanup HMR. Rien d'autre. |
 | `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, bruitages, Overlay), choisit la scène active et applique la pause. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
-| `ui/` | `game/events`, `game/items/catalog` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
+| `ui/` | `game/events`, `game/items/catalog` et `game/magic/spells` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
 | `core/` | `three` uniquement | Moteur : renderer, boucle, resize, bus d'événements, input, utilitaires de dispose. |
 | `math/` | `three` uniquement | Fonctions géométriques pures (sphère, tangentes…). |
@@ -114,7 +124,7 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
+│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, MagicState, Shop, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
 │   └── SaveSlot.ts                 # emplacement unique de sauvegarde dans le localStorage : load() (validé par parseSave, null si absent ou illisible) / save()
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
@@ -125,7 +135,7 @@ src/
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
-│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress) et relâchements (onRelease, pointeur capturé) + molette (onWheel, en pixels)
+│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress) et relâchements (onRelease, pointeur capturé) + clic droit (onSecondaryPress, menu contextuel désactivé) + molette (onWheel, en pixels)
 │   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code, et leurs relâchements (onRelease) ; raccourcis Cmd/Ctrl+touche (onShortcut) ; lock(touches) / unlock()
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
@@ -135,17 +145,23 @@ src/
 │   └── easing.ts                   # courbes d'animation (easeOutCubic, easeInOutCubic, easeOutBack, easeOutBounce)
 ├── game/                           # domaine du jeu
 │   ├── events/
-│   │   └── GameEvents.ts           # catalogue des événements (nom → payload) ; PanelId, WorldId, EnemyKind, EnemyAction, EnemyHitCause
+│   │   └── GameEvents.ts           # catalogue des événements (nom → payload) ; PanelId, WorldId, EnemyKind, EnemyAction, EnemyHitCause, Currency, SpellFailure
 │   ├── state/
-│   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux) : gagnés au ramassage, dépensés en boutique
+│   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux, orbes) : gagnés au ramassage, dépensés en boutique
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet porté + armes principale / secondaire (active, dégainée ou non) + tenue portée + objets « au sol » (lance lancée) : held (dérivé), take / assign / switchWeapon / stow / wear, releaseHeld() / retrieve() ; "inventory:changed", "outfit:changed", "weapon:drawn"
-│   │   └── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" → soin, "player:fainted" à 0
+│   │   ├── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" / "player:healed" → soin, "player:fainted" à 0
+│   │   └── MagicState.ts           # magie et emplacement de sort : regenerate(dt), gain à chaque ennemi tué ("enemy:hit" killed), trySpend, equip / cycle ("spell:equip-requested") ; "mana:changed" (à chaque point entier), "spell:changed"
 │   ├── save/
-│   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData : planète courante + WorldSave de chaque planète, InventorySave, PlacedItemSave, SAVE_VERSION) + parseSave (validation, reprise des formats 1 et 2)
+│   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData : planète courante + WorldSave de chaque planète, InventorySave, MagicSave, PlacedItemSave, SAVE_VERSION) + parseSave (validation, reprise des formats 1 et 2, orbes et magie par défaut)
 │   ├── items/
 │   │   ├── catalog.ts              # ItemId (PlaceableId, WeaponId, CosmeticId), ITEMS (prix et monnaie), ITEM_IDS, isPlaceable / isWeapon / isCosmetic / isUnique / hasAttack ; catégories (categoryOf, CATEGORY_LABELS) ; WeaponSlot, Loadout, CosmeticSlot, Outfit ; vendorOf / VENDOR_ITEMS (boutique ou marchand)
 │   │   ├── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée, lance + SPEAR_TIP, arc à corde tendue (ItemModel.draw) + flèche createArrow / ARROW_LENGTH)
 │   │   └── outfitModels.ts         # modèles des éléments de tenue (OUTFIT_BUILDERS), chacun dans le repère de son emplacement sur le personnage (tête, torse, dos)
+│   ├── magic/
+│   │   ├── spells.ts               # SpellId, CastGesture, SPELL_IDS, SPELLS (textes, coût, recharge), isSpellId, nextSpell
+│   │   ├── Spellcasting.ts         # système : recharge de la magie, lancer (clic droit / C) → trySpend → "spell:cast" ou "spell:failed", geste (Caster.cast), sort déclenché à `release` : boule de feu (FireballLauncher) ou soin ("player:healed") ; changement de sort (G)
+│   │   ├── Fireballs.ts            # pool de boules de feu : vol en ligne droite à hauteur fixe, explosion sur un ennemi (BlastTarget.touches), un obstacle ou en bout de portée → BlastTarget.blast + secousse + "fireball:exploded"
+│   │   └── MagicEffects.ts         # braises des boules de feu, explosion (braises, fumée, anneau de feu), lueur du soin (étincelles montantes, anneau vert) ; pools Particles additifs
 │   ├── shop/
 │   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois, et seulement près du marchand ("merchant:changed")
 │   ├── audio/
@@ -160,14 +176,15 @@ src/
 │   │   ├── merchant/
 │   │   │   └── Merchant.ts         # marchand d'armes : CharacterRig + chapeau, sac de lances, pièce tournante ; errance, accueil du joueur, "merchant:changed"
 │   │   ├── enemies/
-│   │   │   ├── Horde.ts            # tous les ennemis d'une planète (effectif par espèce) : apparition, séparation, attaque → "player:hit", actions audibles → "enemy:acted", strike() / pierce() → "enemy:hit", mort → "enemy:killed" (butin), réapparition
-│   │   │   ├── Enemy.ts            # IA commune (EnemySettings) : errance (cris) → poursuite → préparation → attaque → récupération ; touché → recul ; mort ; update() renvoie un EnemyCue ; interfaces Prey, EnemyTerrain, EnemyRig
+│   │   │   ├── Horde.ts            # tous les ennemis d'une planète (effectif par espèce) : apparition, séparation, attaque → "player:hit", actions audibles → "enemy:acted", strike() / pierce() / blast() → "enemy:hit", touches() (contact d'une boule de feu), mort → "enemy:killed" (butin), réapparition
+│   │   │   ├── Enemy.ts            # IA commune (EnemySettings) : errance (cris) → poursuite → préparation → attaque → récupération ; touché → recul (sauf espèces imperturbables : hurtDuration 0) ; mort ; update() renvoie un EnemyCue ; interfaces Prey, EnemyTerrain, EnemyRig
 │   │   │   ├── species.ts          # Species : réglages, butin et fabrique de rigs de chaque espèce (pièces partagées), createSpecies(kind)
-│   │   │   ├── WolfRig.ts          # loup en pâte à modeler (pièces partagées) + trot, poses d'attaque, flash blanc, chute sur le flanc
-│   │   │   └── GreenskinRig.ts     # orc ou gobelin en pâte à modeler (un rig, deux gabarits) : yeux luisants, défenses, oreilles, massue ou dague ; course, armé, frappe, flash, chute sur le dos
+│   │   │   ├── WolfRig.ts          # loup ou warg en pâte à modeler (pièces partagées, échelle, crinière hérissée du warg) + trot, poses d'attaque, flash blanc, chute sur le flanc
+│   │   │   ├── GreenskinRig.ts     # orc, gobelin, seigneur de guerre ou troll en pâte à modeler (un rig, quatre gabarits) : yeux luisants, défenses, oreilles, casque à cornes, massue, dague, grande hache ou arbre déraciné ; course, armé, frappe, flash, chute sur le dos
+│   │   │   └── GolemRig.ts         # golem de pierre (blocs bosselés, runes luisantes : yeux, cœur, marques des avant-bras) : marche lourde, deux poings levés puis abattus, s'agenouille et se disloque à la mort
 │   │   └── collectibles/
 │   │       ├── GemField.ts         # gemmes, ramassage → "gem:collected" ; createGemGeometry / createGemMaterial
-│   │       └── LootDrops.ts        # butin lâché sur "enemy:killed" (peaux, gemmes) : vol, atterrissage, aimant, ramassage → "pelt:collected" / "gem:collected"
+│   │       └── LootDrops.ts        # butin lâché sur "enemy:killed" (peaux, gemmes, orbes) : vol, atterrissage, aimant, ramassage → "pelt:collected" / "gem:collected" / "orb:collected"
 │   ├── world/
 │   │   ├── planet/
 │   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle) ; apparence PlanetLook ; décor tiré de la graine `seed`, clairières (Clearing) laissées libres
@@ -188,7 +205,7 @@ src/
 │   │   ├── SpearThrow.ts           # arme de jet en main, charge du lancer ("weapon:charge-changed"), lancer, vol en arc → PierceTarget.pierce(), arrêt sur obstacle, plantée au sol, ramassage
 │   │   ├── BowShot.ts              # arc en main, charge du tir ("weapon:charge-changed", corde tendue), tir, flèches en vol (pool) → PierceTarget.pierce() sur le premier ennemi, plantées dans un obstacle ou le sol puis effacées
 │   │   ├── SwordTrail.ts           # traînée de lame (anneau + shader qui révèle l'arc balayé)
-│   │   └── CombatEffects.ts        # traînées, étincelles ("wolf:hit"), fumée ("wolf:killed"), onde de choc, poussière d'atterrissage (thud)
+│   │   └── CombatEffects.ts        # traînées, étincelles ("enemy:hit"), fumée ("enemy:killed"), onde de choc (coup vertical, coup du golem : "enemy:acted"), poussière d'atterrissage (thud)
 │   ├── camera/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma) ; vues rapprochée / éloignée (V) avec portée du brouillard
 │   └── systems/
@@ -199,17 +216,19 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » (WorldId) : composition + ordre des systèmes ; reprend un WorldSave (graine, joueur, objets posés) ou accueille le joueur par le passage (arrival), et produit un WorldSave (snapshot)
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis S/I/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
 │   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", bascule de la musique), abonné à "pause:changed", "music:changed" et "save:finished" (heure ou échec de la sauvegarde)
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
-│   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
+│   ├── Hud.ts                      # compteurs de gemmes, de peaux et d'orbes, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
+│   ├── ManaBar.ts                  # barre de magie sous la barre de vie, abonnée à "mana:changed"
+│   ├── SpellSlot.ts                # emplacement de sort (bas gauche) : sort, coût, touches, magie insuffisante, recharge ("spell:changed", "mana:changed", "spell:cast") ; clic → "spell:equip-requested"
 │   ├── ScreenEffects.ts            # flash rouge des coups + écran de nuit pendant le sommeil + voile de traversée ("travel:started" → "world:changed")
 │   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper », « Maintenir pour lancer » ou « Maintenir pour tirer », « Changer d'arme » avec deux armes, « Dormir », « Marchand d'armes ») ; bouton « Maintenir pour rester sur place » (appui maintenu)
 │   ├── ThrowGauge.ts               # jauge de force d'un lancer ou d'un tir, abonnée à "weapon:charge-changed"
-│   ├── Toast.ts                    # message de retour bref (achat selon le type d'objet, pose impossible, ennemi vaincu, arrivée sur une planète)
+│   ├── Toast.ts                    # message de retour bref (achat selon le type d'objet, pose impossible, ennemi vaincu, sort refusé, arrivée sur une planète)
 │   ├── dom.ts                      # helpers DOM : el, icon, keycap, shortcutKeycaps
-│   ├── icons.ts                    # icônes SVG inline (objets, monnaies CURRENCY_ICONS) + couleurs d'accent des objets
+│   ├── icons.ts                    # icônes SVG inline (objets, monnaies CURRENCY_ICONS, sorts SPELL_ICONS, magie, clic droit) + couleurs d'accent des objets et des sorts
 │   └── panels/
 │       ├── Panel.ts                # panneau latéral de base (en-tête, liste qui défile, pied, ouverture) ; DIGIT_KEYS (touches 1 à 9)
 │       ├── ShopPanel.ts            # étal d'un vendeur (boutique ou marchand), par rayons, prix dans leur monnaie → "shop:purchase-requested" (armes et tenues possédées affichées « Possédé »)
@@ -232,6 +251,8 @@ sequenceDiagram
   participant K as SwordCombat
   participant J as SpearThrow
   participant B as BowShot
+  participant N as Spellcasting
+  participant F as Fireballs
   participant W as Horde
   participant M as Merchant
   participant Z as Sleep
@@ -239,6 +260,7 @@ sequenceDiagram
   participant G as GemField
   participant R as LootDrops
   participant X as CombatEffects
+  participant Y as MagicEffects
   participant A as SoundDirector
   participant L as Lighting
   E->>E: timer.update(), dt clampé (config.engine.maxDelta)
@@ -251,6 +273,8 @@ sequenceDiagram
   S->>K: update → avancée du coup en cours, impact → horde.strike() + secousse caméra
   S->>J: update → charge en cours → emit("weapon:charge-changed"), lancer en cours (lâcher à SWING_PHASES.hit), vol de la lance → horde.pierce(), atterrissage, ramassage
   S->>B: update → charge en cours (corde tendue) → emit("weapon:charge-changed"), tir en cours (flèche décochée à SWING_PHASES.hit), vol des flèches → horde.pierce(), flèches plantées → emit("arrow:landed"), effacement
+  S->>N: update → recharge de la magie (MagicState.regenerate), geste en cours → sort déclenché à `release` (boule de feu lancée, ou emit("player:healed"))
+  S->>F: update → vol des boules de feu, contact (horde.touches), obstacle ou portée → horde.blast() + emit("fireball:exploded")
   S->>W: update → séparation, IA de chaque ennemi, attaque → player.takeHit() + emit("player:hit"), retrait des ennemis morts → emit("enemy:killed"), réapparitions
   S->>M: update (planète natale seulement) → errance ou accueil du joueur → emit("merchant:changed") si besoin
   S->>Z: update → fin du sommeil en cours, ou proximité d'une tente → emit("sleep:changed") si besoin
@@ -258,14 +282,15 @@ sequenceDiagram
   S->>G: update → bobbing, ramassage → emit("gem:collected")
   S->>R: update → vol / aimant du butin, ramassage → emit("pelt:collected" / "gem:collected")
   S->>X: update → traînées, particules, ondes de choc
+  S->>Y: update → braises, fumée, étincelles du soin, anneaux
   S->>A: update → horloge des règles sonores, orientation de l'auditeur (droite de la caméra), réponse différée à un hurlement
   S->>L: update → recentre le soleil et son frustum d'ombre
   E->>E: renderer.render(scene, camera) → effets de la scène (GTAO) → tone mapping
 ```
 
-L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `Gateway` vient juste après `Player` : il teste l'entrée avec la position de la frame courante et, pendant l'aspiration, a le dernier mot sur la position du joueur. `ItemPlacement` suit : l'aperçu de pose utilise la position de la frame courante. `Gear` ne fait qu'écouler la recharge de la molette : la tenue et les armes du dos suivent les événements. `SwordCombat`, `SpearThrow` puis `BowShot` viennent ensuite, avant `Horde` : un coup, une lance ou une flèche touche les ennemis à leur position de la frame précédente et les ennemis réagissent (recul, mort) dans la même frame. `Horde`, `Merchant` (s'il y en a un sur la planète) et `Sleep` suivent : les ennemis chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame. `SoundDirector` joue les sons au moment où les événements arrivent ; sa mise à jour, en fin de frame, n'avance que son horloge et lit l'orientation de la caméra (celle de la frame précédente, l'écart est inaudible).
+L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `Gateway` vient juste après `Player` : il teste l'entrée avec la position de la frame courante et, pendant l'aspiration, a le dernier mot sur la position du joueur. `ItemPlacement` suit : l'aperçu de pose utilise la position de la frame courante. `Gear` ne fait qu'écouler la recharge de la molette : la tenue et les armes du dos suivent les événements. `SwordCombat`, `SpearThrow`, `BowShot`, `Spellcasting` puis `Fireballs` viennent ensuite, avant `Horde` : un coup, une lance, une flèche ou une boule de feu touche les ennemis à leur position de la frame précédente et les ennemis réagissent (recul, mort) dans la même frame. `Spellcasting` précède `Fireballs` : une boule de feu lancée vole dès sa première frame. `Horde`, `Merchant` (s'il y en a un sur la planète) et `Sleep` suivent : les ennemis chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` et `MagicEffects` passent après la caméra et les ramassages, pour animer les effets émis pendant la frame. `SoundDirector` joue les sons au moment où les événements arrivent ; sa mise à jour, en fin de frame, n'avance que son horloge et lit l'orientation de la caméra (celle de la frame précédente, l'écart est inaudible).
 
-Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, changement d'arme dans `Gear`, sommeil dans `Sleep`, attaque dans `SwordCombat`, `SpearThrow` et `BowShot`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`, `SpearThrow` et `BowShot` ; chacun ignore l'appui si l'arme en main n'est pas la sienne. `SpearThrow` et `BowShot` écoutent aussi les relâchements (`onRelease` du clavier et du pointeur) pour lancer la lance ou décocher la flèche. `PointerInput.onWheel` signale la molette à `Gear`.
+Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, changement d'arme dans `Gear`, sommeil dans `Sleep`, attaque dans `SwordCombat`, `SpearThrow` et `BowShot`, sort et changement de sort dans `Spellcasting`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`, `SpearThrow` et `BowShot` ; chacun ignore l'appui si l'arme en main n'est pas la sienne. `PointerInput.onSecondaryPress` signale les clics droits à `Spellcasting` (y compris pendant un clic gauche maintenu). `SpearThrow` et `BowShot` écoutent aussi les relâchements (`onRelease` du clavier et du pointeur) pour lancer la lance ou décocher la flèche. `PointerInput.onWheel` signale la molette à `Gear`.
 
 **Mesures de performance** : `Engine` chronomètre chaque frame (`scene.update` d'un côté, `renderer.render` de l'autre) et les range dans le `PerformanceMonitor`, qui garde un historique circulaire des dernières frames sans allocation. `renderer.info.autoReset` est désactivé et remis à zéro une fois par frame avant le rendu, pour que les compteurs (appels de dessin, triangles) couvrent toute la frame, passes GTAO comprises. `Engine` implémente `PerformanceSource` : `PerformancePanel` l'interroge via `readPerformance(report)`, uniquement quand il est ouvert et à intervalle régulier (`performancePanel.refreshInterval`). C'est la seule exception à la règle « l'UI lit l'état par événements » : un outil de debug n'a pas à faire passer un flux continu de mesures par le bus.
 
@@ -274,7 +299,7 @@ Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle direct
 ```mermaid
 graph LR
   GemField -- "gem:collected" --> WalletState
-  LootDrops -- "pelt:collected / gem:collected" --> WalletState
+  LootDrops -- "pelt:collected / gem:collected / orb:collected" --> WalletState
   WalletState -- "wallet:changed" --> Hud
   WalletState -- "wallet:changed" --> ShopPanel
   InventoryState -- "inventory:changed" --> ShopPanel
@@ -313,6 +338,19 @@ graph LR
   ItemPlacement -- "placement:changed" --> ActionBar
   ItemPlacement -- "placement:blocked" --> Toast
   ItemPlacement -- "item:placed (tente)" --> Sleep
+  Spellcasting -- "regenerate() / trySpend() / cycle()" --> MagicState
+  Spellcasting -- "launch()" --> Fireballs
+  Fireballs -- "touches() / blast()" --> Horde
+  Spellcasting -- "player:healed" --> HealthState
+  Spellcasting -- "spell:cast" --> SpellSlot
+  Spellcasting -- "spell:failed" --> Toast
+  Spellcasting -- "spell:cast / spell:failed" --> SoundDirector
+  Fireballs -- "fireball:exploded" --> SoundDirector
+  Horde -- "enemy:hit (killed)" --> MagicState
+  MagicState -- "mana:changed" --> ManaBar
+  MagicState -- "mana:changed / spell:changed" --> SpellSlot
+  MagicState -- "spell:changed" --> SoundDirector
+  SpellSlot -- "spell:equip-requested" --> MagicState
   Horde -- "player:hit" --> HealthState
   Horde -- "player:hit" --> ScreenEffects
   HealthState -- "health:changed" --> HealthBar
@@ -340,7 +378,7 @@ graph LR
   Overlay -- "panel:changed" --> SoundDirector
   Shop -- "item:purchased" --> SoundDirector
   GemField -- "gem:collected" --> SoundDirector
-  LootDrops -- "pelt:collected / gem:collected" --> SoundDirector
+  LootDrops -- "pelt:collected / gem:collected / orb:collected" --> SoundDirector
   Gateway -- "travel:started" --> ScreenEffects
   Gateway -- "travel:started" --> SoundDirector
   Gateway -- "travel:requested" --> Game
@@ -356,7 +394,7 @@ graph LR
   Overlay -- "panel:changed" --> PointerTargeting
 ```
 
-`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()`, `switchWeapon()`, `releaseHeld()`, `retrieve()`, `strike()`, `pierce()` et `play()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `GearStore`, `ThrownItemStore`, `StrikeTarget`, `PierceTarget`, `SoundPlayer`), pas des événements.
+`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()`, `switchWeapon()`, `releaseHeld()`, `retrieve()`, `strike()`, `pierce()`, `touches()`, `blast()`, `launch()`, `regenerate()`, `trySpend()`, `cycle()` et `play()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `GearStore`, `ThrownItemStore`, `StrikeTarget`, `PierceTarget`, `BlastTarget`, `FireballLauncher`, `SpellStore`, `SoundPlayer`), pas des événements.
 
 Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents.ts). `EventBus<GameEvents>` vérifie au type-check le nom de chaque événement et le type de son payload. Les événements `*-requested` sont des intentions émises par l'UI ; les autres décrivent un état ou un fait accompli.
 
@@ -382,7 +420,11 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 
 **Rester sur place et panneaux** : l'ancrage dure tant que `X` est enfoncé. `Overlay` émet `anchor:requested { anchored: true }` à l'appui (`KeyboardInput.onPress`) et `{ anchored: false }` au relâchement (`onRelease`, distribué même pendant la pause et à la perte du focus, donc l'ancre ne reste jamais bloquée). Le bouton de la barre d'actions fait de même à l'appui et au relâchement du clic (pointeur capturé). `PointerTargeting`, le contrôleur souris, applique l'ancrage, le transmet au joueur (`Steerable.setAnchored`) et répond par `anchor:changed`, qu'affiche `ActionBar`. Ancré, `Player` continue de se tourner vers le curseur (pour viser un lancer) mais n'avance plus, et l'épée ne donne plus d'élan. `Overlay` émet `panel:changed { panel }` (`PanelId` ou `null`) à chaque changement de panneau : tant qu'un panneau est ouvert, `PointerTargeting` ne donne plus de destination au joueur et l'ancre, donc le personnage ne bouge plus du tout ; `SoundDirector` fait parler le marchand quand son étal s'ouvre.
 
-**Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`) ; `wallet:changed` transporte tous les soldes. Chaque objet a un prix dans une monnaie (`ITEMS[id].currency`, en gemmes par défaut, `currency` dans `GAME_CONFIG.items` sinon) : `Shop` dépense cette monnaie, et `ShopPanel` affiche le prix avec son icône (`CURRENCY_ICONS`) et, en en-tête, le solde de chaque monnaie acceptée par le vendeur.
+**Magie** : `MagicState` (dans `Game`, il survit aux changements de planète) est la source de vérité de la magie et de l'emplacement de sort. La magie se recharge de `mana.regen` par seconde : `Spellcasting`, système de la scène, appelle `MagicState.regenerate(dt)` à chaque frame (donc pas pendant la pause ni entre deux scènes). Chaque ennemi tué la remonte de `enemies.*.mana` : `MagicState` écoute `enemy:hit` avec `killed`, au moment du coup fatal (le butin, lui, attend la fin de l'animation de mort). Pour ne pas envoyer un événement par frame, `mana:changed` n'est émis que quand la partie entière change (et à chaque gain ou dépense), avec un payload réutilisé ; la transition CSS de `ManaBar` lisse la barre. Un appui sur `controls.cast` ou un clic droit lance le sort de l'emplacement (`SpellStore.equipped`) : `Spellcasting` refuse (`spell:failed { reason }`) un soin à santé pleine (petite interface `Vitals`, lue sur `HealthState`) ou un sort trop cher, ignore l'appui pendant la recharge (`spells.*.cooldown`) ou hors d'action, et sinon dépense la magie tout de suite et émet `spell:cast { spell, cooldown }` (son, recharge affichée par `SpellSlot`). Le personnage joue le geste du sort de sa main gauche (`Caster.cast(gesture, duration, color)` → `CharacterRig.cast` : bras tendu pour la boule de feu, levé pour le soin, main lumineuse), qui l'emporte sur tout ce que fait le bras gauche. Le sort part à `release` du geste : `Fireballs.launch` (un pool de `maxFireballs` boules créées une fois, la plus ancienne réutilisée), ou `player:healed { amount }`, traité par `HealthState`, et la lueur de `MagicEffects.heal`. Une boule de feu vole le long d'un grand cercle à hauteur fixe et explose au contact d'un ennemi (`BlastTarget.touches`), d'un obstacle ou en bout de portée : `Horde.blast` frappe tous les ennemis dans `blastRadius` (`enemy:hit` avec `cause: "blast"`), `MagicEffects.burst` dessine l'explosion et `fireball:exploded` la fait entendre. `controls.switchSpell` (`MagicState.cycle`) ou un clic sur `SpellSlot` (`spell:equip-requested`) passe au sort suivant (`spell:changed`). Les braises, les étincelles et les anneaux sont additifs et transparents : la passe GTAO les ignore.
+
+**Ennemis** : toutes les espèces partagent l'IA d'`Enemy` ; seuls leurs réglages (`GAME_CONFIG.enemies`) et leur rig changent. Les wargs sont des `WolfRig` agrandis (`scale`) avec une crinière hérissée ; le seigneur de guerre et le troll sont deux gabarits de plus de `GreenskinRig` (proportions `BUILDS`, poses `POSES`, armes `WEAPONS`, casque à cornes du seigneur) ; le golem a son propre rig (`GolemRig`), fait de blocs bosselés (`createBoulder` : une sphère déformée par quelques ondes fixes, sommets fusionnés pour garder un ombrage lisse). Une espèce dont `hurtDuration` vaut 0 (le golem) est imperturbable : un coup ne l'interrompt pas (pas d'état `hurt`, pas d'arrêt), il la fait seulement passer en chasse si elle errait. `CombatEffects` dessine une onde de choc quand un golem frappe. Côté son, la table `VOICES` de `SoundDirector` donne à chaque espèce une hauteur de voix moyenne : les wargs reprennent les cris des loups et les seigneurs de guerre et trolls ceux des orcs, plus graves.
+
+**Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`, `orbs`) ; `wallet:changed` transporte tous les soldes. Chaque objet a un prix dans une monnaie (`ITEMS[id].currency`, en gemmes par défaut, `currency` dans `GAME_CONFIG.items` sinon) : `Shop` dépense cette monnaie, et `ShopPanel` affiche le prix avec son icône (`CURRENCY_ICONS`) et, en en-tête, le solde de chaque monnaie acceptée par le vendeur.
 
 **Pause** : `Échap` ferme d'abord le panneau ouvert ; sans panneau, `Overlay` émet `pause:requested`. `Game` arrête alors la boucle (`Engine.stop()` : ni update ni rendu, donc ni CPU ni GPU consommés, la dernière image reste affichée) et verrouille le clavier sur les seules touches de pause et de musique (`KeyboardInput.lock`), pour qu'aucune action de jeu ne s'exécute hors de la boucle. Le fond de `PauseMenu` intercepte les clics destinés au canvas. À la reprise, `Engine.start()` réinitialise le `Timer` : le temps passé en pause n'est pas simulé. Pendant la pause, un redimensionnement redessine l'image figée, et la musique continue à volume réduit (`music.pausedVolume`).
 
@@ -406,7 +448,7 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 - `SoundEffects` (dans `Game`) ferme son `AudioContext` dans `dispose()` ; chaque son se débranche à sa fin (source témoin `onended`). `SoundDirector` se désabonne avec la scène ; une réponse de hurlement en attente est abandonnée.
 - Les ennemis morts et le butin ramassé sont retirés du graphe sans être libérés : leurs géométries et matériaux sont partagés. `Horde` (via `Species.dispose`) et `LootDrops` libèrent ces ressources partagées dans leur `dispose()`, car aucune instance n'est peut-être dans le graphe à ce moment-là.
 - Un modèle retiré du graphe en cours de partie (objet tenu puis rangé, épée rangée, lance ramassée, élément de tenue retiré, arme qui quitte le dos) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux. Les flèches de `BowShot` ne sont jamais libérées en cours de partie : elles sont réutilisées, et partent avec le graphe de la scène.
-- L'inventaire, le portefeuille et la santé vivent dans `Game` et survivent donc à un changement de scène (un voyage entre planètes en est un). La nouvelle scène est construite avant que `Engine.setScene` libère l'ancienne : ses systèmes sont déjà abonnés quand l'ancienne rend la lance à l'inventaire. Une nouvelle scène relit `inventory.held` (et, pour `Gear`, l'équipement et la tenue) à sa construction. À la libération d'une scène, une lance restée au sol est rendue à l'inventaire (`SpearThrow.dispose`) et `Merchant.dispose` émet `merchant:changed { canTrade: false }` si un échange était possible.
+- L'inventaire, le portefeuille, la santé et la magie vivent dans `Game` et survivent donc à un changement de scène (un voyage entre planètes en est un). La nouvelle scène est construite avant que `Engine.setScene` libère l'ancienne : ses systèmes sont déjà abonnés quand l'ancienne rend la lance à l'inventaire. Une nouvelle scène relit `inventory.held` (et, pour `Gear`, l'équipement et la tenue) à sa construction. À la libération d'une scène, une lance restée au sol est rendue à l'inventaire (`SpearThrow.dispose`) et `Merchant.dispose` émet `merchant:changed { canTrade: false }` si un échange était possible.
 - `Game.dispose()` détruit tout (renderer, contexte WebGL, listeners, états, Overlay). En dev, il est appelé à chaque HMR via `import.meta.hot.dispose`, ce qui évite d'empiler des canvas.
 
 ### Conventions de code
@@ -429,7 +471,8 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Besoin | Où et comment |
 |---|---|
 | Nouvelle entité (ennemi, PNJ…) | `game/entities/<famille>/` : classe qui expose un `object` (Object3D) et implémente `Updatable`. L'instancier dans la scène et l'ajouter à `systems`. Pour un nouvel ennemi, voir « Nouvelle espèce d'ennemi ». Pour un PNJ humanoïde, suivre `merchant/` : `CharacterRig` avec une palette de `GAME_CONFIG` et des accessoires (`attach`), proximité signalée par un événement `<pnj>:changed`. |
-| Nouvelle source de dégâts ou de soin | Émettre `player:hit { damage, from }` (dégâts) ; pour un soin, ajouter un événement traité par `HealthState`. Ne jamais modifier les PV ailleurs. |
+| Nouvelle source de dégâts ou de soin | Émettre `player:hit { damage, from }` (dégâts) ou `player:healed { amount }` (soin), traités par `HealthState`. Ne jamais modifier les PV ailleurs. |
+| Nouveau sort | Ajouter ses réglages dans `GAME_CONFIG.spells` (coût, recharge, durée du geste, `release`, et ce qui lui est propre), ses textes dans `TEXTS` de `game/magic/spells.ts`, son geste et la couleur de la main dans `GESTURES` de `game/magic/Spellcasting.ts` (nouveau geste : `CastGesture` et `CAST_ARM` de `CharacterRig`), son effet dans `Spellcasting.release` (et ses visuels dans `MagicEffects`), son icône et sa couleur dans `SPELL_ICONS` / `SPELL_ACCENTS` de `ui/icons.ts` et son son dans le handler `spell:cast` de `SoundDirector`. Le type `SpellId` impose de compléter chaque table. L'ordre des clés de `GAME_CONFIG.spells` est l'ordre du changement de sort. |
 | Nouveau système (IA, physique, spawner…) | `game/systems/` : implémente `Updatable` et reçoit ses dépendances par le constructeur sous forme d'interfaces. L'insérer dans `systems` au bon endroit, et dans `disposables` s'il s'abonne à quelque chose. |
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
 | Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. S'il doit survivre à un rechargement, voir « Nouvelle donnée sauvegardée ». |
@@ -437,8 +480,8 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la boutique ; `kind: "weapon"` avec son prix et son `attack` ; ou `kind: "cosmetic"` avec son prix et son `slot` ; les deux derniers sont vendus par le marchand ; `currency: "pelts"` pour un prix en peaux), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts` (ou `OUTFIT_BUILDERS` de `outfitModels.ts`), ainsi que son icône et sa couleur dans `ui/icons.ts`. Pour une arme, ajouter aussi sa façon de pendre dans le dos dans `SLUNG` de `game/systems/Gear.ts`. Le type `ItemId` impose de compléter chaque table. |
 | Nouvel élément de tenue | `kind: "cosmetic"` et `slot` (`head`, `torso`, `back`) dans `GAME_CONFIG.items`, ses couleurs dans `GAME_CONFIG.cosmetics`, son modèle dans `OUTFIT_BUILDERS` de `game/items/outfitModels.ts`, construit dans le repère de son emplacement (voir l'en-tête du fichier : centre de la tête, repère du corps, haut des épaules). Pour un nouvel emplacement (pieds, mains…), l'ajouter à `COSMETIC_SLOTS` (catalogue), à `outfitSockets` de `CharacterRig`, à `CATEGORY_LABELS` et à `SLOT_LABELS` d'`InventoryPanel`. |
 | Nouveau coup d'épée | Ajouter ses réglages dans `GAME_CONFIG.sword.moves` (durée, dégâts, portée, arc, élan, couleur), sa pose dans `SWINGS` de `CharacterRig.ts`, sa traînée dans `SHAPES` de `combat/SwordTrail.ts`, et sa place dans le combo (`combat/moves.ts`). Le type `SwingMove` impose de compléter chaque table. |
-| Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet, son compteur dans `COUNTERS` de `ui/Hud.ts`, son icône dans `CURRENCY_ICONS` et son nom dans `CURRENCY_NAMES` de `ShopPanel`. Un objet se paie dans cette monnaie avec `currency` dans `GAME_CONFIG.items`. |
-| Nouvelle espèce d'ennemi | Ajouter ses réglages dans `GAME_CONFIG.enemies` (mêmes champs d'IA que les autres, `loot`, couleurs du rig), un rig qui implémente `EnemyRig` (dans `game/entities/enemies/`, pièces partagées par l'espèce) et sa fabrique dans `FACTORIES` de `species.ts`, puis ses sons dans `CALLS`, `CRIES` et `IMPACTS` de `SoundDirector` et son message de victoire dans `VICTORIES` de `ui/Toast.ts`. Le type `EnemyKind` impose de compléter chaque table. La placer sur une planète via `worlds.*.enemies`. |
+| Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet (pour un butin d'ennemi : `loot` des espèces, `rollLoot` de `Horde`, `COLLECTED`, modèle et altitude dans `LootDrops`), son compteur dans `COUNTERS` de `ui/Hud.ts`, son icône dans `CURRENCY_ICONS`, son nom dans `CURRENCY_NAMES` de `ShopPanel` et sa lecture (avec une valeur par défaut) dans `parseSave`. Un objet se paie dans cette monnaie avec `currency` dans `GAME_CONFIG.items`. |
+| Nouvelle espèce d'ennemi | Ajouter ses réglages dans `GAME_CONFIG.enemies` (mêmes champs d'IA que les autres, `loot` avec ses orbes, `mana` rendue au joueur, couleurs du rig ; `hurtDuration: 0` pour une espèce imperturbable), un rig qui implémente `EnemyRig` (dans `game/entities/enemies/`, pièces partagées par l'espèce ; une variante d'une espèce existante peut n'être qu'un gabarit de plus de `GreenskinRig` ou une échelle de `WolfRig`) et sa fabrique dans `FACTORIES` de `species.ts`, puis ses sons dans `CALLS`, `CRIES`, `IMPACTS` et `VOICES` de `SoundDirector` et son message de victoire dans `VICTORIES` de `ui/Toast.ts`. Le type `EnemyKind` impose de compléter chaque table. La placer sur une planète via `worlds.*.enemies`. |
 | Nouvelle cible frappable (hors ennemis) | Exposer `strike(strike: Strike): number` et `pierce(pierce: Pierce): number` (voir `Horde`) et le passer à `SwordCombat` comme `StrikeTarget` et à `SpearThrow` comme `PierceTarget` (ou composer plusieurs cibles derrière ces interfaces). |
 | Nouvelle planète | Ajouter son entrée dans `GAME_CONFIG.worlds` (apparence, lumière, ennemis, marchand, accords, passage et destination), puis ses textes dans `ARRIVALS` de `ui/Toast.ts` et `JOURNEYS` de `ui/ScreenEffects.ts`. Le type `WorldId` impose de compléter ces tables. Chaque planète a un seul passage ; pour en relier plusieurs, faire de `gateway` une liste et créer un `Gateway` par entrée dans `PlanetScene`. |
 | Nouvelle arme de jet | `attack: "throw"` dans `GAME_CONFIG.items` : `SpearThrow` la prend en charge (réglages de vol dans `GAME_CONFIG.spear`, à scinder par arme le jour où il y en a plusieurs). Son modèle doit avoir sa pointe sur +Y, à `SPEAR_TIP` de l'origine. |
@@ -465,6 +508,17 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Nouveaux ennemis, orbes de monstre et magie
+- Nouvelles espèces sur Morgrath : `warg`, `warlord`, `troll`, `golem` (`GAME_CONFIG.enemies`). `WolfRig` gagne une échelle et la crinière du warg (`WolfKind`, `createWolfParts(kind)`) ; `GreenskinRig` passe à quatre gabarits (`warlord`, `troll` ; table `WEAPONS`, casque et cornes) ; nouveau `GolemRig`. `Enemy.strike` : une espèce à `hurtDuration` 0 n'est pas interrompue. `species.ts` : fabriques par famille, `disposeParts`.
+- Nouvelle monnaie `orbs` (orbes de monstre), lâchée par chaque espèce (`loot.orbs`) ; `LootDrops` gagne son modèle, nouvel événement `orb:collected`. `ShopPanel` déduit ses monnaies de `CURRENCY_NAMES`.
+- Nouveau dossier `game/magic/` (`spells.ts`, `Spellcasting`, `Fireballs`, `MagicEffects`) et nouvel état global `game/state/MagicState.ts` (créé dans `Game`). `Spellcasting` et `Fireballs` sont insérés dans `systems` après `BowShot` et avant `Horde`, `MagicEffects` après `CombatEffects` ; `Spellcasting` rejoint les `disposables`. `PlanetSceneDeps` gagne `health` (`Vitals`) et `magic` (`SpellStore`). Nouvelles interfaces `Caster` (implémentée par `Player.cast`), `SpellStore`, `Vitals`, `FireballLauncher`, `HealFeedback`, `BlastTarget` (implémentée par `Horde` : `touches`, `blast`), `FireballFeedback` ; type `Blast` dans `combat/moves.ts`. `CharacterRig.cast` (geste de la main gauche, `CastGesture`).
+- `core/input/PointerInput.onSecondaryPress` : clic droit (y compris pendant un clic gauche maintenu) ; le menu contextuel du canvas est désactivé.
+- Nouveaux événements : `orb:collected`, `player:healed`, `mana:changed`, `spell:changed`, `spell:equip-requested` (émis par `SpellSlot`), `spell:cast`, `spell:failed`, `fireball:exploded`. `EnemyHitCause` gagne `blast` ; `Currency` gagne `orbs`.
+- UI : `ManaBar`, `SpellSlot` (montés par `Overlay`), compteur d'orbes dans `Hud`, messages de `Toast` (sorts refusés, nouvelles victoires). L'UI peut lire `game/magic/spells` (données statiques).
+- `SoundDirector` : table `VOICES` (hauteur de voix par espèce), sons du golem, de la magie et des orbes. `CombatEffects` : onde de choc du coup de golem.
+- Sauvegarde : `SaveData.magic` (`MagicSave` : magie restante, sort de l'emplacement) et `wallet.orbs` ; une sauvegarde qui ne les a pas reprend sans orbe, magie pleine et premier sort (`SAVE_VERSION` inchangée).
+- Nouveaux réglages : `mana`, `spells`, `enemies.*.mana`, `enemies.*.loot.orbs`, `loot.altitude.orbs` et couleurs des orbes, `controls.cast` (`C`), `controls.switchSpell` (`G`), cues `rumble`, `grind`, `quake`, `crack`, `crumble`, `fireballCast`, `fireballBlast`, `healCast`, `fizzle`, `spellSwitch`, `orb`.
 
 ### 2026-12-10 — Tenues, arc, armes principale et secondaire
 - Catalogue : nouveau type d'objet `cosmetic` (`CosmeticId`, `slot` : `CosmeticSlot` = `head` | `torso` | `back`) et nouvelle attaque `"shoot"` (arc). Chaque objet a une monnaie (`currency`, en gemmes par défaut). Nouveaux : `isCosmetic`, `isUnique`, `categoryOf` / `CATEGORY_LABELS`, `WeaponSlot` / `WEAPON_SLOTS` / `Loadout`, `COSMETIC_SLOTS` / `Outfit`. Le marchand vend tout ce qui n'est pas un objet à poser.

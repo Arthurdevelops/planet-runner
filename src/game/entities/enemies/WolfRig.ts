@@ -1,13 +1,18 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { easeOutBounce } from "@/math/easing";
 import type { EnemyRig } from "./Enemy";
 
-type WolfConfig = typeof GAME_CONFIG.enemies.wolf;
+/** The four-legged enemies: wolves on the home planet, wargs (giant black wolves) on Morgrath. */
+export type WolfKind = "wolf" | "warg";
 
-/** Geometries and materials shared by every wolf of a pack. */
+type WolfConfig = (typeof GAME_CONFIG.enemies)[WolfKind];
+
+/** Geometries and materials shared by every wolf (or warg) of a pack. */
 export interface WolfParts {
+  readonly scale: number;
   readonly fur: THREE.Material;
   readonly belly: THREE.Material;
   readonly nose: THREE.Material;
@@ -24,10 +29,13 @@ export interface WolfParts {
   readonly leg: THREE.BufferGeometry;
   readonly paw: THREE.BufferGeometry;
   readonly tail: THREE.BufferGeometry;
+  /** Warg: a ridge of bristling fur along the spine; wolf: none. */
+  readonly mane: THREE.BufferGeometry | null;
 }
 
-export function createWolfParts(config: WolfConfig = GAME_CONFIG.enemies.wolf): WolfParts {
+export function createWolfParts(kind: WolfKind, config: WolfConfig = GAME_CONFIG.enemies[kind]): WolfParts {
   return {
+    scale: config.scale,
     fur: createClayMaterial({ color: config.furColor }),
     belly: createClayMaterial({ color: config.bellyColor }),
     nose: createClayMaterial({ color: config.noseColor, roughness: 0.3, clearcoat: 1 }),
@@ -51,7 +59,27 @@ export function createWolfParts(config: WolfConfig = GAME_CONFIG.enemies.wolf): 
     paw: new THREE.SphereGeometry(0.065, 12, 8).scale(1, 0.6, 1.3),
     // Hangs backward (-Z) from its pivot.
     tail: new THREE.CapsuleGeometry(0.07, 0.28, 6, 12).rotateX(Math.PI / 2).translate(0, 0, -0.2),
+    mane: kind === "warg" ? createMane() : null,
   };
+}
+
+/** Tufts of fur standing up along the spine, tallest at the shoulders, leaning back. */
+function createMane(): THREE.BufferGeometry {
+  const tufts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    const height = 0.17 - 0.09 * t;
+    tufts.push(
+      new THREE.ConeGeometry(0.06, height, 8)
+        .scale(1, 1, 0.6)
+        .translate(0, height / 2, 0)
+        .rotateX(-0.6)
+        .translate(0, 0.17 - 0.03 * t, 0.3 - 0.5 * t),
+    );
+  }
+  const merged = mergeGeometries(tufts);
+  for (const tuft of tufts) tuft.dispose();
+  return merged;
 }
 
 /** Body height of the torso center above the ground. */
@@ -62,7 +90,10 @@ const RECOIL_DURATION = 0.3;
 const TOPPLE_END = 0.35;
 const VANISH_START = 0.7;
 
-/** Procedural clay wolf, about knee-high to the character, with a code-driven trot and attack poses. */
+/**
+ * Procedural clay wolf, about knee-high to the character (a warg is the same beast, bigger and bristling),
+ * with a code-driven trot and attack poses.
+ */
 export class WolfRig implements EnemyRig {
   readonly root = new THREE.Group();
 
@@ -92,6 +123,7 @@ export class WolfRig implements EnemyRig {
     const ruff = new THREE.Mesh(parts.ruff, parts.belly);
     ruff.position.set(0, 0.03, 0.24);
     this.body.add(torso, ruff);
+    if (parts.mane) this.body.add(new THREE.Mesh(parts.mane, parts.fur));
 
     this.head.position.set(0, 0.2, 0.4);
     const head = new THREE.Mesh(parts.head, parts.fur);
@@ -142,6 +174,7 @@ export class WolfRig implements EnemyRig {
       this.materials.push(mesh.material as THREE.Material);
     });
     this.root.add(this.body);
+    this.root.scale.setScalar(parts.scale);
   }
 
   /** Struck by the sword: white flash and a backward recoil. */
@@ -209,11 +242,11 @@ export class WolfRig implements EnemyRig {
     const topple = easeOutBounce(Math.min(1, d / TOPPLE_END));
     // Rolls onto its side; lifted so the body rests on the ground instead of sinking into it.
     this.root.rotation.z = topple * Math.PI * 0.5;
-    this.root.position.y = topple * 0.2;
+    this.root.position.y = topple * 0.2 * this.parts.scale;
     for (const leg of this.frontLegs) leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, -0.5, topple);
     for (const leg of this.backLegs) leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, 0.5, topple);
     for (const eye of this.eyes) eye.scale.y = 1 - 0.85 * topple;
     const vanish = Math.max(0, (d - VANISH_START) / (1 - VANISH_START));
-    this.root.scale.setScalar(1 - vanish * vanish);
+    this.root.scale.setScalar(this.parts.scale * (1 - vanish * vanish));
   }
 }

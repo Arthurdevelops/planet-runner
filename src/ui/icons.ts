@@ -1,5 +1,6 @@
 import type { Currency } from "@/game/events/GameEvents";
 import type { ItemId } from "@/game/items/catalog";
+import type { SpellId } from "@/game/magic/spells";
 
 /** Inline SVG icons (24×24, stroke = currentColor) so the UI needs no asset loading. */
 const svg = (body: string, fill = "none") =>
@@ -14,9 +15,34 @@ export const PELT_ICON = svg(
   `<path d="M8.5 5.5c1-1.2 6-1.2 7 0l2.3-1.3-.6 3.1c.7 1.5.8 3.3.6 4.9l2.2 1.6-2.6.9c-.4 1.9-1.4 3.6-2.6 4.6l.4 2.6-2-1.4h-3.4l-2 1.4.4-2.6c-1.2-1-2.2-2.7-2.6-4.6l-2.6-.9 2.2-1.6c-.2-1.6-.1-3.4.6-4.9l-.6-3.1z" fill="currentColor" fill-opacity=".35"/><path d="M12 7.5v9"/>`,
 );
 
-export const CURRENCY_ICONS: Readonly<Record<Currency, string>> = { gems: GEM_ICON, pelts: PELT_ICON };
+/** A pearl wrapped in a swirl, with its bright speck. */
+export const ORB_ICON = svg(
+  `<circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity=".35"/><path d="M3.5 13.5c1.5 3 13.5 1.5 17-3.5M20.5 10.5c-1.5-3-13.5-1.5-17 3.5"/><circle cx="13.5" cy="10.5" r="1.3" fill="currentColor"/>`,
+);
+
+export const CURRENCY_ICONS: Readonly<Record<Currency, string>> = { gems: GEM_ICON, pelts: PELT_ICON, orbs: ORB_ICON };
 
 export const MOUSE_ICON = svg(`<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>`);
+
+/** The mouse with its right button lit: right click. */
+export const MOUSE_RIGHT_ICON = svg(
+  `<path d="M12 3h0a5 5 0 0 1 5 5v2h-5z" fill="currentColor"/><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 3v7M7 10h10"/>`,
+);
+
+/** A four-pointed star: the mana. */
+export const MANA_ICON = svg(`<path d="M12 2.5c.9 4.6 2.9 6.6 7.5 7.5-4.6.9-6.6 2.9-7.5 7.5-.9-4.6-2.9-6.6-7.5-7.5 4.6-.9 6.6-2.9 7.5-7.5zM18.5 16.5l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6z"/>`, "currentColor");
+
+export const SPELL_ICONS: Readonly<Record<SpellId, string>> = {
+  fireball: svg(
+    `<path d="M14.5 4c-.3 2.6 1.7 3.6 3.2 5.8a7 7 0 1 1-12.5 3.5c.6 1.3 1.6 2 2.8 2.3-.9-3.7.7-7.5 6.5-11.6z" fill="currentColor" fill-opacity=".3"/><path d="M12.2 20a3 3 0 0 1-2.5-4.5c.4-.8 1.4-1.6 1.6-2.9 1.3 1 3.7 2.6 3.7 4.4a3 3 0 0 1-2.8 3z"/>`,
+  ),
+  heal: svg(
+    `<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor" fill-opacity=".3"/><path d="M12 10.5v6M9 13.5h6M4 4.5l1 1M20 4.5l-1 1M12 2.5v1.5"/>`,
+  ),
+};
+
+/** Accent color of each spell. */
+export const SPELL_ACCENTS: Readonly<Record<SpellId, string>> = { fireball: "#ff8a3d", heal: "#7ee081" };
 
 export const ITEM_ICONS: Record<ItemId, string> = {
   campfire: svg(
