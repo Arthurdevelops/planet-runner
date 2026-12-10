@@ -9,6 +9,7 @@ import { SoundDirector } from "@/game/audio/SoundDirector";
 import type { SoundPlayer } from "@/game/audio/SoundEffects";
 import { FollowCamera } from "@/game/camera/FollowCamera";
 import { BowShot } from "@/game/combat/BowShot";
+import { ChakramThrow } from "@/game/combat/ChakramThrow";
 import { CombatEffects } from "@/game/combat/CombatEffects";
 import { SpearThrow, type ThrownItemStore } from "@/game/combat/SpearThrow";
 import { SwordCombat } from "@/game/combat/SwordCombat";
@@ -94,9 +95,10 @@ export class PlanetScene implements GameScene {
     const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, keyboard, pointer, events);
     const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
     const bow = new BowShot(player, horde, followCamera, inventory, planet, keyboard, pointer, events);
+    const chakram = new ChakramThrow(player, horde, followCamera, inventory, planet, keyboard, pointer, events);
     const magicEffects = new MagicEffects();
     const fireballs = new Fireballs(horde, planet, magicEffects, followCamera, events);
-    const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, keyboard, pointer, events);
+    const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, inventory, keyboard, pointer, events);
     // Only on the planets where the weapon merchant roams.
     const merchant = world.merchant ? new Merchant(planet, player, events) : null;
     const sleep = new Sleep(player, keyboard, events);
@@ -121,6 +123,7 @@ export class PlanetScene implements GameScene {
       placement.group,
       spear.group,
       bow.group,
+      chakram.group,
       fireballs.group,
       horde.group,
       combatEffects.group,
@@ -142,6 +145,7 @@ export class PlanetScene implements GameScene {
       combat,
       spear,
       bow,
+      chakram,
       spellcasting,
       fireballs,
       horde,
@@ -166,6 +170,7 @@ export class PlanetScene implements GameScene {
       combat,
       spear,
       bow,
+      chakram,
       spellcasting,
       ...(merchant ? [merchant] : []),
       combatEffects,

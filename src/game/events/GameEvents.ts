@@ -27,6 +27,9 @@ export type EnemyAction = "alert" | "windup" | "attack" | "call";
 /** What hurt an enemy: a sword sweep, a thrown weapon or an arrow passing through, or a fireball's burst. */
 export type EnemyHitCause = "strike" | "pierce" | "blast";
 
+/** What a weapon left on a surviving enemy: stunned (rune hammer) or chilled (frost blade). */
+export type EnemyStatus = "stunned" | "chilled";
+
 /** Every currency of the wallet: gems (shop), wolf pelts, and the monster orbs every slain enemy drops. */
 export type Currency = "gems" | "pelts" | "orbs";
 
@@ -85,6 +88,11 @@ export type GameEvents = {
   "spell:equip-requested": { spell: SpellId };
   /** A spell was cast (its mana spent): the next one is possible in `cooldown` seconds. */
   "spell:cast": { spell: SpellId; cooldown: number };
+  /**
+   * The magic focus of the weapon in hand changed (the mage staff): spells cost `cost` of their mana and hit
+   * `power` times harder (1 and 1 without focus).
+   */
+  "spell:focus-changed": { cost: number; power: number };
   /** The cast was refused: nothing was spent. */
   "spell:failed": { spell: SpellId; reason: SpellFailure };
   /** A fireball burst at `position` (on an enemy, an obstacle, or at the end of its range). */
@@ -96,14 +104,21 @@ export type GameEvents = {
   "sleep:started": { reason: SleepReason; duration: number };
   "sleep:finished": { reason: SleepReason };
   /** A weapon or a spell struck an enemy (sword swing, spear or arrow pass, fireball); `killed` when it was the final blow. */
-  "enemy:hit": { kind: EnemyKind; position: THREE.Vector3; killed: boolean; cause: EnemyHitCause };
+  "enemy:hit": {
+    kind: EnemyKind;
+    position: THREE.Vector3;
+    killed: boolean;
+    cause: EnemyHitCause;
+    status: EnemyStatus | null;
+  };
   /** A slain enemy vanished: it drops `loot` (an amount of each currency) at `position`. */
   "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Balances };
   /** An enemy did something audible; `id` tells the enemies apart (each one has its own voice). */
   "enemy:acted": { kind: EnemyKind; id: number; action: EnemyAction; position: THREE.Vector3 };
-  /** A sword move started; `slammed` reports the ground impact of the overhead finisher. */
+  /** A melee move started; `sword:slammed` reports the ground impact of the overhead move. */
   "sword:swung": { move: SwingMove };
-  "sword:slammed": { position: THREE.Vector3 };
+  /** `runic`: the rune hammer's stunning shockwave. */
+  "sword:slammed": { position: THREE.Vector3; runic: boolean };
   /**
    * Power of the throw (spear) or shot (bow) being charged, 0 to 1, emitted as it grows; null once released or
    * cancelled.
@@ -115,6 +130,10 @@ export type GameEvents = {
   "spear:landed": { position: THREE.Vector3; blocked: boolean };
   /** The planted spear was picked back up. */
   "spear:retrieved": { position: THREE.Vector3 };
+  /** The chakram left the hand. */
+  "chakram:thrown": Record<string, never>;
+  /** The chakram came back to the hand (or to the back) at `position`. */
+  "chakram:caught": { position: THREE.Vector3 };
   /** An arrow left the bow with `power` (0 to 1). */
   "bow:shot": { power: number };
   /** An arrow stuck into the ground, or into an obstacle (`blocked`). Arrows that hit an enemy report `enemy:hit`. */

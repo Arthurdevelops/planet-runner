@@ -6,15 +6,26 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere } from "@/math/sphere";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
-import { createArrow, createItemModel, type ItemModel } from "@/game/items/models";
+import { hasAttack, type ItemId, type WeaponId, type WeaponOfAttack } from "@/game/items/catalog";
+import { BOLT_SCALE, createArrow, createItemModel, type ItemModel } from "@/game/items/models";
 import { SWING_PHASES, type Pierce } from "./moves";
 import type { PierceTarget, Thrower, ThrowTerrain } from "./SpearThrow";
 import type { HeldItemSource, Shaker } from "./SwordCombat";
 
-/** An arrow out of the bow: flying, then stuck (in the ground or a tree) until it fades away. */
+/** Weapons that shoot (BowShot). */
+type ShooterId = WeaponOfAttack<"shoot">;
+
+/** Tuning of a bow or a crossbow; see `GAME_CONFIG.bow`. */
+type ShooterSettings = typeof GAME_CONFIG.bow | typeof GAME_CONFIG.crossbow;
+
+const SHOOTERS: Readonly<Record<ShooterId, ShooterSettings>> = { bow: GAME_CONFIG.bow, crossbow: GAME_CONFIG.crossbow };
+
+/** An arrow (or a bolt) out of the bow: flying, then stuck (in the ground or a tree) until it fades away. */
 interface Arrow {
   readonly object: THREE.Group;
+  /** Tuning of the weapon that shoots it. */
+  readonly settings: ShooterSettings;
+  readonly scale: THREE.Vector3;
   /** Unit direction of the point under the tip, tangent heading, and the arrow's axis (nock → tip). */
   readonly direction: THREE.Vector3;
   readonly heading: THREE.Vector3;
@@ -23,6 +34,8 @@ interface Arrow {
   altitude: number;
   climb: number;
   speed: number;
+  /** Enemies it may still go through before stopping. */
+  pierces: number;
   state: "idle" | "flying" | "stuck";
   /** Seconds since it got stuck. */
   age: number;
@@ -39,20 +52,24 @@ const BURIAL = 0.12;
 const SHAFT_RADIUS = 0.03;
 
 /**
- * Bow: shows the held bow in the character's hand. Pressing the attack input (key or left click) raises the bow
+ * Bow and crossbow: shows the held one in the character's hand, each with its own tuning (`GAME_CONFIG.bow`,
+ * `GAME_CONFIG.crossbow`) and its own pool of arrows or bolts. For the bow: Pressing the attack input (key or left click) raises the bow
  * and draws the string; the longer it is held (up to `chargeDuration`), the farther and harder the arrow flies.
  * The charge is reported by "weapon:charge-changed" (the UI gauge). On release the shot plays on, and at
  * SWING_PHASES.hit an arrow leaves the bow (the bow keeps none: arrows are endless) and flies nearly straight
- * along the character's heading. It stops in the first enemy it hits; a tree or a placed item stops it and it
- * sticks there, otherwise it plants itself into the ground. Stuck arrows fade away after a while.
+ * along the character's heading. It stops in the first enemy it hits (a crossbow bolt goes through `pierces` of
+ * them); a tree or a placed item stops it and it sticks there, otherwise it plants itself into the ground.
+ * Stuck arrows fade away after a while.
  */
 export class BowShot implements Updatable, Disposable {
   /** Arrows in flight or stuck. */
   readonly group = new THREE.Group();
 
-  private weaponId: WeaponId | null = null;
+  private weaponId: ShooterId | null = null;
   /** Model in the character's hand. */
   private weapon: ItemModel | null = null;
+  /** Tuning of the weapon in hand. */
+  private config: ShooterSettings;
   /** Seconds the attack input has been held, or -1 when not charging. */
   private chargeTime = -1;
   /** Power of the current shot, 0 to 1, fixed when the attack input is released. */
@@ -60,6 +77,7 @@ export class BowShot implements Updatable, Disposable {
   /** Seconds into the current shot, or -1 when not shooting. */
   private shotTime = -1;
   private shots = 0;
+  private readonly pools: Readonly<Record<ShooterId, Arrow[]>>;
   private readonly arrows: Arrow[] = [];
   /** Reused payloads: the charge is emitted every frame while it grows. */
   private readonly chargeEvent: { weapon: WeaponId; charge: number | null } = { weapon: "bow", charge: null };
@@ -78,30 +96,41 @@ export class BowShot implements Updatable, Disposable {
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
-    private readonly config = GAME_CONFIG.bow,
+    private readonly shooters = SHOOTERS,
     controls = GAME_CONFIG.controls,
   ) {
-    for (let i = 0; i < config.maxArrows; i++) {
-      const object = createArrow(config);
-      object.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) child.castShadow = true;
+    this.config = shooters.bow;
+    const pool = (id: ShooterId): Arrow[] => {
+      const settings = shooters[id];
+      const scale = id === "crossbow" ? BOLT_SCALE : new THREE.Vector3(1, 1, 1);
+      return Array.from({ length: settings.maxArrows }, () => {
+        const object = createArrow(settings);
+        object.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) child.castShadow = true;
+        });
+        object.visible = false;
+        this.group.add(object);
+        const arrow: Arrow = {
+          object,
+          settings,
+          scale,
+          direction: new THREE.Vector3(),
+          heading: new THREE.Vector3(),
+          axis: new THREE.Vector3(),
+          pass: { position: new THREE.Vector3(), from: new THREE.Vector3(), radius: settings.hitRadius, damage: 0, struck: new Set() },
+          altitude: 0,
+          climb: 0,
+          speed: 0,
+          pierces: 0,
+          state: "idle",
+          age: 0,
+          shot: 0,
+        };
+        this.arrows.push(arrow);
+        return arrow;
       });
-      object.visible = false;
-      this.group.add(object);
-      this.arrows.push({
-        object,
-        direction: new THREE.Vector3(),
-        heading: new THREE.Vector3(),
-        axis: new THREE.Vector3(),
-        pass: { position: new THREE.Vector3(), from: new THREE.Vector3(), radius: config.hitRadius, damage: 0, struck: new Set() },
-        altitude: 0,
-        climb: 0,
-        speed: 0,
-        state: "idle",
-        age: 0,
-        shot: 0,
-      });
-    }
+    };
+    this.pools = { bow: pool("bow"), crossbow: pool("crossbow") };
 
     this.unsubscribers = [
       events.on("inventory:changed", ({ held }) => this.equip(held)),
@@ -140,6 +169,7 @@ export class BowShot implements Updatable, Disposable {
     this.weaponId = id;
     this.shotTime = -1;
     if (!id) return;
+    this.config = this.shooters[id];
     this.weapon = createItemModel(id);
     this.archer.wield(this.weapon.object);
   }
@@ -212,10 +242,11 @@ export class BowShot implements Updatable, Disposable {
 
   /** The arrow leaves the bow, as fast and hard as drawn; the oldest arrow is reused when all are out. */
   private release(): void {
-    if (!this.weapon) return;
+    if (!this.weapon || !this.weaponId) return;
+    const pool = this.pools[this.weaponId];
     const arrow =
-      this.arrows.find((candidate) => candidate.state === "idle") ??
-      this.arrows.reduce((oldest, candidate) => (candidate.shot < oldest.shot ? candidate : oldest));
+      pool.find((candidate) => candidate.state === "idle") ??
+      pool.reduce((oldest, candidate) => (candidate.shot < oldest.shot ? candidate : oldest));
     const { config, power } = this;
     const { lerp } = THREE.MathUtils;
     const { position, forward } = this.archer;
@@ -229,11 +260,12 @@ export class BowShot implements Updatable, Disposable {
     arrow.pass.position.copy(arrow.direction).multiplyScalar(this.terrain.radius);
     arrow.pass.damage = lerp(config.damage[0], config.damage[1], power);
     arrow.pass.struck.clear();
+    arrow.pierces = config.pierces;
     arrow.state = "flying";
     arrow.age = 0;
     arrow.shot = ++this.shots;
     arrow.object.visible = true;
-    arrow.object.scale.setScalar(1);
+    arrow.object.scale.copy(arrow.scale);
     this.place(arrow);
 
     this.weapon.draw?.(0, false);
@@ -241,7 +273,7 @@ export class BowShot implements Updatable, Disposable {
   }
 
   private fly(arrow: Arrow, dt: number): void {
-    const { config } = this;
+    const config = arrow.settings;
     const radius = this.terrain.radius;
     const { pass } = arrow;
     pass.from.copy(pass.position);
@@ -250,13 +282,16 @@ export class BowShot implements Updatable, Disposable {
     arrow.altitude += arrow.climb * dt;
     pass.position.copy(arrow.direction).multiplyScalar(radius);
 
-    // The first enemy hit stops the arrow: it vanishes into it.
+    // The first enemy hit stops an arrow: it vanishes into it. A bolt goes through a few more first.
     const hits = this.targets.pierce(pass);
     if (hits > 0) {
       this.shaker.addTrauma(config.shakePerHit);
-      arrow.state = "idle";
-      arrow.object.visible = false;
-      return;
+      arrow.pierces -= hits;
+      if (arrow.pierces <= 0) {
+        arrow.state = "idle";
+        arrow.object.visible = false;
+        return;
+      }
     }
 
     this.velocity.copy(arrow.heading).multiplyScalar(arrow.speed).addScaledVector(arrow.direction, arrow.climb).normalize();
@@ -293,7 +328,7 @@ export class BowShot implements Updatable, Disposable {
 
   /** Stuck: stays a while, then shrinks away. */
   private fade(arrow: Arrow, dt: number): void {
-    const { stuckDuration, fadeDuration } = this.config;
+    const { stuckDuration, fadeDuration } = arrow.settings;
     arrow.age += dt;
     const fading = (arrow.age - stuckDuration) / fadeDuration;
     if (fading <= 0) return;
@@ -302,7 +337,7 @@ export class BowShot implements Updatable, Disposable {
       arrow.object.visible = false;
       return;
     }
-    arrow.object.scale.setScalar(1 - fading);
+    arrow.object.scale.copy(arrow.scale).multiplyScalar(1 - fading);
   }
 
   /** Places the model's tip at the simulated point, along the arrow's axis. */

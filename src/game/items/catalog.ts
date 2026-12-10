@@ -10,8 +10,10 @@ export type PlaceableId = IdsOfKind<"placeable">;
 export type WeaponId = IdsOfKind<"weapon">;
 /** Items worn by the character, purely for the looks (hats, armors, capes). */
 export type CosmeticId = IdsOfKind<"cosmetic">;
-/** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow) or shot (BowShot). */
+/** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow), shot (BowShot) or flung and caught back (ChakramThrow). */
 export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
+/** The weapons used with `attack`. */
+export type WeaponOfAttack<A extends WeaponAttack> = { [K in WeaponId]: ItemConfigs[K]["attack"] extends A ? K : never }[WeaponId];
 /** Where a cosmetic item is worn. */
 export type CosmeticSlot = ItemConfigs[CosmeticId]["slot"];
 /** Who sells an item: the shop (basic necessities) or the wandering weapon merchant (weapons and outfits). */
@@ -67,6 +69,19 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   sword: { label: "Épée", description: "Pour tenir tête aux loups… et récolter leur peau." },
   spear: { label: "Lance", description: "Se lance et transperce tous les loups sur son passage. Va la ramasser ensuite !" },
   bow: { label: "Arc", description: "Tire des flèches à l'infini. Maintiens pour bander l'arc plus fort." },
+  battleAxe: { label: "Hache de guerre", description: "Lente et lourde, chaque coup balaie tout autour de toi." },
+  runeHammer: {
+    label: "Marteau runique",
+    description: "Son coup vertical libère une onde de choc qui assomme les ennemis autour.",
+  },
+  frostBlade: { label: "Lame de givre", description: "Une épée de glace : chaque coup ralentit l'ennemi touché." },
+  twinDaggers: { label: "Dagues jumelles", description: "Une dans chaque main, pour un combo éclair de petits coups." },
+  mageStaff: {
+    label: "Bâton de mage",
+    description: "Faible au corps à corps, mais en main tes sorts coûtent moins et frappent plus fort.",
+  },
+  crossbow: { label: "Arbalète", description: "Ses carreaux traversent jusqu'à trois ennemis à la suite." },
+  chakram: { label: "Chakram", description: "Lancé d'un geste, il tranche à l'aller comme au retour et revient dans ta main." },
   wizardHat: { label: "Chapeau de sorcier", description: "Pointu, étoilé, un brin de travers." },
   warriorHelmet: { label: "Casque de guerrier", description: "Du métal, un nasal et deux belles cornes." },
   beanie: { label: "Bonnet à pompon", description: "Tout doux, pour les nuits fraîches." },
@@ -99,7 +114,7 @@ export function isCosmetic(id: ItemId): id is CosmeticId {
 }
 
 /** Whether `id` is a weapon used with `attack`. */
-export function hasAttack(id: ItemId, attack: WeaponAttack): id is WeaponId {
+export function hasAttack<A extends WeaponAttack>(id: ItemId, attack: A): id is WeaponOfAttack<A> {
   const item = ITEMS[id];
   return item.kind === "weapon" && item.attack === attack;
 }

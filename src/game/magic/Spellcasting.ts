@@ -3,7 +3,10 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
+import { spellFocus } from "@/game/combat/melee";
+import type { HeldItemSource } from "@/game/combat/SwordCombat";
 import type { GameEventBus } from "@/game/events/GameEvents";
+import type { ItemId } from "@/game/items/catalog";
 import type { CastGesture, SpellId } from "./spells";
 
 /** Character able to cast with its free hand. */
@@ -32,7 +35,8 @@ export interface Vitals {
 
 /** What launches the fireballs (Fireballs). */
 export interface FireballLauncher {
-  launch(origin: THREE.Vector3, forward: THREE.Vector3, ahead: number): void;
+  /** `power`: damage multiplier (a magic focus in hand). */
+  launch(origin: THREE.Vector3, forward: THREE.Vector3, ahead: number, power: number): void;
 }
 
 /** Visual feedback of the healing spell (MagicEffects). */
@@ -55,7 +59,8 @@ const FIREBALL_AHEAD = 0.7;
  * (`spell:cast`), plays the casting gesture, and the spell goes off at `release` of it: a fireball leaves the hand,
  * or the healing restores health (`player:healed`). A cast is refused (`spell:failed`) without enough mana, or
  * when healing at full health; it is ignored while the previous spell cools down or the character is out of action.
- * Knocked out during the gesture, the spell is lost.
+ * Knocked out during the gesture, the spell is lost. A magic focus in hand (the mage staff) makes every spell cheaper
+ * and stronger (`spell:focus-changed`).
  */
 export class Spellcasting implements Updatable, Disposable {
   /** Seconds before the next cast is possible. */
@@ -63,6 +68,10 @@ export class Spellcasting implements Updatable, Disposable {
   /** Spell being cast and seconds into its gesture, until it goes off. */
   private casting: SpellId | null = null;
   private castTime = 0;
+  /** Share of the mana a spell costs, and multiplier of its effect, with the weapon in hand. */
+  private costRatio = 1;
+  private power = 1;
+  private focusPublished = false;
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -71,6 +80,7 @@ export class Spellcasting implements Updatable, Disposable {
     private readonly vitals: Vitals,
     private readonly fireballs: FireballLauncher,
     private readonly feedback: HealFeedback,
+    held: HeldItemSource,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -81,7 +91,9 @@ export class Spellcasting implements Updatable, Disposable {
       keyboard.onPress(controls.cast, () => this.cast()),
       pointer.onSecondaryPress(() => this.cast()),
       keyboard.onPress(controls.switchSpell, () => store.cycle()),
+      events.on("inventory:changed", ({ held }) => this.focus(held)),
     ];
+    this.focus(held.held);
   }
 
   update({ dt }: FrameContext): void {
@@ -104,10 +116,23 @@ export class Spellcasting implements Updatable, Disposable {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
+  /** Takes the magic focus of the item now in hand; always published at start, so the UI shows the real costs. */
+  private focus(held: ItemId | null): void {
+    const focus = spellFocus(held);
+    const cost = focus?.cost ?? 1;
+    const power = focus?.power ?? 1;
+    if (this.focusPublished && cost === this.costRatio && power === this.power) return;
+    this.focusPublished = true;
+    this.costRatio = cost;
+    this.power = power;
+    this.events.emit("spell:focus-changed", { cost, power });
+  }
+
   private cast(): void {
     if (this.casting || this.cooldown > 0 || this.caster.asleep) return;
     const spell = this.store.equipped;
-    const { cost, cooldown, castDuration } = this.config[spell];
+    const { cooldown, castDuration } = this.config[spell];
+    const cost = Math.round(this.config[spell].cost * this.costRatio);
     if (spell === "heal" && this.vitals.current >= this.vitals.max) {
       this.events.emit("spell:failed", { spell, reason: "full-health" });
       return;
@@ -126,9 +151,9 @@ export class Spellcasting implements Updatable, Disposable {
 
   private release(spell: SpellId): void {
     const { position, forward } = this.caster;
-    if (spell === "fireball") this.fireballs.launch(position, forward, FIREBALL_AHEAD);
+    if (spell === "fireball") this.fireballs.launch(position, forward, FIREBALL_AHEAD, this.power);
     else {
-      this.events.emit("player:healed", { amount: this.config.heal.amount });
+      this.events.emit("player:healed", { amount: Math.round(this.config.heal.amount * this.power) });
       this.feedback.heal(position);
     }
   }

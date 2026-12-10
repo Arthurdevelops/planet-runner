@@ -10,9 +10,14 @@ import { SwordTrail } from "./SwordTrail";
 const TRAIL_COUNT = 3;
 const SHOCKWAVE_COUNT = 2;
 const SHOCKWAVE_DURATION = 0.45;
+const SHOCKWAVE_COLOR = 0xfff1d6;
+/** Radius reached by the shockwave of a plain overhead slam. */
+const DEFAULT_SLAM_RADIUS = 2.5;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const SPARK_COLORS = [0xffffff, 0xfff1b8, 0xffd166, 0xff9f6b].map((hex) => new THREE.Color(hex));
+/** Shards of ice bursting out of an enemy chilled by the frost blade. */
+const FROST_COLORS = [0xffffff, 0xdff7ff, 0xbfefff, 0x8fd8ff].map((hex) => new THREE.Color(hex));
 const SMOKE_COLORS = [0xf6f2ec, 0xe4dfe8, 0xd3cfdc].map((hex) => new THREE.Color(hex));
 const DUST_COLOR = new THREE.Color(0xd8c3a5);
 const STAR_COLOR = new THREE.Color(0xffe27a);
@@ -20,6 +25,8 @@ const STAR_COLOR = new THREE.Color(0xffe27a);
 interface Shockwave {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   age: number;
+  /** Radius reached at the end. */
+  size: number;
 }
 
 /**
@@ -71,16 +78,18 @@ export class CombatEffects implements Updatable, Disposable {
     for (let i = 0; i < SHOCKWAVE_COUNT; i++) {
       const mesh = new THREE.Mesh(
         ringGeometry,
-        new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: SHOCKWAVE_COLOR, transparent: true, depthWrite: false }),
       );
       mesh.visible = false;
-      this.shockwaves.push({ mesh, age: SHOCKWAVE_DURATION });
+      this.shockwaves.push({ mesh, age: SHOCKWAVE_DURATION, size: DEFAULT_SLAM_RADIUS });
       this.group.add(mesh);
     }
     this.group.add(this.sparks.mesh, this.puffs.mesh);
 
     this.unsubscribers = [
-      events.on("enemy:hit", ({ position, killed }) => this.impact(position, killed)),
+      events.on("enemy:hit", ({ position, killed, status }) =>
+        this.impact(position, killed, status === "chilled" ? FROST_COLORS : SPARK_COLORS),
+      ),
       events.on("enemy:killed", ({ position }) => this.vanish(position)),
       events.on("enemy:acted", ({ kind, action, position }) => {
         if (kind === "golem" && action === "attack") this.slam(position);
@@ -96,11 +105,16 @@ export class CombatEffects implements Updatable, Disposable {
     this.trails.push(...this.trails.splice(this.trails.indexOf(trail), 1));
   }
 
-  /** Sword slammed into the ground at `position` (on the surface): shockwave and a ring of dust. */
-  slam(position: THREE.Vector3): void {
+  /**
+   * Sword slammed into the ground at `position` (on the surface): shockwave and a ring of dust. The rune hammer's
+   * shockwave spreads `radius` wide, tinted `color`, with sparks of its runes.
+   */
+  slam(position: THREE.Vector3, radius = DEFAULT_SLAM_RADIUS, color = SHOCKWAVE_COLOR): void {
     const shockwave = this.shockwaves.reduce((oldest, candidate) => (candidate.age > oldest.age ? candidate : oldest));
     const up = this.up.copy(position).normalize();
     shockwave.age = 0;
+    shockwave.size = radius;
+    shockwave.mesh.material.color.setHex(color);
     shockwave.mesh.visible = true;
     shockwave.mesh.position.copy(position).addScaledVector(up, 0.04);
     shockwave.mesh.quaternion.setFromUnitVectors(Y_AXIS, up);
@@ -133,7 +147,7 @@ export class CombatEffects implements Updatable, Disposable {
       if (shockwave.age >= SHOCKWAVE_DURATION) continue;
       shockwave.age += dt;
       const t = Math.min(1, shockwave.age / SHOCKWAVE_DURATION);
-      shockwave.mesh.scale.setScalar(0.3 + 2.2 * (1 - (1 - t) * (1 - t)));
+      shockwave.mesh.scale.setScalar(shockwave.size * (0.12 + 0.88 * (1 - (1 - t) * (1 - t))));
       shockwave.mesh.material.opacity = 0.85 * (1 - t);
       shockwave.mesh.visible = t < 1;
     }
@@ -144,13 +158,13 @@ export class CombatEffects implements Updatable, Disposable {
   }
 
   /** Sparks bursting out of a struck enemy; a bigger burst with golden stars on the killing blow. */
-  private impact(position: THREE.Vector3, killed: boolean): void {
+  private impact(position: THREE.Vector3, killed: boolean, colors: readonly THREE.Color[]): void {
     const up = this.up.copy(position).normalize();
     this.origin.copy(position).addScaledVector(up, 0.45);
     const count = killed ? 30 : 16;
     for (let i = 0; i < count; i++) {
       this.velocity.randomDirection().addScaledVector(up, 0.7).setLength(THREE.MathUtils.randFloat(3, killed ? 7.5 : 5.5));
-      const color = killed && i % 3 === 0 ? STAR_COLOR : SPARK_COLORS[i % SPARK_COLORS.length];
+      const color = killed && i % 3 === 0 ? STAR_COLOR : colors[i % colors.length];
       const size = killed && i % 3 === 0 ? 1.8 : THREE.MathUtils.randFloat(0.6, 1.2);
       this.sparks.emit(this.origin, this.velocity, THREE.MathUtils.randFloat(0.25, 0.5), size, color);
     }

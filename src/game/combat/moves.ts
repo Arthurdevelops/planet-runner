@@ -17,15 +17,21 @@ export type ArmMove = SwingMove | AimMove | "draw";
  */
 export const SWING_PHASES = { windupEnd: 0.28, hit: 0.42, strikeEnd: 0.58 } as const;
 
-/** Combo order: two alternating slashes, then a finisher picked at random. */
-const OPENERS: readonly SwingMove[] = ["slash", "backslash"];
-const FINISHERS: readonly SwingMove[] = ["overhead", "spin"];
+/**
+ * Move played at `step` (0-based) of `combo` (the moves of each step, one picked at random when there are several),
+ * or null once the combo is over.
+ */
+export function comboMove(combo: readonly (readonly SwingMove[])[], step: number): SwingMove | null {
+  const moves = combo[step];
+  return moves ? moves[Math.floor(Math.random() * moves.length)] : null;
+}
 
-/** Move played at `step` (0-based) of a combo, or null once the combo is over. */
-export function comboMove(step: number): SwingMove | null {
-  if (step < OPENERS.length) return OPENERS[step];
-  if (step === OPENERS.length) return FINISHERS[Math.floor(Math.random() * FINISHERS.length)];
-  return null;
+/** What a weapon does to an enemy besides the damage: stuns it, or chills it (slows it down). */
+export interface HitEffects {
+  /** Seconds the enemy stays stunned, even an unstoppable one. */
+  readonly stun?: number;
+  /** Seconds the enemy is slowed down, and to which share of its speed. */
+  readonly chill?: { readonly duration: number; readonly slow: number };
 }
 
 /** A melee sweep: what lies within `reach` of `origin` and `arc` radians of `forward` is struck. */
@@ -36,6 +42,7 @@ export interface Strike {
   /** Half-angle of the sweep; π strikes all around. */
   readonly arc: number;
   readonly damage: number;
+  readonly effects: HitEffects;
 }
 
 /**
@@ -55,4 +62,5 @@ export interface Blast {
   readonly position: THREE.Vector3;
   readonly radius: number;
   readonly damage: number;
+  readonly effects?: HitEffects;
 }

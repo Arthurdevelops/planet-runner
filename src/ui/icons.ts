@@ -59,6 +59,27 @@ export const ITEM_ICONS: Record<ItemId, string> = {
     `<path d="M20.5 3.5c-.6 2.6-1.8 4.3-3.6 5.1l-1.5-1.5c.8-1.8 2.5-3 5.1-3.6z" fill="currentColor" fill-opacity=".35"/><path d="M16.1 7.9 3.5 20.5M14.5 8.1l1.4 1.4"/>`,
   ),
   bow: svg(`<path d="M6 3c7 2 11 7.5 13 15" fill="none"/><path d="M6 3l13 15M4 20l13-13M17 7l.5-3M17 7l3-.5"/>`),
+  battleAxe: svg(
+    `<path d="M14 4.5c3.5.5 5.5 2.5 5.5 5.5-2.5-1-4-.5-5.5 1zM10 8.5c-1-2-3-3.5-5.5-3.5 0 2.5 1.5 4.5 3.5 5.5z" fill="currentColor" fill-opacity=".3"/><path d="M15 6 4 20.5M14 4.5c3.5.5 5.5 2.5 5.5 5.5-2.5-1-4-.5-5.5 1M10 8.5c-1-2-3-3.5-5.5-3.5 0 2.5 1.5 4.5 3.5 5.5"/>`,
+  ),
+  runeHammer: svg(
+    `<path d="M8.5 3.5 14 9l-3 3-5.5-5.5z" fill="currentColor" fill-opacity=".3"/><path d="M8.5 3.5 14 9l-3 3-5.5-5.5zM12.5 10.5l8 8M8.5 6.5l1.5 1.5M9.5 9.5l.5-2"/>`,
+  ),
+  frostBlade: svg(
+    `<path d="M19.5 3.5 20 4l-.5 3.5L10 17l-3-3 9.5-9.5z" fill="currentColor" fill-opacity=".3"/><path d="M5 12l7 7M8.5 15.5 4 20M15 9l2-2M17 4.5v2M19.5 7h-2"/>`,
+  ),
+  twinDaggers: svg(
+    `<path d="M15.5 3.5l1 1-5 7-2-2zM8.5 3.5l-1 1 5 7 2-2z" fill="currentColor" fill-opacity=".3"/><path d="M9.5 9.5 6 15M14.5 9.5 18 15M5 14l3 3M19 14l-3 3M7 17l-2 3M17 17l2 3"/>`,
+  ),
+  mageStaff: svg(
+    `<circle cx="16.5" cy="6.5" r="2.5" fill="currentColor" fill-opacity=".35"/><path d="M14.5 8.5 4 20.5M13 6c.5-1.8 1.7-2.8 3.5-3M18.5 10c-1.8 0-3-1-3.5-2.5"/>`,
+  ),
+  crossbow: svg(
+    `<path d="M3.5 10c4-4 13-4 17 0" fill="none"/><path d="M3.5 10c4-4 13-4 17 0M3.5 10 12 13l8.5-3M12 4v17M10 19h4"/>`,
+  ),
+  chakram: svg(
+    `<circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity=".2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M21.5 12h-3M12 21.5v-3M2.5 12h3M18.7 5.3l-2.1 2.1M18.7 18.7l-2.1-2.1M5.3 18.7l2.1-2.1"/>`,
+  ),
   wizardHat: svg(
     `<path d="M12 2.5c2.5 3 3.2 8 3.8 13.5H8.2C9 11 10 6.5 12 2.5z" fill="currentColor" fill-opacity=".3"/><path d="M3 18.5c3-2 15-2 18 0-3 1.6-15 1.6-18 0zM11 9.5l.6 1.2 1.3.2-1 .9.3 1.3-1.2-.7"/>`,
   ),
@@ -96,6 +117,13 @@ export const ITEM_ACCENTS: Record<ItemId, string> = {
   sword: "#bfe9ff",
   spear: "#ffe08a",
   bow: "#e0b483",
+  battleAxe: "#ff8a5c",
+  runeHammer: "#6ff3ff",
+  frostBlade: "#9fe8ff",
+  twinDaggers: "#c7a6ff",
+  mageStaff: "#b48cff",
+  crossbow: "#c8d2df",
+  chakram: "#dfe7f2",
   wizardHat: "#b48cff",
   warriorHelmet: "#c8d2df",
   beanie: "#ff8a8a",

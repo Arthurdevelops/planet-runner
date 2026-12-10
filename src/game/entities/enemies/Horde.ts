@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
-import type { Blast, Pierce, Strike } from "@/game/combat/moves";
-import type { Balances, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
+import type { Blast, HitEffects, Pierce, Strike } from "@/game/combat/moves";
+import type { Balances, EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
 import { Enemy, type EnemyTerrain, type Prey } from "./Enemy";
 import { createSpecies, type Species } from "./species";
+import { createStatusMarkerFactory } from "./statusMarkers";
 
 /** A slain enemy waiting to be replaced. */
 interface Respawn {
@@ -24,6 +25,7 @@ export class Horde implements Updatable, Disposable {
   private readonly enemies: Enemy[] = [];
   private readonly species: Species[] = [];
   private readonly respawns: Respawn[] = [];
+  private readonly markers = createStatusMarkerFactory();
   private nextId = 0;
   private readonly offset = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -68,10 +70,11 @@ export class Horde implements Updatable, Disposable {
   /** Releases the shared parts of every kind. */
   dispose(): void {
     for (const species of this.species) species.dispose();
+    this.markers.dispose();
   }
 
   /** Applies a sword strike to every living enemy it reaches; returns how many were hit. */
-  strike({ origin, forward, reach, arc, damage }: Strike): number {
+  strike({ origin, forward, reach, arc, damage, effects }: Strike): number {
     const up = this.up.copy(origin).normalize();
     let hits = 0;
     for (const enemy of this.enemies) {
@@ -82,8 +85,14 @@ export class Horde implements Updatable, Disposable {
       if (distance > reach + colliderRadius) continue;
       // The enemy's body widens the sweep: an enemy at the edge of the arc is still grazed.
       if (distance > 1e-6 && this.offset.angleTo(forward) > arc + Math.atan2(colliderRadius, distance)) continue;
-      const killed = enemy.strike(damage, origin);
-      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "strike" });
+      const killed = enemy.strike(damage, origin, effects);
+      this.events.emit("enemy:hit", {
+        kind: enemy.kind,
+        position: enemy.position.clone(),
+        killed,
+        cause: "strike",
+        status: statusOf(effects, killed),
+      });
       hits++;
     }
     return hits;
@@ -97,7 +106,7 @@ export class Horde implements Updatable, Disposable {
       if (enemy.position.distanceTo(position) > radius + enemy.config.colliderRadius) continue;
       struck.add(enemy);
       const killed = enemy.strike(damage, from);
-      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "pierce" });
+      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "pierce", status: null });
       hits++;
     }
     return hits;
@@ -112,13 +121,19 @@ export class Horde implements Updatable, Disposable {
   }
 
   /** Applies a burst to every living enemy it reaches; returns how many were hit. */
-  blast({ position, radius, damage }: Blast): number {
+  blast({ position, radius, damage, effects }: Blast): number {
     let hits = 0;
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
       if (enemy.position.distanceTo(position) > radius + enemy.config.colliderRadius) continue;
-      const killed = enemy.strike(damage, position);
-      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "blast" });
+      const killed = enemy.strike(damage, position, effects);
+      this.events.emit("enemy:hit", {
+        kind: enemy.kind,
+        position: enemy.position.clone(),
+        killed,
+        cause: "blast",
+        status: statusOf(effects, killed),
+      });
       hits++;
     }
     return hits;
@@ -127,7 +142,15 @@ export class Horde implements Updatable, Disposable {
   private spawn(species: Species): void {
     const avoid = this.avoid.copy(this.prey.position).normalize();
     const direction = randomDirectionAwayFrom(avoid, species.config.spawnClearance, this.direction);
-    const enemy = new Enemy(species.kind, this.nextId++, direction, species.createRig(), this.terrain, species.config);
+    const enemy = new Enemy(
+      species.kind,
+      this.nextId++,
+      direction,
+      species.createRig(),
+      this.terrain,
+      species.config,
+      this.markers.create(),
+    );
     this.enemies.push(enemy);
     this.group.add(enemy.object);
   }
@@ -159,6 +182,13 @@ export class Horde implements Updatable, Disposable {
       }
     }
   }
+}
+
+/** What a hit left on a surviving enemy. */
+function statusOf(effects: HitEffects | undefined, killed: boolean): EnemyStatus | null {
+  if (killed || !effects) return null;
+  if (effects.stun) return "stunned";
+  return effects.chill ? "chilled" : null;
 }
 
 function rollLoot({ loot }: Species): Balances {
