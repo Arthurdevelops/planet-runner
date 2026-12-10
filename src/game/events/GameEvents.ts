@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
 import type { SwingMove } from "../combat/moves";
-import type { ItemId } from "../items/catalog";
+import type { CosmeticId, ItemId, Loadout, Outfit, WeaponId, WeaponSlot } from "../items/catalog";
 
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
 export type SleepReason = "tent" | "faint";
@@ -23,7 +23,7 @@ export type EnemyKind = keyof typeof GAME_CONFIG.enemies;
  */
 export type EnemyAction = "alert" | "windup" | "attack" | "call";
 
-/** What hurt an enemy: a sword sweep or a thrown weapon passing through. */
+/** What hurt an enemy: a sword sweep, or a thrown weapon or an arrow passing through. */
 export type EnemyHitCause = "strike" | "pierce";
 
 /** Every currency of the wallet: gems (shop) and wolf pelts. */
@@ -42,12 +42,25 @@ export type GameEvents = {
   "shop:purchase-requested": { itemId: ItemId };
   "item:purchased": { itemId: ItemId };
   "inventory:take-requested": { itemId: ItemId };
-  /** `away`: owned items lying in the world (a thrown spear), back in the inventory once picked up. */
+  /**
+   * `counts`: placeables in the bag, and 1 for each weapon or outfit owned. `held`: the item in hand (a carried
+   * placeable, or the weapon drawn from the loadout). `weapons`: primary and secondary weapons, `active` the one
+   * drawn (or to draw). `away`: owned items lying in the world (a thrown spear), back in the inventory once picked up.
+   */
   "inventory:changed": {
     counts: Readonly<Record<ItemId, number>>;
     held: ItemId | null;
     away: Readonly<Record<ItemId, number>>;
+    weapons: Loadout;
+    active: WeaponSlot;
   };
+  /** The UI asks to make `itemId` the primary (0) or secondary (1) weapon; the one already there takes its place. */
+  "loadout:assign-requested": { itemId: WeaponId; slot: WeaponSlot };
+  /** A weapon came to hand from the back (switch, or the hands freed): the arm reaches over the shoulder. */
+  "weapon:drawn": { weapon: WeaponId };
+  /** The UI asks to put on a cosmetic item, or to take it off when it is already worn. */
+  "outfit:wear-requested": { itemId: CosmeticId };
+  "outfit:changed": { outfit: Outfit };
   /** Whether the player stands close enough to the weapon merchant to trade; emitted only when it changes. */
   "merchant:changed": { canTrade: boolean };
   /** Whether the carried item fits at its preview spot; emitted only when it changes. */
@@ -72,14 +85,21 @@ export type GameEvents = {
   /** A sword move started; `slammed` reports the ground impact of the overhead finisher. */
   "sword:swung": { move: SwingMove };
   "sword:slammed": { position: THREE.Vector3 };
-  /** Power of the spear throw being charged, 0 to 1, emitted as it grows; null once thrown or cancelled. */
-  "spear:charge-changed": { charge: number | null };
+  /**
+   * Power of the throw (spear) or shot (bow) being charged, 0 to 1, emitted as it grows; null once released or
+   * cancelled.
+   */
+  "weapon:charge-changed": { weapon: WeaponId; charge: number | null };
   /** The spear left the hand with `power` (0 to 1). */
   "spear:thrown": { power: number };
   /** The spear stuck into the ground; `blocked` when an obstacle stopped it first. */
   "spear:landed": { position: THREE.Vector3; blocked: boolean };
   /** The planted spear was picked back up. */
   "spear:retrieved": { position: THREE.Vector3 };
+  /** An arrow left the bow with `power` (0 to 1). */
+  "bow:shot": { power: number };
+  /** An arrow stuck into the ground, or into an obstacle (`blocked`). Arrows that hit an enemy report `enemy:hit`. */
+  "arrow:landed": { position: THREE.Vector3; blocked: boolean };
   /** The UI asks the character to stay where it stands (key held down) or to walk again (released). */
   "anchor:requested": { anchored: boolean };
   /** Anchored, the character only turns toward the cursor (to aim) instead of running to it. */

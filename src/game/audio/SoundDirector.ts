@@ -3,7 +3,7 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import type { SwingMove } from "@/game/combat/moves";
 import type { EnemyAction, EnemyHitCause, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
-import { vendorOf } from "@/game/items/catalog";
+import { hasAttack, vendorOf, type WeaponId } from "@/game/items/catalog";
 import type { SoundPlayer } from "./SoundEffects";
 import type { SoundId } from "./sounds";
 
@@ -101,13 +101,17 @@ export class SoundDirector implements Updatable, Disposable {
         this.cue(sound, null, 1, pitch);
       }),
       events.on("sword:slammed", ({ position }) => this.cue("slam", position)),
-      events.on("spear:charge-changed", ({ charge }) => this.onCharge(charge)),
+      events.on("weapon:charge-changed", ({ weapon, charge }) => this.onCharge(weapon, charge)),
       events.on("spear:thrown", ({ power }) => {
         const { lerp } = THREE.MathUtils;
         this.cue("spearThrow", null, lerp(0.6, 1, power), lerp(0.85, 1.15, power));
       }),
       events.on("spear:landed", ({ position, blocked }) => this.cue(blocked ? "spearBlocked" : "spearLand", position)),
       events.on("spear:retrieved", () => this.cue("spearPickup", null)),
+      events.on("bow:shot", ({ power }) => this.cue("bowShot", null, THREE.MathUtils.lerp(0.7, 1, power), THREE.MathUtils.lerp(0.9, 1.1, power))),
+      events.on("arrow:landed", ({ position, blocked }) => this.cue("arrowLand", position, 1, blocked ? 1.15 : 0.9)),
+      events.on("weapon:drawn", () => this.cue("weaponDraw", null)),
+      events.on("outfit:changed", () => this.cue("dress", null)),
       events.on("enemy:acted", ({ kind, id, action, position }) => this.enemyCall(kind, id, action, position)),
       events.on("enemy:hit", ({ kind, position, killed, cause }) => {
         this.cue(WEAPON_HITS[cause], position);
@@ -214,10 +218,10 @@ export class SoundDirector implements Updatable, Disposable {
     this.sounds.play("howl", volume * randFloat(0.2, 0.35), randFloatSpread(1.6), randFloat(0.7, 0.9), randFloat(0.85, 1.1));
   }
 
-  /** The arm cocks at the start of the charge; a ring tells when it is full. */
-  private onCharge(charge: number | null): void {
-    if (charge !== null && this.charge === null) this.cue("spearDraw", null);
-    if (charge !== null && charge >= 1 && (this.charge ?? 0) < 1) this.cue("spearReady", null);
+  /** The arm cocks (or the string creaks) at the start of the charge; a ring tells when it is full. */
+  private onCharge(weapon: WeaponId, charge: number | null): void {
+    if (charge !== null && this.charge === null) this.cue(hasAttack(weapon, "shoot") ? "bowDraw" : "spearDraw", null);
+    if (charge !== null && charge >= 1 && (this.charge ?? 0) < 1) this.cue("chargeReady", null);
     this.charge = charge;
   }
 

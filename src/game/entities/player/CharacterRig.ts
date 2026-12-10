@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { SWING_PHASES, type ArmMove } from "@/game/combat/moves";
+import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { easeInOutCubic, easeOutCubic } from "@/math/easing";
 
@@ -24,7 +25,8 @@ const TAU = Math.PI * 2;
 /**
  * Sword-arm pose. `x`, `y`, `z`: shoulder Euler angles (the arm hangs along -Y; negative x raises it
  * forward, negative z raises it outward). `grip`: blade angle from the forearm axis toward the front
- * (0 = blade extends the arm). `twist`, `lean`, `lift`: body yaw, pitch and hop.
+ * (0 = blade extends the arm). `twist`, `lean`, `lift`: body yaw, pitch and hop. `pull`: the left hand
+ * drawing a bowstring back to the chest (0 = left arm free).
  */
 interface SwordPose {
   x: number;
@@ -34,49 +36,74 @@ interface SwordPose {
   twist: number;
   lean: number;
   lift: number;
+  pull: number;
 }
 
 /** Relaxed guard: blade held forward, slightly up. */
-const GUARD: Readonly<SwordPose> = { x: -0.35, y: 0, z: -0.25, grip: 1.3, twist: 0, lean: 0, lift: 0 };
+const GUARD: Readonly<SwordPose> = { x: -0.35, y: 0, z: -0.25, grip: 1.3, twist: 0, lean: 0, lift: 0, pull: 0 };
 
 /** Each move goes guard → windup → strike → guard. `hop` lifts the body mid-strike. */
 const SWINGS: Record<ArmMove, { windup: SwordPose; strike: SwordPose; hop: number }> = {
   // Forehand: high on the right, down across to the left.
   slash: {
-    windup: { x: 0, y: 0, z: -2.1, grip: 0.35, twist: -0.6, lean: -0.05, lift: 0 },
-    strike: { x: 0, y: 2.5, z: -1.2, grip: 0.15, twist: 0.6, lean: 0.2, lift: 0 },
+    windup: { x: 0, y: 0, z: -2.1, grip: 0.35, twist: -0.6, lean: -0.05, lift: 0, pull: 0 },
+    strike: { x: 0, y: 2.5, z: -1.2, grip: 0.15, twist: 0.6, lean: 0.2, lift: 0, pull: 0 },
     hop: 0,
   },
   // Backhand: low on the left, rising across to the right.
   backslash: {
-    windup: { x: 0, y: 2.5, z: -1.15, grip: 0.35, twist: 0.7, lean: 0.1, lift: 0 },
-    strike: { x: 0, y: -0.3, z: -2.05, grip: 0.15, twist: -0.6, lean: -0.05, lift: 0 },
+    windup: { x: 0, y: 2.5, z: -1.15, grip: 0.35, twist: 0.7, lean: 0.1, lift: 0, pull: 0 },
+    strike: { x: 0, y: -0.3, z: -2.05, grip: 0.15, twist: -0.6, lean: -0.05, lift: 0, pull: 0 },
     hop: 0.08,
   },
   // Jump, sword raised behind the head, then slammed into the ground.
   overhead: {
-    windup: { x: -3.3, y: 0, z: -0.15, grip: 0.5, twist: 0, lean: -0.2, lift: 0.22 },
-    strike: { x: -0.7, y: 0, z: -0.1, grip: 0.2, twist: 0, lean: 0.38, lift: -0.05 },
+    windup: { x: -3.3, y: 0, z: -0.15, grip: 0.5, twist: 0, lean: -0.2, lift: 0.22, pull: 0 },
+    strike: { x: -0.7, y: 0, z: -0.1, grip: 0.2, twist: 0, lean: 0.38, lift: -0.05, pull: 0 },
     hop: 0.25,
   },
   // Coils back, then a full turn with the blade held out.
   spin: {
-    windup: { x: 0, y: 0.2, z: -1.45, grip: 0.15, twist: -0.8, lean: 0.05, lift: -0.05 },
-    strike: { x: 0, y: 0.2, z: -1.5, grip: 0.15, twist: TAU + 0.2, lean: 0.1, lift: 0 },
+    windup: { x: 0, y: 0.2, z: -1.45, grip: 0.15, twist: -0.8, lean: 0.05, lift: -0.05, pull: 0 },
+    strike: { x: 0, y: 0.2, z: -1.5, grip: 0.15, twist: TAU + 0.2, lean: 0.1, lift: 0, pull: 0 },
     hop: 0.2,
   },
   // Javelin throw: arm cocked behind the head, shoulders turned back, then whipped forward.
   // The grip compensates the arm so the spear stays level, pointing ahead, all along.
   throw: {
-    windup: { x: -3.5, y: 0, z: -0.35, grip: -1.85, twist: -0.6, lean: -0.15, lift: 0 },
-    strike: { x: -1.45, y: 0.2, z: -0.3, grip: 0.05, twist: 0.45, lean: 0.3, lift: 0 },
+    windup: { x: -3.5, y: 0, z: -0.35, grip: -1.85, twist: -0.6, lean: -0.15, lift: 0, pull: 0 },
+    strike: { x: -1.45, y: 0.2, z: -0.3, grip: 0.05, twist: 0.45, lean: 0.3, lift: 0, pull: 0 },
     hop: 0.05,
   },
+  // Bow shot: bow arm held straight out in front, bow upright; the left hand draws the string to the chest,
+  // then lets go (the arrow leaves halfway through the strike).
+  shoot: {
+    windup: { x: -1.5, y: 0, z: -0.12, grip: 1.5, twist: 0, lean: -0.05, lift: 0, pull: 1 },
+    strike: { x: -1.42, y: 0, z: -0.12, grip: 1.5, twist: 0, lean: 0.02, lift: 0, pull: 0.25 },
+    hop: 0,
+  },
+  // Draw: the hand reaches over the right shoulder for the weapon slung across the back, then brings it to guard.
+  draw: {
+    windup: { x: -2.9, y: 0, z: -0.45, grip: 0.3, twist: -0.25, lean: -0.05, lift: 0, pull: 0 },
+    strike: { x: -1, y: 0, z: -0.3, grip: 1.1, twist: 0.05, lean: 0.03, lift: 0, pull: 0 },
+    hop: 0,
+  },
 };
+
+/** Left-arm angles (pitch, roll) of a full bowstring pull: the hand comes to the middle of the chest. */
+const PULL_ARM = { x: -1.3, z: -0.9 } as const;
+
+/** Where the cape hangs from: top of the shoulders, on the body's axis. */
+const CAPE_PIVOT = new THREE.Vector3(0, 1.5, 0);
+/** Weapons slung across the back, crossed: depth behind the body's axis, without and with a cape. */
+const SHEATH_DEPTH = [-0.4, -0.5] as const;
+/** Slant of each slung weapon (primary, secondary) from the vertical. */
+const SHEATH_SLANT = [0.6, -0.6] as const;
 
 /**
  * Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later.
  * Local +X is the character's left (+Z is its front), so its right hand, holding the sword, is at -X.
+ * Outfit pieces are worn in sockets (`dress`) and weapons slung across the back (`sheathe`).
  */
 export class CharacterRig {
   readonly root = new THREE.Group();
@@ -90,6 +117,17 @@ export class CharacterRig {
   private readonly carrySocket = new THREE.Group();
   /** Right fist: the wielded weapon is attached here, blade along the socket's +Y. */
   private readonly handSocket = new THREE.Group();
+  /**
+   * Where each cosmetic item is worn, in the body frame (+Z front): the head socket is at the head's center,
+   * the torso socket at the body's origin, the back socket at the top of the shoulders (the cape sways from there).
+   */
+  private readonly outfitSockets: Record<CosmeticSlot, THREE.Group> = {
+    head: new THREE.Group(),
+    torso: new THREE.Group(),
+    back: new THREE.Group(),
+  };
+  /** Weapons slung across the back (primary, secondary), crossed; each socket's +Y runs along its slant. */
+  private readonly sheaths = [new THREE.Group(), new THREE.Group()] as const;
   private runPhase = 0;
   private carrying = false;
   /** 0 = arms swinging, 1 = carrying pose; eased so the pose change is smooth. */
@@ -149,6 +187,14 @@ export class CharacterRig {
     this.body.add(this.carrySocket);
     this.handSocket.position.y = -0.56;
     this.rightArm.add(this.handSocket);
+    this.outfitSockets.head.position.copy(head.position);
+    this.outfitSockets.back.position.copy(CAPE_PIVOT);
+    this.body.add(this.outfitSockets.head, this.outfitSockets.torso, this.outfitSockets.back);
+    this.sheaths.forEach((sheath, slot) => {
+      sheath.position.set(0, 1.12, SHEATH_DEPTH[0] - 0.04 * slot);
+      sheath.rotation.z = SHEATH_SLANT[slot];
+      this.body.add(sheath);
+    });
     this.root.add(this.body);
   }
 
@@ -179,6 +225,26 @@ export class CharacterRig {
   /** Attaches an accessory (hat, backpack...) to the body, so it follows its bob, lean and twist. */
   attach(object: THREE.Object3D): void {
     this.body.add(object);
+  }
+
+  /**
+   * Puts on a cosmetic item (null takes it off), modeled in its slot's socket frame (see `outfitSockets`).
+   * A cape pushes the weapons slung across the back a little further out.
+   */
+  dress(slot: CosmeticSlot, object: THREE.Object3D | null): void {
+    const socket = this.outfitSockets[slot];
+    socket.clear();
+    if (object) socket.add(object);
+    if (slot !== "back") return;
+    const depth = SHEATH_DEPTH[object ? 1 : 0];
+    this.sheaths.forEach((sheath, index) => (sheath.position.z = depth - 0.04 * index));
+  }
+
+  /** Slings a weapon across the back in `slot` (null empties it); the model is placed in the socket by the caller. */
+  sheathe(slot: WeaponSlot, object: THREE.Object3D | null): void {
+    const sheath = this.sheaths[slot];
+    sheath.clear();
+    if (object) sheath.add(object);
   }
 
   /** Plays `move` over `duration` seconds, interrupting the current swing if any. */
@@ -244,6 +310,10 @@ export class CharacterRig {
     this.leftArm.rotation.x = lerp(-swing * 0.8, CARRY_ARM_PITCH + swing * 0.08, carry);
     // Hands come together around the carried object; the free hand swings out for balance.
     this.leftArm.rotation.z = -0.25 * carry + 0.7 * attack;
+    // Drawing a bowstring overrides both.
+    const pull = pose.pull * wield;
+    this.leftArm.rotation.x = lerp(this.leftArm.rotation.x, PULL_ARM.x, pull);
+    this.leftArm.rotation.z = lerp(this.leftArm.rotation.z, PULL_ARM.z, pull);
     const freeSwing = lerp(swing * 0.8, CARRY_ARM_PITCH - swing * 0.08, carry);
     const guardSway = swing * 0.25 * (1 - attack);
     this.rightArm.rotation.set(
@@ -260,6 +330,8 @@ export class CharacterRig {
     this.body.position.y = lerp(bob + pose.lift * wield, LYING_LIFT, this.sleepBlend);
     this.body.rotation.x = lerp(lean, -Math.PI / 2, this.sleepBlend);
     this.body.rotation.y = pose.twist * wield * awake;
+    // The cape trails behind with the speed and flutters with the stride.
+    this.outfitSockets.back.rotation.x = 0.06 + 0.5 * run + Math.sin(this.runPhase * 2) * 0.06 * run;
   }
 
   /** Samples the sword pose of the current swing (or the guard); returns the attack intensity, 0 to 1. */
@@ -315,4 +387,5 @@ function lerpPose(out: SwordPose, a: Readonly<SwordPose>, b: Readonly<SwordPose>
   out.twist = lerp(a.twist, b.twist, t);
   out.lean = lerp(a.lean, b.lean, t);
   out.lift = lerp(a.lift, b.lift, t);
+  out.pull = lerp(a.pull, b.pull, t);
 }

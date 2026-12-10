@@ -1,21 +1,38 @@
 import { GAME_CONFIG } from "@/config/game.config";
+import type { Currency } from "../events/GameEvents";
 
 type ItemConfigs = typeof GAME_CONFIG.items;
 export type ItemId = keyof ItemConfigs;
+type IdsOfKind<Kind> = { [K in ItemId]: ItemConfigs[K]["kind"] extends Kind ? K : never }[ItemId];
 /** Items set down on the planet (campfire, tent...). */
-export type PlaceableId = { [K in ItemId]: ItemConfigs[K]["kind"] extends "placeable" ? K : never }[ItemId];
-/** Items wielded in the hand (sword, spear...). */
-export type WeaponId = Exclude<ItemId, PlaceableId>;
-/** How a weapon is used: swung in melee (SwordCombat) or thrown (SpearThrow). */
+export type PlaceableId = IdsOfKind<"placeable">;
+/** Items wielded in the hand (sword, spear, bow). */
+export type WeaponId = IdsOfKind<"weapon">;
+/** Items worn by the character, purely for the looks (hats, armors, capes). */
+export type CosmeticId = IdsOfKind<"cosmetic">;
+/** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow) or shot (BowShot). */
 export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
-/** Who sells an item: the shop (basic necessities) or the wandering weapon merchant (every weapon). */
+/** Where a cosmetic item is worn. */
+export type CosmeticSlot = ItemConfigs[CosmeticId]["slot"];
+/** Who sells an item: the shop (basic necessities) or the wandering weapon merchant (weapons and outfits). */
 export type Vendor = "shop" | "merchant";
+/** How items are grouped in the panels: placeables, weapons, then one group per cosmetic slot. */
+export type ItemCategory = "placeable" | "weapon" | CosmeticSlot;
+
+/** The two weapons at hand: primary (0) and secondary (1); the one not in hand is slung across the back. */
+export type WeaponSlot = 0 | 1;
+export type Loadout = readonly [WeaponId | null, WeaponId | null];
+/** The cosmetic item worn in each slot. */
+export type Outfit = Readonly<Record<CosmeticSlot, CosmeticId | null>>;
+
+export const WEAPON_SLOTS: readonly WeaponSlot[] = [0, 1];
+export const COSMETIC_SLOTS: readonly CosmeticSlot[] = ["head", "torso", "back"];
 
 interface BaseItem {
   readonly label: string;
   readonly description: string;
-  /** Cost in gems. */
   readonly price: number;
+  readonly currency: Currency;
 }
 
 export interface PlaceableItem extends BaseItem {
@@ -34,7 +51,14 @@ export interface WeaponItem extends BaseItem {
   readonly attack: WeaponAttack;
 }
 
-export type ItemDefinition = PlaceableItem | WeaponItem;
+/** Worn in its slot; owned at most once. */
+export interface CosmeticItem extends BaseItem {
+  readonly id: CosmeticId;
+  readonly kind: "cosmetic";
+  readonly slot: CosmeticSlot;
+}
+
+export type ItemDefinition = PlaceableItem | WeaponItem | CosmeticItem;
 
 const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   campfire: { label: "Feu de camp", description: "De quoi se réchauffer à la tombée de la nuit." },
@@ -42,15 +66,25 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   chair: { label: "Chaise de camping", description: "Idéale pour contempler l'horizon." },
   sword: { label: "Épée", description: "Pour tenir tête aux loups… et récolter leur peau." },
   spear: { label: "Lance", description: "Se lance et transperce tous les loups sur son passage. Va la ramasser ensuite !" },
+  bow: { label: "Arc", description: "Tire des flèches à l'infini. Maintiens pour bander l'arc plus fort." },
+  wizardHat: { label: "Chapeau de sorcier", description: "Pointu, étoilé, un brin de travers." },
+  warriorHelmet: { label: "Casque de guerrier", description: "Du métal, un nasal et deux belles cornes." },
+  beanie: { label: "Bonnet à pompon", description: "Tout doux, pour les nuits fraîches." },
+  crown: { label: "Couronne dorée", description: "Sertie de gemmes roses. Rien que ça." },
+  warriorArmor: { label: "Armure de guerrier", description: "Plastron, épaulières et ceinturon de cuir." },
+  mageRobe: { label: "Robe de mage", description: "Longue robe violette au col doré. Va avec le chapeau !" },
+  rangerTunic: { label: "Tunique de rôdeur", description: "Cuir souple, capuche et baudrier." },
+  heroCape: { label: "Cape de héros", description: "Rouge vif, elle flotte quand tu cours." },
+  wolfCape: { label: "Cape en peau de loup", description: "Taillée dans les peaux des loups vaincus." },
 };
 
 /** Item ids in display order. */
 export const ITEM_IDS = Object.keys(GAME_CONFIG.items) as ItemId[];
 
-/** Static item catalog: texts plus the tunables from `GAME_CONFIG.items`. */
+/** Static item catalog: texts plus the tunables from `GAME_CONFIG.items` (prices in gems by default). */
 export const ITEMS = Object.fromEntries(
-  ITEM_IDS.map((id) => [id, { id, ...TEXTS[id], ...GAME_CONFIG.items[id] }]),
-) as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem };
+  ITEM_IDS.map((id) => [id, { id, currency: "gems", ...TEXTS[id], ...GAME_CONFIG.items[id] }]),
+) as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem };
 
 export function isPlaceable(id: ItemId): id is PlaceableId {
   return ITEMS[id].kind === "placeable";
@@ -60,15 +94,37 @@ export function isWeapon(id: ItemId): id is WeaponId {
   return ITEMS[id].kind === "weapon";
 }
 
+export function isCosmetic(id: ItemId): id is CosmeticId {
+  return ITEMS[id].kind === "cosmetic";
+}
+
 /** Whether `id` is a weapon used with `attack`. */
 export function hasAttack(id: ItemId, attack: WeaponAttack): id is WeaponId {
   const item = ITEMS[id];
   return item.kind === "weapon" && item.attack === attack;
 }
 
-/** Every weapon is sold by the merchant; the shop keeps the basic necessities. */
+/** Weapons and outfits are owned at most once; placeables pile up in the bag. */
+export function isUnique(id: ItemId): boolean {
+  return !isPlaceable(id);
+}
+
+export function categoryOf(id: ItemId): ItemCategory {
+  const item = ITEMS[id];
+  return item.kind === "cosmetic" ? item.slot : item.kind;
+}
+
+export const CATEGORY_LABELS: Readonly<Record<ItemCategory, string>> = {
+  placeable: "Objets",
+  weapon: "Armes",
+  head: "Coiffes",
+  torso: "Armures",
+  back: "Capes",
+};
+
+/** The shop keeps the basic necessities; the merchant sells everything else (weapons and outfits). */
 export function vendorOf(id: ItemId): Vendor {
-  return isWeapon(id) ? "merchant" : "shop";
+  return isPlaceable(id) ? "shop" : "merchant";
 }
 
 /** Item ids sold by each vendor, in display order. */

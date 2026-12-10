@@ -1,7 +1,7 @@
 import type { Disposable } from "@/core/types";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { EnemyKind, GameEventBus, WorldId } from "@/game/events/GameEvents";
-import { ITEMS } from "@/game/items/catalog";
+import { ITEMS, type ItemDefinition } from "@/game/items/catalog";
 import { el } from "./dom";
 
 const VISIBLE_MS = 1800;
@@ -12,6 +12,13 @@ const VICTORIES: Record<EnemyKind, string> = {
   wolf: "Loup vaincu ! Ramasse sa peau",
   orc: "Orc terrassé ! Ramasse ses gemmes",
   goblin: "Gobelin vaincu ! Ramasse ses gemmes",
+};
+
+/** Purchase message of each kind of item: weapons take a loadout slot, outfits are put on if the slot is free. */
+const PURCHASES: Record<ItemDefinition["kind"], (label: string) => string> = {
+  placeable: (label) => `Ajouté à l'inventaire : ${label}`,
+  weapon: (label) => `Nouvelle arme : ${label}`,
+  cosmetic: (label) => `Nouvelle tenue : ${label}`,
 };
 
 const ARRIVALS: Record<WorldId, (label: string) => string> = {
@@ -28,7 +35,10 @@ export class Toast implements Disposable {
   constructor(container: HTMLElement, events: GameEventBus) {
     container.appendChild(this.root);
     this.unsubscribers = [
-      events.on("item:purchased", ({ itemId }) => this.show(`Ajouté à l'inventaire : ${ITEMS[itemId].label}`)),
+      events.on("item:purchased", ({ itemId }) => {
+        const { kind, label } = ITEMS[itemId];
+        this.show(PURCHASES[kind](label));
+      }),
       events.on("placement:blocked", () => this.show("Pas assez de place ici", true)),
       events.on("enemy:hit", ({ kind, killed }) => {
         if (killed) this.show(VICTORIES[kind]);

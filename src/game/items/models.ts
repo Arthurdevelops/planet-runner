@@ -2,21 +2,32 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import type { ItemId } from "./catalog";
+import { OUTFIT_BUILDERS } from "./outfitModels";
 
 /**
  * A buildable item's visual. Placeable items: origin on the ground, +Y up, +Z front.
- * Weapons: origin in the middle of the grip, blade along +Y.
+ * Weapons: origin in the middle of the grip, blade along +Y (the bow: limbs along ±Y, belly toward +Z).
+ * Cosmetic items: in the frame of the character's socket they are worn in (see `outfitModels.ts`).
  */
 export interface ItemModel {
   readonly object: THREE.Group;
   /** Optional idle animation (flames...). */
   animate?(elapsed: number): void;
+  /** Optional bowstring pull, 0 (at rest) to 1 (full draw), with or without an arrow nocked. */
+  draw?(pull: number, nocked: boolean): void;
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Distance from the spear's grip (model origin) to the tip of its head, along +Y. */
 export const SPEAR_TIP = 0.92;
+/** Length of an arrow, from its tip (model origin) back to its nock, along -Y. */
+export const ARROW_LENGTH = 0.8;
+/** The bow's limb tips, from the grip, along ±Y; the string at rest sits behind the grip, along -Z. */
+const BOW_HALF_LENGTH = 0.55;
+const BOW_STRING_REST = -0.17;
+/** How far the string comes back at full draw. */
+const BOW_PULL = 0.3;
 
 /** Builds a fresh model with its own geometries and materials, so it can be disposed on its own. */
 export function createItemModel(id: ItemId): ItemModel {
@@ -37,6 +48,8 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   chair: createChair,
   sword: createSword,
   spear: createSpear,
+  bow: createBow,
+  ...OUTFIT_BUILDERS,
 };
 
 function createCampfire(): ItemModel {
@@ -250,4 +263,88 @@ function createSpear(config = GAME_CONFIG.spear): ItemModel {
 
   object.add(shaft, butt, binding, head);
   return { object };
+}
+
+/** Wooden longbow with a leather grip and golden tips; the string bends back to a nock point as it is drawn. */
+function createBow(config = GAME_CONFIG.bow): ItemModel {
+  const object = new THREE.Group();
+  // The limbs curve forward through the grip: the curve passes through the origin.
+  const limbs = new THREE.Mesh(
+    new THREE.TubeGeometry(
+      new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, -BOW_HALF_LENGTH, BOW_STRING_REST),
+        new THREE.Vector3(0, 0, -BOW_STRING_REST),
+        new THREE.Vector3(0, BOW_HALF_LENGTH, BOW_STRING_REST),
+      ),
+      24,
+      0.026,
+      8,
+    ),
+    createClayMaterial({ color: config.limbColor, roughness: 0.85 }),
+  );
+  const grip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.042, 0.17, 12),
+    createClayMaterial({ color: config.gripColor, roughness: 0.9 }),
+  );
+  const gold = createClayMaterial({ color: config.tipColor, roughness: 0.35, metalness: 0.4, clearcoat: 0.6 });
+  const tipGeometry = new THREE.SphereGeometry(0.036, 12, 8);
+  const top = new THREE.Vector3(0, BOW_HALF_LENGTH, BOW_STRING_REST);
+  const bottom = new THREE.Vector3(0, -BOW_HALF_LENGTH, BOW_STRING_REST);
+  for (const end of [top, bottom]) {
+    const tip = new THREE.Mesh(tipGeometry, gold);
+    tip.position.copy(end);
+    object.add(tip);
+  }
+
+  // Two straight halves of string meeting at the nock point; unit length, stretched by `draw`.
+  const stringMaterial = createClayMaterial({ color: config.stringColor, roughness: 0.6 });
+  const stringGeometry = new THREE.CylinderGeometry(0.007, 0.007, 1, 5);
+  const upper = new THREE.Mesh(stringGeometry, stringMaterial);
+  const lower = new THREE.Mesh(stringGeometry, stringMaterial);
+  const arrow = createArrow(config);
+  arrow.rotation.x = Math.PI / 2; // tip along +Z, toward the target
+  arrow.position.x = 0.045; // rests against the side of the grip
+  object.add(limbs, grip, upper, lower, arrow);
+
+  const nock = new THREE.Vector3();
+  const span = new THREE.Vector3();
+  const stretch = (mesh: THREE.Mesh, end: THREE.Vector3) => {
+    span.subVectors(end, nock);
+    mesh.position.copy(nock).addScaledVector(span, 0.5);
+    mesh.scale.y = span.length();
+    mesh.quaternion.setFromUnitVectors(Y_AXIS, span.normalize());
+  };
+  const draw = (pull: number, nocked: boolean) => {
+    nock.set(0, 0, BOW_STRING_REST - BOW_PULL * pull);
+    stretch(upper, top);
+    stretch(lower, bottom);
+    arrow.visible = nocked;
+    arrow.position.z = nock.z + ARROW_LENGTH;
+  };
+  draw(0, false);
+  return { object, draw };
+}
+
+/** Arrow: metal head, light shaft and colored fletching. Origin at the tip, shaft along -Y. */
+export function createArrow(config = GAME_CONFIG.bow): THREE.Group {
+  const object = new THREE.Group();
+  const headLength = 0.12;
+  const shaftLength = ARROW_LENGTH - headLength;
+  const head = new THREE.Mesh(
+    new THREE.ConeGeometry(0.034, headLength, 8).translate(0, -headLength / 2, 0),
+    createClayMaterial({ color: config.arrowHeadColor, roughness: 0.3, metalness: 0.55, clearcoat: 1 }),
+  );
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.013, 0.013, shaftLength, 6).translate(0, -headLength - shaftLength / 2, 0),
+    createClayMaterial({ color: config.arrowShaftColor, roughness: 0.8 }),
+  );
+  object.add(head, shaft);
+  const feather = createClayMaterial({ color: config.fletchingColor, roughness: 0.9 });
+  const featherGeometry = new THREE.BoxGeometry(0.005, 0.13, 0.045).translate(0, -ARROW_LENGTH + 0.1, 0.028);
+  for (let i = 0; i < 3; i++) {
+    const vane = new THREE.Mesh(featherGeometry, feather);
+    vane.rotation.y = (i / 3) * Math.PI * 2;
+    object.add(vane);
+  }
+  return object;
 }
