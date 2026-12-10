@@ -8,12 +8,12 @@ import { PlanetScene } from "@/scenes/PlanetScene";
 import { Overlay } from "@/ui/Overlay";
 import { AmbientMusic } from "@/game/audio/AmbientMusic";
 import { SoundEffects } from "@/game/audio/SoundEffects";
-import type { GameEvents } from "@/game/events/GameEvents";
+import type { GameEvents, WorldId } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
 import { HealthState } from "@/game/state/HealthState";
 import { InventoryState } from "@/game/state/InventoryState";
 import { WalletState } from "@/game/state/WalletState";
-import { SAVE_VERSION, type SaveData } from "@/game/save/SaveData";
+import { SAVE_VERSION, type SaveData, type WorldSave } from "@/game/save/SaveData";
 import { SaveSlot } from "./SaveSlot";
 
 export interface GameMounts {
@@ -23,7 +23,11 @@ export interface GameMounts {
   ui: HTMLElement;
 }
 
-/** Application root: owns the long-lived services shared by every scene. */
+/**
+ * Application root: owns the long-lived services shared by every scene, and the planets.
+ * It keeps every planet visited (`worlds`) so that going back through a gateway finds it as it was left,
+ * and swaps the planet scene when the player goes through one (`travel:requested`).
+ */
 export class Game implements Disposable {
   readonly events = new EventBus<GameEvents>();
   private readonly engine: Engine;
@@ -38,6 +42,10 @@ export class Game implements Disposable {
   private readonly sounds: SoundEffects;
   private readonly saveSlot = new SaveSlot();
   private scene: PlanetScene | null = null;
+  /** The planet the player is on, and every planet visited, as last left. */
+  private world: WorldId = "home";
+  private worlds: Partial<Record<WorldId, WorldSave>> = {};
+  private traveling = false;
   private readonly unsubscribers: (() => void)[];
   private paused = false;
 
@@ -55,6 +63,7 @@ export class Game implements Disposable {
     this.unsubscribers = [
       this.events.on("pause:requested", ({ paused }) => this.setPaused(paused)),
       this.events.on("save:requested", () => this.save()),
+      this.events.on("travel:requested", ({ destination }) => this.travel(destination)),
     ];
     // Audio may only start after a user gesture; unlock() is a no-op once the audio runs.
     window.addEventListener("pointerdown", this.unlockAudio);
@@ -66,15 +75,7 @@ export class Game implements Disposable {
     const saved = this.saveSlot.load();
     // States first: the scene's systems read the held item when they are built.
     if (saved) this.restore(saved);
-    this.scene = new PlanetScene({
-      pointer: this.pointer,
-      keyboard: this.keyboard,
-      events: this.events,
-      inventory: this.inventory,
-      sounds: this.sounds,
-      saved: saved?.world ?? null,
-    });
-    this.engine.setScene(this.scene);
+    this.enter(saved?.world ?? this.world, false);
     this.engine.start();
   }
 
@@ -112,6 +113,37 @@ export class Game implements Disposable {
     this.events.emit("pause:changed", { paused });
   }
 
+  /** Builds the scene of `world` as it was left; `arrival`: the player comes through its gateway. */
+  private enter(world: WorldId, arrival: boolean): void {
+    this.world = world;
+    this.scene = new PlanetScene({
+      pointer: this.pointer,
+      keyboard: this.keyboard,
+      events: this.events,
+      inventory: this.inventory,
+      sounds: this.sounds,
+      world,
+      saved: this.worlds[world] ?? null,
+      arrival,
+    });
+    this.engine.setScene(this.scene);
+    this.events.emit("world:changed", { world, arrived: arrival });
+  }
+
+  /**
+   * The gateway asks for travel in the middle of a frame: the scene is swapped once the frame is over,
+   * not while its systems are still updating. The planet left behind is kept as it is.
+   */
+  private travel(destination: WorldId): void {
+    if (this.traveling) return;
+    this.traveling = true;
+    queueMicrotask(() => {
+      this.traveling = false;
+      if (this.scene) this.worlds[this.world] = this.scene.snapshot();
+      this.enter(destination, true);
+    });
+  }
+
   private save(): void {
     if (!this.scene) return;
     const saved = this.saveSlot.save({
@@ -119,15 +151,17 @@ export class Game implements Disposable {
       wallet: this.wallet.snapshot(),
       inventory: this.inventory.snapshot(),
       health: this.health.current,
-      world: this.scene.snapshot(),
+      world: this.world,
+      worlds: { ...this.worlds, [this.world]: this.scene.snapshot() },
     });
     this.events.emit("save:finished", { saved });
   }
 
-  private restore({ wallet, inventory, health }: SaveData): void {
+  private restore({ wallet, inventory, health, worlds }: SaveData): void {
     this.wallet.restore(wallet);
     this.inventory.restore(inventory);
     this.health.restore(health);
+    this.worlds = { ...worlds };
   }
 
   private readonly unlockAudio = (): void => {

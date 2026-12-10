@@ -23,8 +23,8 @@ interface Shockwave {
 }
 
 /**
- * Weapon feedback: blade trails (in the fighter's frame), impact sparks on `wolf:hit`,
- * a puff of smoke when a slain wolf vanishes (`wolf:killed`), a shockwave for ground slams
+ * Weapon feedback: blade trails (in the fighter's frame), impact sparks on `enemy:hit`,
+ * a puff of smoke when a slain enemy vanishes (`enemy:killed`), a shockwave for ground slams
  * and a puff of dust where a thrown spear lands.
  */
 export class CombatEffects implements Updatable, Disposable {
@@ -80,8 +80,8 @@ export class CombatEffects implements Updatable, Disposable {
     this.group.add(this.sparks.mesh, this.puffs.mesh);
 
     this.unsubscribers = [
-      events.on("wolf:hit", ({ position, killed }) => this.impact(position, killed)),
-      events.on("wolf:killed", ({ position }) => this.vanish(position)),
+      events.on("enemy:hit", ({ position, killed }) => this.impact(position, killed)),
+      events.on("enemy:killed", ({ position }) => this.vanish(position)),
     ];
   }
 
@@ -140,7 +140,7 @@ export class CombatEffects implements Updatable, Disposable {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
-  /** Sparks bursting out of a struck wolf; a bigger burst with golden stars on the killing blow. */
+  /** Sparks bursting out of a struck enemy; a bigger burst with golden stars on the killing blow. */
   private impact(position: THREE.Vector3, killed: boolean): void {
     const up = this.up.copy(position).normalize();
     this.origin.copy(position).addScaledVector(up, 0.45);
@@ -157,7 +157,7 @@ export class CombatEffects implements Updatable, Disposable {
     }
   }
 
-  /** A slain wolf disappears in a cloud of clay smoke with a few twinkles. */
+  /** A slain enemy disappears in a cloud of clay smoke with a few twinkles. */
   private vanish(position: THREE.Vector3): void {
     const up = this.up.copy(position).normalize();
     for (let i = 0; i < 16; i++) {

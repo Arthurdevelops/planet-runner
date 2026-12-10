@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
 import type { SwingMove } from "../combat/moves";
 import type { ItemId } from "../items/catalog";
@@ -9,14 +10,21 @@ export type SleepReason = "tent" | "faint";
 /** Side panels of the UI, one open at a time. */
 export type PanelId = "shop" | "merchant" | "inventory";
 
-/**
- * What a wolf just did that can be heard: spotted the player (`alert`), crouched before leaping (`crouch`),
- * leapt (`lunge`), or howled while roaming (`howl`).
- */
-export type WolfAction = "alert" | "crouch" | "lunge" | "howl";
+/** The planets of the universe, linked by gateways. */
+export type WorldId = keyof typeof GAME_CONFIG.worlds;
 
-/** What hurt a wolf: a sword sweep or a thrown weapon passing through. */
-export type WolfHitCause = "strike" | "pierce";
+/** Every kind of enemy: wolves on the home planet, orcs and goblins on Morgrath. */
+export type EnemyKind = keyof typeof GAME_CONFIG.enemies;
+
+/**
+ * What an enemy just did that can be heard: spotted the player (`alert`), got ready to attack (`windup`:
+ * a wolf crouches, an orc raises its club), attacked (`attack`: leap, swing, stab), or called out
+ * while roaming (`call`: a wolf howls, an orc chants, a goblin giggles).
+ */
+export type EnemyAction = "alert" | "windup" | "attack" | "call";
+
+/** What hurt an enemy: a sword sweep or a thrown weapon passing through. */
+export type EnemyHitCause = "strike" | "pierce";
 
 /** Every currency of the wallet: gems (shop) and wolf pelts. */
 export type Currency = "gems" | "pelts";
@@ -46,8 +54,8 @@ export type GameEvents = {
   "placement:changed": { canPlace: boolean };
   "placement:blocked": { itemId: ItemId };
   "item:placed": { itemId: ItemId; position: THREE.Vector3 };
-  /** A wolf's bite landed; `from` is the attacker's position. */
-  "player:hit": { damage: number; from: THREE.Vector3 };
+  /** An enemy's attack landed; `from` is the attacker's position, `by` its kind. */
+  "player:hit": { damage: number; from: THREE.Vector3; by: EnemyKind };
   "health:changed": { health: number; max: number };
   /** Health reached 0. */
   "player:fainted": Record<string, never>;
@@ -55,12 +63,12 @@ export type GameEvents = {
   "sleep:changed": { canSleep: boolean };
   "sleep:started": { reason: SleepReason; duration: number };
   "sleep:finished": { reason: SleepReason };
-  /** A weapon struck a wolf (sword swing or spear pass); `killed` when it was the final blow. */
-  "wolf:hit": { position: THREE.Vector3; killed: boolean; cause: WolfHitCause };
-  /** A slain wolf vanished: it drops `pelts` pelts at `position`. */
-  "wolf:killed": { position: THREE.Vector3; pelts: number };
-  /** A wolf did something audible; `id` tells the wolves apart (each one has its own voice). */
-  "wolf:acted": { id: number; action: WolfAction; position: THREE.Vector3 };
+  /** A weapon struck an enemy (sword swing or spear pass); `killed` when it was the final blow. */
+  "enemy:hit": { kind: EnemyKind; position: THREE.Vector3; killed: boolean; cause: EnemyHitCause };
+  /** A slain enemy vanished: it drops `loot` (an amount of each currency) at `position`. */
+  "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Balances };
+  /** An enemy did something audible; `id` tells the enemies apart (each one has its own voice). */
+  "enemy:acted": { kind: EnemyKind; id: number; action: EnemyAction; position: THREE.Vector3 };
   /** A sword move started; `slammed` reports the ground impact of the overhead finisher. */
   "sword:swung": { move: SwingMove };
   "sword:slammed": { position: THREE.Vector3 };
@@ -85,6 +93,12 @@ export type GameEvents = {
   /** The UI asks to mute or unmute the music. */
   "music:toggle-requested": Record<string, never>;
   "music:changed": { muted: boolean };
+  /** The player was drawn into a gateway: in `duration` seconds they leave for `destination`. */
+  "travel:started": { destination: WorldId; duration: number };
+  /** The player went all the way through a gateway: the game loads `destination`. */
+  "travel:requested": { destination: WorldId };
+  /** The planet `world` is now loaded; `arrived` when the player just came through a gateway (not a game start). */
+  "world:changed": { world: WorldId; arrived: boolean };
   /** The UI asks to save the game (a single slot, overwritten). */
   "save:requested": Record<string, never>;
   /** `saved` is false when the browser refused to store it (storage full or disabled). */

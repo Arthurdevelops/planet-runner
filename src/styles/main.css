@@ -316,6 +316,33 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* Gateway veil: the swirl closes in from the edges while the player is pulled in, then lifts. */
+.screen-travel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(216, 251, 255, 0.95), rgba(138, 61, 255, 0.92) 45%, rgba(12, 6, 30, 0.98));
+  transition: opacity 1s ease-in;
+}
+
+.screen-travel[data-destination="gloom"] {
+  background: radial-gradient(circle at center, rgba(127, 243, 255, 0.9), rgba(106, 61, 255, 0.92) 40%, rgba(28, 6, 14, 0.98));
+}
+
+.screen-travel--visible {
+  opacity: 1;
+}
+
+.screen-travel__caption {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 12px rgba(12, 6, 30, 0.8);
+}
+
 /* ---------- Action bar (contextual key hints) ---------- */
 
 .action-bar {

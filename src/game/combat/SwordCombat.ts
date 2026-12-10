@@ -20,7 +20,7 @@ export interface Swordsman {
   swing(move: SwingMove, duration: number, lunge: number): void;
 }
 
-/** What the sword can hit (the wolf pack); returns how many targets were struck. */
+/** What the sword can hit (the horde); returns how many targets were struck. */
 export interface StrikeTarget {
   strike(strike: Strike): number;
 }

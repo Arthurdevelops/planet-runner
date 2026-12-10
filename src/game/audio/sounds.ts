@@ -216,6 +216,176 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
     });
     noise(voice, { filter: "bandpass", frequency: 900, attack: 0.25, hold: length * 0.5, decay: length * 0.5, gain: 0.05 });
   },
+  // Orcs: deep, rough voices; the club whooshes and thuds.
+  roar: (voice) => {
+    const length = rand(0.6, 0.9);
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, rand(90, 110)], [0.15, rand(130, 150)], [length, rand(70, 85)]],
+      rough: [rand(28, 36), 0.7],
+      formants: VOWELS[0],
+      q: 3,
+      attack: 0.05,
+      decay: length,
+      gain: 0.9,
+    });
+    noise(voice, { filter: "bandpass", q: 1.5, frequency: 500, rough: [30, 0.6], attack: 0.05, decay: length, gain: 0.3 });
+  },
+  heave: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 85], [0.4, 110]],
+      rough: [22, 0.6],
+      formants: VOWEL_O,
+      attack: 0.08,
+      decay: 0.4,
+      gain: 0.7,
+    });
+    noise(voice, { filter: "bandpass", q: 1.2, frequency: [[0, 300], [0.4, 900]], attack: 0.2, decay: 0.2, gain: 0.3 });
+  },
+  bellow: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 140], [0.25, 80]],
+      rough: [30, 0.6],
+      formants: VOWELS[0],
+      attack: 0.02,
+      decay: 0.3,
+      gain: 0.8,
+    });
+    noise(voice, { filter: "bandpass", q: 1, frequency: [[0, 1600], [0.25, 300]], attack: 0.03, decay: 0.25, gain: 0.7 });
+  },
+  // A low, rhythmic grumble: three or four syllables of a war chant.
+  chant: (voice) => {
+    let start = 0;
+    for (let i = randInt(3, 4); i > 0; i--) {
+      const length = rand(0.18, 0.28);
+      tone(voice, {
+        type: "sawtooth",
+        frequency: [[0, rand(75, 95)], [length, rand(65, 80)]],
+        rough: [20, 0.4],
+        formants: VOWELS[randInt(0, VOWELS.length - 1)],
+        q: 4,
+        start,
+        attack: 0.03,
+        decay: length,
+        gain: 0.7,
+      });
+      start += length + rand(0.08, 0.16);
+    }
+  },
+  clubHit: (voice) => {
+    tone(voice, { frequency: [[0, 120], [0.3, 40]], attack: 0.002, decay: 0.3, gain: 1 });
+    noise(voice, { filter: "lowpass", frequency: [[0, 1400], [0.2, 200]], decay: 0.2, gain: 0.9 });
+    noise(voice, { filter: "bandpass", q: 3, frequency: 2200, decay: 0.04, gain: 0.4 });
+  },
+  orcHurt: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 130], [0.2, 95]],
+      rough: [30, 0.5],
+      formants: VOWEL_O,
+      attack: 0.01,
+      decay: 0.22,
+      gain: 0.8,
+    });
+  },
+  orcDeath: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 140], [0.2, 160], [1, 55]],
+      rough: [18, 0.6],
+      formants: VOWELS[0],
+      attack: 0.03,
+      decay: 1,
+      gain: 0.8,
+    });
+    tone(voice, { frequency: [[0, 80], [0.3, 35]], start: 0.7, decay: 0.3, gain: 0.8 });
+    noise(voice, { filter: "lowpass", frequency: 500, start: 0.7, decay: 0.25, gain: 0.6 });
+  },
+  // Goblins: shrill, nasal and quick.
+  cackle: (voice) => {
+    let start = 0;
+    for (let i = randInt(4, 6); i > 0; i--) {
+      const frequency = rand(520, 640);
+      tone(voice, {
+        type: "sawtooth",
+        frequency: [[0, frequency], [0.07, frequency * 0.85]],
+        formants: VOWELS[1],
+        q: 6,
+        start,
+        attack: 0.005,
+        decay: 0.07,
+        gain: 0.6,
+      });
+      start += rand(0.08, 0.11);
+    }
+  },
+  hiss: (voice) => {
+    noise(voice, { filter: "highpass", q: 1, frequency: 3500, attack: 0.08, decay: 0.3, gain: 0.5 });
+    tone(voice, { type: "sawtooth", frequency: 420, rough: [40, 0.5], formants: VOWELS[2], attack: 0.08, decay: 0.3, gain: 0.25 });
+  },
+  screech: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 700], [0.06, 1100], [0.25, 800]],
+      vibrato: [25, 50],
+      formants: VOWELS[1],
+      q: 5,
+      attack: 0.01,
+      decay: 0.25,
+      gain: 0.6,
+    });
+  },
+  giggle: (voice) => {
+    let start = 0;
+    const base = rand(600, 720);
+    for (let i = 0; i < 5; i++) {
+      const frequency = base * 2 ** (-i / 12);
+      tone(voice, { type: "triangle", frequency: [[0, frequency], [0.08, frequency * 1.1]], start, decay: 0.08, gain: 0.5 });
+      start += 0.11;
+    }
+  },
+  stab: (voice) => {
+    noise(voice, { filter: "bandpass", q: 4, frequency: 3200, attack: 0.001, decay: 0.04, gain: 0.9 });
+    tone(voice, { frequency: [[0, 260], [0.08, 110]], decay: 0.08, gain: 0.6 });
+  },
+  goblinHurt: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 900], [0.15, 650]],
+      formants: VOWELS[2],
+      q: 6,
+      attack: 0.005,
+      decay: 0.15,
+      gain: 0.6,
+    });
+  },
+  goblinDeath: (voice) => {
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, 950], [0.1, 1150], [0.6, 380]],
+      vibrato: [9, 70],
+      formants: VOWELS[1],
+      q: 5,
+      attack: 0.01,
+      decay: 0.6,
+      gain: 0.6,
+    });
+    tone(voice, { frequency: [[0, 120], [0.15, 60]], start: 0.45, decay: 0.15, gain: 0.5 });
+  },
+  // Gateways: a rising swirl of wind and a deep hum when pulled in, a glassy shimmer when thrown out.
+  warp: (voice) => {
+    noise(voice, { filter: "bandpass", q: 2, frequency: [[0, 200], [1.3, 3000]], attack: 0.6, hold: 0.4, decay: 0.4, gain: 1 });
+    tone(voice, { frequency: [[0, 55], [1.4, 110]], vibrato: [6, 30], attack: 0.3, hold: 0.7, decay: 0.4, gain: 0.6 });
+    tone(voice, { type: "triangle", frequency: [[0, 220], [1.4, 880]], vibrato: [11, 40], attack: 0.5, hold: 0.5, decay: 0.4, gain: 0.15 });
+  },
+  arrive: (voice) => {
+    noise(voice, { filter: "bandpass", q: 1.5, frequency: [[0, 2500], [0.8, 400]], attack: 0.02, decay: 0.8, gain: 0.6 });
+    for (const [frequency, start] of [[1047, 0], [1319, 0.06], [1568, 0.12], [2093, 0.18]] as const) {
+      tone(voice, { frequency, start, attack: 0.003, decay: 0.6, gain: 0.25 });
+    }
+  },
   // Merchant: gibberish syllables, like a voice heard from afar.
   greet: (voice) => babble(voice, 3, 4, 0),
   talk: (voice) => babble(voice, randInt(5, 8), 0, 0),

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 
-export function createStarfield(config = GAME_CONFIG.stars): THREE.Points {
+export function createStarfield(color: number, config = GAME_CONFIG.stars): THREE.Points {
   const positions = new Float32Array(config.count * 3);
   const v = new THREE.Vector3();
   for (let i = 0; i < config.count; i++) {
@@ -12,6 +12,6 @@ export function createStarfield(config = GAME_CONFIG.stars): THREE.Points {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   return new THREE.Points(
     geometry,
-    new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: true, fog: false }),
+    new THREE.PointsMaterial({ color, size: 1.2, sizeAttenuation: true, fog: false }),
   );
 }

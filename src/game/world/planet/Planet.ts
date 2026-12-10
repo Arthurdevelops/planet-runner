@@ -2,16 +2,26 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { createRandom } from "@/math/random";
-import { createRocks, createTrees, type Obstacle } from "./props";
+import { createGlowcaps, createRocks, createTrees, type Clearing, type Obstacle, type TreeStyle } from "./props";
 
-export type { Obstacle };
+export type { Clearing, Obstacle };
+
+/** What a planet looks like (`GAME_CONFIG.worlds.*`). */
+export interface PlanetLook {
+  /** Two ground tones, blended by low-frequency noise. */
+  readonly ground: readonly [number, number];
+  readonly trees: { readonly style: TreeStyle; readonly count: number; readonly trunkColor: number; readonly colors: readonly number[] };
+  readonly rocks: { readonly count: number; readonly colors: readonly number[] };
+  readonly glowcaps: { readonly count: number; readonly color: number };
+}
 
 /** Spawn point of the player: the planet's north pole. */
 export const SPAWN_DIRECTION = new THREE.Vector3(0, 1, 0);
 
 /**
- * The planet: ground, trees and rocks. Trees and rocks are scattered from `seed`,
- * so the same seed always rebuilds the same planet (a saved game keeps its seed).
+ * The planet: ground, trees, rocks (and glowing mushrooms on gloomy planets), looking as `look` says.
+ * Props are scattered from `seed`, so the same seed always rebuilds the same planet (a saved game keeps
+ * its seed); `clearings` (around a gateway) are kept free of them.
  */
 export class Planet {
   readonly group = new THREE.Group();
@@ -22,35 +32,49 @@ export class Planet {
 
   constructor(
     readonly seed: number,
+    look: PlanetLook,
+    clearings: readonly Clearing[],
     config = GAME_CONFIG.planet,
   ) {
     const random = createRandom(seed);
     this.radius = config.radius;
-    this.ground = createGround(config.radius, config.detail, config.colors);
+    this.ground = createGround(config.radius, config.detail, look.ground);
     this.group.add(this.ground);
 
     const trees = createTrees({
+      ...look.trees,
       radius: config.radius,
-      count: config.treeCount,
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance,
+      clearings,
       random,
       colliderRadius: config.treeColliderRadius,
-      trunkColor: config.trunkColor,
-      foliageColors: config.foliageColors,
     });
     this.group.add(...trees.meshes);
     this.obstacleList = trees.obstacles;
 
     const rocks = createRocks({
+      ...look.rocks,
       radius: config.radius,
-      count: config.rockCount,
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance * 0.6,
+      clearings,
       random,
-      colors: config.rockColors,
     });
     this.group.add(rocks);
+
+    if (look.glowcaps.count > 0) {
+      this.group.add(
+        createGlowcaps({
+          ...look.glowcaps,
+          radius: config.radius,
+          avoid: SPAWN_DIRECTION,
+          clearance: config.spawnClearance * 0.6,
+          clearings,
+          random,
+        }),
+      );
+    }
   }
 
   get obstacles(): readonly Obstacle[] {

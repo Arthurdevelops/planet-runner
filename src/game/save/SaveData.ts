@@ -1,9 +1,15 @@
 import type { QuaternionTuple, Vector3Tuple } from "three";
-import type { Balances } from "../events/GameEvents";
+import { GAME_CONFIG } from "@/config/game.config";
+import type { Balances, WorldId } from "../events/GameEvents";
 import { isPlaceable, ITEM_IDS, type ItemId, type PlaceableId } from "../items/catalog";
 
-/** Bumped whenever the format changes: a save of another version is ignored and a new game starts. */
-export const SAVE_VERSION = 1;
+/**
+ * Bumped whenever the format changes: a save of an unknown version is ignored and a new game starts.
+ * Version 1 (a single planet) is still read: it becomes a game on the home planet.
+ */
+export const SAVE_VERSION = 2;
+
+const WORLD_IDS = Object.keys(GAME_CONFIG.worlds) as WorldId[];
 
 /** Items owned: thrown items lying in the world are saved back in the bag. */
 export interface InventorySave {
@@ -18,35 +24,53 @@ export interface PlacedItemSave {
   quaternion: QuaternionTuple;
 }
 
-/** The planet level: its seed (trees and rocks), where the player stands and what they set down. */
+/** A planet: its seed (trees and rocks), where the player stands and what they set down. */
 export interface WorldSave {
   seed: number;
   player: { position: Vector3Tuple; forward: Vector3Tuple };
   placed: PlacedItemSave[];
 }
 
-/** A saved game, stored as JSON. Wolves, gems, dropped pelts and the merchant are not saved: they respawn. */
+/**
+ * A saved game, stored as JSON: the planet the player is on (`world`) and every planet visited so far
+ * (`worlds`). Enemies, gems, dropped loot and the merchant are not saved: they respawn.
+ */
 export interface SaveData {
   version: typeof SAVE_VERSION;
   wallet: Balances;
   inventory: InventorySave;
   health: number;
-  world: WorldSave;
+  world: WorldId;
+  worlds: Partial<Record<WorldId, WorldSave>>;
 }
 
 /**
- * Checks parsed JSON against the save format; returns null when it is malformed or from another version.
- * Item ids no longer in the catalog are dropped, so a save survives catalog changes.
+ * Checks parsed JSON against the save format; returns null when it is malformed or from an unknown version.
+ * Item ids no longer in the catalog are dropped, so a save survives catalog changes; so are planets that
+ * no longer exist (a save on one of them resumes on the home planet).
  */
 export function parseSave(value: unknown): SaveData | null {
-  if (!isRecord(value) || value.version !== SAVE_VERSION) return null;
-  const { wallet, inventory, health, world } = value;
+  if (!isRecord(value)) return null;
+  const { version, wallet, inventory, health } = value;
   if (!isRecord(wallet) || !isCount(wallet.gems) || !isCount(wallet.pelts)) return null;
   if (!isRecord(inventory) || !isRecord(inventory.counts)) return null;
   if (!isFiniteNumber(health)) return null;
-  if (!isRecord(world) || !isCount(world.seed) || !isRecord(world.player) || !Array.isArray(world.placed)) return null;
-  const { position, forward } = world.player;
-  if (!isTuple(position, 3) || !isTuple(forward, 3)) return null;
+
+  let world: WorldId = WORLD_IDS[0];
+  const worlds: Partial<Record<WorldId, WorldSave>> = {};
+  if (version === 1) {
+    const home = parseWorld(value.world);
+    if (!home) return null;
+    worlds[world] = home;
+  } else if (version === SAVE_VERSION) {
+    if (!isRecord(value.worlds)) return null;
+    for (const id of WORLD_IDS) {
+      const saved = parseWorld(value.worlds[id]);
+      if (saved) worlds[id] = saved;
+    }
+    if (isWorldId(value.world) && worlds[value.world]) world = value.world;
+    if (!worlds[world]) return null;
+  } else return null;
 
   const { counts } = inventory;
   return {
@@ -60,12 +84,20 @@ export function parseSave(value: unknown): SaveData | null {
       held: isItemId(inventory.held) ? inventory.held : null,
     },
     health,
-    world: {
-      seed: world.seed,
-      player: { position, forward },
-      placed: world.placed.filter(isPlacedItem),
-    },
+    world,
+    worlds,
   };
+}
+
+function parseWorld(value: unknown): WorldSave | null {
+  if (!isRecord(value) || !isCount(value.seed) || !isRecord(value.player) || !Array.isArray(value.placed)) return null;
+  const { position, forward } = value.player;
+  if (!isTuple(position, 3) || !isTuple(forward, 3)) return null;
+  return { seed: value.seed, player: { position, forward }, placed: value.placed.filter(isPlacedItem) };
+}
+
+function isWorldId(value: unknown): value is WorldId {
+  return typeof value === "string" && (WORLD_IDS as readonly string[]).includes(value);
 }
 
 function isPlacedItem(value: unknown): value is PlacedItemSave {
