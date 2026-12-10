@@ -20,8 +20,12 @@ export interface Thrower {
   wield(object: THREE.Object3D): void;
   /** Empties the hand only if it still holds `object` (another weapon may have replaced it). */
   unwield(object: THREE.Object3D): void;
-  /** Plays the throwing motion over `duration` seconds. */
-  hurl(duration: number): void;
+  /** Cocks the arm with the windup of a `duration`-second throw and holds it there while the throw charges. */
+  aim(duration: number): void;
+  /** Plays the rest of the throw started by `aim`. */
+  hurl(): void;
+  /** Lowers the arm cocked by `aim` without throwing. */
+  lower(): void;
 }
 
 /** What a thrown weapon goes through (the wolf pack); returns how many new targets were hit. */
@@ -56,8 +60,10 @@ const SHAFT_RADIUS = 0.08;
 const RELEASE_AHEAD = 0.5;
 
 /**
- * Spear throwing: shows the held thrown weapon in the character's hand and, on attack input
- * (key or left click), plays the throw. At SWING_PHASES.hit the spear leaves the hand (the inventory
+ * Spear throwing: shows the held thrown weapon in the character's hand. Pressing the attack input
+ * (key or left click) cocks the arm and charges the throw; the longer it is held (up to `chargeDuration`),
+ * the farther and harder the spear flies. The charge is reported by "spear:charge-changed" (the UI gauge).
+ * On release the throw plays on, and at SWING_PHASES.hit the spear leaves the hand (the inventory
  * keeps it as "away"), flies in a low arc along the character's heading and pierces every wolf
  * on its way, each one once. An obstacle stops it; it then plants itself into the ground.
  * Walking over the planted spear picks it back up.
@@ -69,6 +75,10 @@ export class SpearThrow implements Updatable, Disposable {
   private weaponId: WeaponId | null = null;
   /** Model in the character's hand. */
   private weapon: ItemModel | null = null;
+  /** Seconds the attack input has been held, or -1 when not charging. */
+  private chargeTime = -1;
+  /** Power of the current throw, 0 to 1, fixed when the attack input is released. */
+  private power = 0;
   /** Seconds into the current throw, or -1 when not throwing. */
   private throwTime = -1;
   /** The spear out of the hand: flying, then planted. */
@@ -84,7 +94,9 @@ export class SpearThrow implements Updatable, Disposable {
   private speed = 0;
   /** Axis of the spear (grip → tip), easing toward its velocity. */
   private readonly axis = new THREE.Vector3();
-  private readonly pass: Pierce;
+  private readonly pass: { -readonly [K in keyof Pierce]: Pierce[K] };
+  /** Reused payload: the charge is emitted every frame while it grows. */
+  private readonly chargeEvent: { charge: number | null } = { charge: null };
   private readonly marker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly unsubscribers: (() => void)[];
 
@@ -101,7 +113,7 @@ export class SpearThrow implements Updatable, Disposable {
     private readonly terrain: ThrowTerrain,
     keyboard: KeyboardInput,
     pointer: PointerInput,
-    events: GameEventBus,
+    private readonly events: GameEventBus,
     private readonly config = GAME_CONFIG.spear,
     controls = GAME_CONFIG.controls,
   ) {
@@ -109,7 +121,7 @@ export class SpearThrow implements Updatable, Disposable {
       position: new THREE.Vector3(),
       from: new THREE.Vector3(),
       radius: config.hitRadius,
-      damage: config.damage,
+      damage: config.damage[0],
       struck: new Set(),
     };
     this.marker = new THREE.Mesh(
@@ -121,13 +133,16 @@ export class SpearThrow implements Updatable, Disposable {
 
     this.unsubscribers = [
       events.on("inventory:changed", ({ held }) => this.equip(held)),
-      keyboard.onPress(controls.attack, () => this.attack()),
-      pointer.onPress(() => this.attack()),
+      keyboard.onPress(controls.attack, () => this.aim()),
+      keyboard.onRelease(controls.attack, () => this.hurl()),
+      pointer.onPress(() => this.aim()),
+      pointer.onRelease(() => this.hurl()),
     ];
     this.equip(store.held);
   }
 
   update({ dt, elapsed }: FrameContext): void {
+    if (this.chargeTime >= 0) this.updateCharge(dt);
     if (this.throwTime >= 0) this.updateThrow(dt);
     if (!this.thrown) return;
     if (this.flying) this.fly(dt);
@@ -137,6 +152,7 @@ export class SpearThrow implements Updatable, Disposable {
   /** The world goes away with the scene: a spear left in it goes back to the inventory instead of being lost. */
   dispose(): void {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.cancelCharge();
     if (this.thrownId) this.store.retrieve(this.thrownId);
   }
 
@@ -144,6 +160,7 @@ export class SpearThrow implements Updatable, Disposable {
   private equip(held: ItemId | null): void {
     const id = held && hasAttack(held, "throw") ? held : null;
     if (id === this.weaponId) return;
+    this.cancelCharge();
     if (this.weapon) {
       this.thrower.unwield(this.weapon.object);
       disposeObject3D(this.weapon.object);
@@ -156,10 +173,50 @@ export class SpearThrow implements Updatable, Disposable {
     this.thrower.wield(this.weapon.object);
   }
 
-  private attack(): void {
-    if (!this.weapon || this.throwTime >= 0 || this.thrower.asleep) return;
-    this.throwTime = 0;
-    this.thrower.hurl(this.config.throwDuration);
+  /** Attack input pressed: the arm cocks and the throw starts charging. */
+  private aim(): void {
+    if (!this.weapon || this.chargeTime >= 0 || this.throwTime >= 0 || this.thrower.asleep) return;
+    this.chargeTime = 0;
+    this.thrower.aim(this.config.throwDuration);
+    this.emitCharge(0);
+  }
+
+  private get charge(): number {
+    return Math.min(1, this.chargeTime / this.config.chargeDuration);
+  }
+
+  private updateCharge(dt: number): void {
+    // Knocked out while aiming: the throw is lost, the spear stays in hand.
+    if (this.thrower.asleep) {
+      this.cancelCharge();
+      return;
+    }
+    const before = this.charge;
+    this.chargeTime += dt;
+    if (this.charge !== before) this.emitCharge(this.charge);
+  }
+
+  /** Attack input released: the throw plays on with the power charged so far. */
+  private hurl(): void {
+    if (this.chargeTime < 0) return;
+    this.power = this.charge;
+    // The windup played while charging: a quick tap resumes it where it got to, like the arm.
+    this.throwTime = Math.min(this.chargeTime, this.config.throwDuration * SWING_PHASES.windupEnd);
+    this.chargeTime = -1;
+    this.thrower.hurl();
+    this.emitCharge(null);
+  }
+
+  private cancelCharge(): void {
+    if (this.chargeTime < 0) return;
+    this.chargeTime = -1;
+    this.thrower.lower();
+    this.emitCharge(null);
+  }
+
+  private emitCharge(charge: number | null): void {
+    this.chargeEvent.charge = charge;
+    this.events.emit("spear:charge-changed", this.chargeEvent);
   }
 
   private updateThrow(dt: number): void {
@@ -176,21 +233,23 @@ export class SpearThrow implements Updatable, Disposable {
     if (this.throwTime >= throwDuration) this.throwTime = -1;
   }
 
-  /** The spear leaves the hand: the model moves from the character to the world. */
+  /** The spear leaves the hand: the model moves from the character to the world, as fast and hard as charged. */
   private release(): void {
     const weapon = this.weapon;
     const id = this.weaponId;
     if (!weapon || !id) return;
-    const { config } = this;
+    const { config, power } = this;
+    const { lerp } = THREE.MathUtils;
     const { position, forward } = this.thrower;
 
     this.direction.copy(position).addScaledVector(forward, RELEASE_AHEAD).normalize();
     projectOnTangent(this.heading.copy(forward), this.direction).normalize();
     this.altitude = config.releaseHeight;
-    this.climb = config.lift;
-    this.speed = config.speed;
+    this.climb = lerp(config.lift[0], config.lift[1], power);
+    this.speed = lerp(config.speed[0], config.speed[1], power);
     this.axis.copy(this.heading).multiplyScalar(this.speed).addScaledVector(this.direction, this.climb).normalize();
     this.pass.position.copy(this.direction).multiplyScalar(this.terrain.radius);
+    this.pass.damage = lerp(config.damage[0], config.damage[1], power);
     this.pass.struck.clear();
 
     this.thrower.unwield(weapon.object);

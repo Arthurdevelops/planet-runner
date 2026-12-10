@@ -6,7 +6,7 @@ Le personnage a 100 points de vie. Des loups errent sur la planète et attaquent
 
 Les armes ne sont pas vendues par la boutique mais par un marchand d'armes ambulant : un PNJ au chapeau et au sac rempli de lances, repérable de loin à la pièce d'or qui tourne au-dessus de sa tête. Il se promène sur la planète, s'arrête et se tourne vers le joueur quand celui-ci approche ; tout près de lui, `T` ouvre son étal. Chaque arme ne s'achète qu'une fois.
 
-La lance (15 gemmes) se lance d'un clic : elle vole en ligne presque droite le long du regard du personnage, transperce tous les loups sur son passage (chacun une fois, assez fort pour le vaincre), puis se plante dans le sol. Un arbre ou un objet posé l'arrête net. Une fois lancée, elle n'est plus dans la main ; un anneau doré pulse à son pied, et il suffit de marcher dessus pour la récupérer (dans la main si elle est libre, sinon dans le sac) et la relancer.
+La lance (15 gemmes) se lance en maintenant le clic gauche ou `Espace` : le personnage arme son bras et une jauge de force se remplit (pleine en un peu plus d'une seconde). Au relâchement, la lance part le long du regard du personnage, d'autant plus loin (d'environ 10 à 30 unités) et d'autant plus fort (de 1 à 4 points de dégâts, un loup en a 4) que la jauge était remplie. Elle vole en ligne presque droite, transperce tous les loups sur son passage (chacun une fois), puis se plante dans le sol. Un arbre ou un objet posé l'arrête net. Une fois lancée, elle n'est plus dans la main ; un anneau doré pulse à son pied, et il suffit de marcher dessus pour la récupérer (dans la main si elle est libre, sinon dans le sac) et la relancer.
 
 L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre les loups. Les coups s'enchaînent en combo : taille, revers, puis un coup final tiré au hasard (coup vertical sauté avec onde de choc, ou attaque tournoyante à 360°), chacun avec sa traînée lumineuse, ses étincelles et une secousse de caméra. Un loup touché recule et interrompt son attaque ; vaincu, il bascule sur le flanc, disparaît dans un nuage de fumée et lâche des peaux de loup à ramasser. Les peaux sont une seconde monnaie, destinée à de futurs achats. Un nouveau loup réapparaît ailleurs après quelques secondes.
 
@@ -14,7 +14,8 @@ L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre
 
 | Touche | Action |
 |---|---|
-| Souris | Le personnage court vers le curseur, y compris quand il porte un objet |
+| Souris | Le personnage court vers le curseur, y compris quand il porte un objet (il reste immobile tant que la boutique, l'inventaire ou l'étal du marchand est ouvert) |
+| `X` | Rester sur place : le personnage ne fait plus que se tourner vers le curseur (pour viser) ; appuyer de nouveau pour repartir. Aussi cliquable dans la barre d'actions |
 | `S` | Ouvrir ou fermer la boutique |
 | `I` | Ouvrir ou fermer l'inventaire |
 | `T` | Ouvrir ou fermer l'étal du marchand d'armes (seulement à côté de lui) |
@@ -22,7 +23,7 @@ L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre
 | `E` | Poser l'objet tenu devant le personnage (anneau rouge si la place est prise) |
 | `R` | Ranger l'objet tenu dans l'inventaire |
 | `F` | Dormir dans une tente toute proche (santé au maximum) |
-| Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo), ou lancer la lance |
+| Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) ; avec la lance, maintenir pour charger le lancer, relâcher pour lancer |
 | `V` | Changer de vue : rapprochée (par défaut) ou éloignée (toute la planète) |
 | `M` | Couper ou remettre la musique (aussi depuis le menu pause) |
 | `Échap` | Fermer le panneau ouvert ; sans panneau ouvert, mettre en pause ou reprendre |
@@ -110,8 +111,8 @@ src/
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
-│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress)
-│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code ; raccourcis Cmd/Ctrl+touche (onShortcut) ; lock(touches) / unlock()
+│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress) et relâchements (onRelease, pointeur capturé)
+│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code, et leurs relâchements (onRelease) ; raccourcis Cmd/Ctrl+touche (onShortcut) ; lock(touches) / unlock()
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
@@ -133,8 +134,8 @@ src/
 │   │   └── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords + mélodie clairsemée + échos ; muette → contexte audio suspendu
 │   ├── entities/
 │   │   ├── player/
-│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry(), wield()/unwield()/swing()/hurl(), sleep()/wake(), takeHit() (recul)
-│   │   │   └── CharacterRig.ts     # figurine en pâte à modeler (palette CharacterPalette, accessoires attach()) + course / portage / allongé / sursaut / garde, coups d'épée et lancer
+│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, ancrage (setAnchored), carry(), wield()/unwield()/swing()/aim()/hurl()/lower(), sleep()/wake(), takeHit() (recul)
+│   │   │   └── CharacterRig.ts     # figurine en pâte à modeler (palette CharacterPalette, accessoires attach()) + course / portage / allongé / sursaut / garde, coups d'épée et lancer (bras armé tenu : windUp / followThrough / lower)
 │   │   ├── merchant/
 │   │   │   └── Merchant.ts         # marchand d'armes : CharacterRig + chapeau, sac de lances, pièce tournante ; errance, accueil du joueur, "merchant:changed"
 │   │   ├── wolves/
@@ -158,25 +159,26 @@ src/
 │   ├── combat/
 │   │   ├── moves.ts                # SwingMove, ArmMove (coups + lancer), SWING_PHASES (préparation / frappe / retour), comboMove, types Strike et Pierce
 │   │   ├── SwordCombat.ts          # arme de mêlée en main, entrée d'attaque (clic / Espace), combo, impact → StrikeTarget.strike()
-│   │   ├── SpearThrow.ts           # arme de jet en main, lancer, vol en arc → PierceTarget.pierce(), arrêt sur obstacle, plantée au sol, ramassage
+│   │   ├── SpearThrow.ts           # arme de jet en main, charge du lancer ("spear:charge-changed"), lancer, vol en arc → PierceTarget.pierce(), arrêt sur obstacle, plantée au sol, ramassage
 │   │   ├── SwordTrail.ts           # traînée de lame (anneau + shader qui révèle l'arc balayé)
 │   │   └── CombatEffects.ts        # traînées, étincelles ("wolf:hit"), fumée ("wolf:killed"), onde de choc, poussière d'atterrissage (thud)
 │   ├── camera/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma) ; vues rapprochée / éloignée (V) avec portée du brouillard
 │   └── systems/
-│       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur
+│       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur ; ancrage ("anchor:toggle-requested" → "anchor:changed"), immobile pendant qu'un panneau est ouvert ("panel:changed")
 │       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
 │       └── Sleep.ts                # sommeil : tente proche (F) ou évanouissement → "sleep:started" / "sleep:finished"
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/M/Échap/chiffres/⌘I, un panneau à la fois, étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/X/M/Échap/chiffres/⌘I, un panneau à la fois ("panel:changed"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
 │   ├── PauseMenu.ts                # écran de pause (« Reprendre », bascule de la musique), abonné à "pause:changed" et "music:changed"
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
 │   ├── ScreenEffects.ts            # flash rouge des morsures + écran de nuit pendant le sommeil
-│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » ou « Lancer », « Dormir », « Marchand d'armes »)
+│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » ou « Maintenir pour lancer », « Dormir », « Marchand d'armes ») ; bouton « Rester sur place » cliquable
+│   ├── ThrowGauge.ts               # jauge de force du lancer de lance, abonnée à "spear:charge-changed"
 │   ├── Toast.ts                    # message de retour bref (achat, pose impossible, loup vaincu)
 │   ├── dom.ts                      # helpers DOM : el, icon, keycap, shortcutKeycaps
 │   ├── icons.ts                    # icônes SVG inline + couleurs d'accent des objets
@@ -209,11 +211,11 @@ sequenceDiagram
   participant L as Lighting
   E->>E: timer.update(), dt clampé (config.engine.maxDelta)
   E->>S: update(frame)
-  S->>T: update → raycast pointeur → player.setDestination()
+  S->>T: update → raycast pointeur → player.setDestination() (aucune destination si un panneau est ouvert)
   S->>P: update → rotation + déplacement sur grand cercle, collisions, animation
   S->>I: update → animation des objets, aperçu d'emprise devant le joueur → emit("placement:changed") si besoin
   S->>K: update → avancée du coup en cours, impact → wolves.strike() + secousse caméra
-  S->>J: update → lancer en cours (lâcher à SWING_PHASES.hit), vol de la lance → wolves.pierce(), atterrissage, ramassage
+  S->>J: update → charge en cours → emit("spear:charge-changed"), lancer en cours (lâcher à SWING_PHASES.hit), vol de la lance → wolves.pierce(), atterrissage, ramassage
   S->>W: update → séparation, IA de chaque loup, morsure → player.takeHit() + emit("player:hit"), retrait des loups morts → emit("wolf:killed"), réapparitions
   S->>M: update → errance ou accueil du joueur → emit("merchant:changed") si besoin
   S->>Z: update → fin du sommeil en cours, ou proximité d'une tente → emit("sleep:changed") si besoin
@@ -227,7 +229,7 @@ sequenceDiagram
 
 L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` puis `SpearThrow` viennent ensuite, avant `WolfPack` : un coup ou une lance touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack`, `Merchant` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame.
 
-Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat` et `SpearThrow`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat` et `SpearThrow` ; chacun ignore l'appui si l'arme en main n'est pas la sienne.
+Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat` et `SpearThrow`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat` et `SpearThrow` ; chacun ignore l'appui si l'arme en main n'est pas la sienne. `SpearThrow` écoute aussi les relâchements (`onRelease` du clavier et du pointeur) pour lancer la lance chargée.
 
 **Mesures de performance** : `Engine` chronomètre chaque frame (`scene.update` d'un côté, `renderer.render` de l'autre) et les range dans le `PerformanceMonitor`, qui garde un historique circulaire des dernières frames sans allocation. `renderer.info.autoReset` est désactivé et remis à zéro une fois par frame avant le rendu, pour que les compteurs (appels de dessin, triangles) couvrent toute la frame, passes GTAO comprises. `Engine` implémente `PerformanceSource` : `PerformancePanel` l'interroge via `readPerformance(report)`, uniquement quand il est ouvert et à intervalle régulier (`performancePanel.refreshInterval`). C'est la seule exception à la règle « l'UI lit l'état par événements » : un outil de debug n'a pas à faire passer un flux continu de mesures par le bus.
 
@@ -282,6 +284,11 @@ graph LR
   Overlay -- "music:toggle-requested" --> AmbientMusic
   PauseMenu -- "music:toggle-requested" --> AmbientMusic
   AmbientMusic -- "music:changed" --> PauseMenu
+  SpearThrow -- "spear:charge-changed" --> ThrowGauge
+  Overlay -- "anchor:toggle-requested" --> PointerTargeting
+  ActionBar -- "anchor:toggle-requested" --> PointerTargeting
+  PointerTargeting -- "anchor:changed" --> ActionBar
+  Overlay -- "panel:changed" --> PointerTargeting
 ```
 
 `item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()`, `releaseHeld()`, `retrieve()`, `strike()` et `pierce()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `ThrownItemStore`, `StrikeTarget`, `PierceTarget`), pas des événements.
@@ -292,9 +299,11 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 **Combat à l'épée** : les objets du catalogue sont de type `placeable` (portés à deux bras puis posés, gérés par `ItemPlacement`) ou `weapon` (tenus dans la main droite ; ils ne s'achètent qu'une fois). Le champ `attack` d'une arme choisit son système : `"swing"` → `SwordCombat`, `"throw"` → `SpearThrow`. Chacun construit le modèle de son arme et le confie au joueur (`wield`), puis le retire avec `unwield(object)`, qui ne vide la main que si elle tient encore ce modèle : l'ordre dans lequel les deux systèmes reçoivent `inventory:changed` n'a donc pas d'importance. À chaque attaque, il lance le coup suivant du combo (`comboMove`) côté personnage (`Swordsman.swing`, qui anime la pose et donne un élan vers l'avant) et côté effets (`SwingFeedback.swing`, qui dessine la traînée). À l'instant d'impact (`SWING_PHASES.hit`), il appelle `StrikeTarget.strike` (`WolfPack`), qui applique les dégâts et émet `wolf:hit`. Pose du personnage, traînée et gameplay partagent la même chronologie `SWING_PHASES` : la tête de la traînée suit la lame. Un loup vaincu joue son animation de mort, puis `WolfPack` le retire et émet `wolf:killed { position, pelts }`.
 
-**Lance** : `SpearThrow` joue le lancer (`Thrower.hurl`, pose `throw` de `CharacterRig`) et lâche la lance à `SWING_PHASES.hit`. Le modèle tenu passe alors de la main au monde (pas de reconstruction) et l'inventaire le note « au sol » (`InventoryState.releaseHeld`) : la lance reste possédée, donc ni rachetable ni perdue. En vol, le point sous la pointe suit un grand cercle (`walkOnSphere`) avec une altitude balistique ; à chaque frame, `WolfPack.pierce` frappe les loups à portée qui ne sont pas encore dans l'ensemble `struck` du lancer. Un obstacle de la planète l'arrête et la fait tomber à son pied. Plantée, elle est ramassée quand le joueur marche dessus : le modèle est libéré et `InventoryState.retrieve` la remet dans la main (ou dans le sac si la main est prise), ce qui reconstruit un modèle tenu. Si la scène est libérée pendant que la lance est au sol, `SpearThrow.dispose` la rend à l'inventaire.
+**Lance** : un appui sur l'attaque arme le bras (`Thrower.aim` : `CharacterRig.windUp` joue la préparation de la pose `throw` puis la tient) et lance la charge ; `SpearThrow` émet `spear:charge-changed { charge }` (0 à 1, `spear.chargeDuration`) à chaque frame où elle monte, et `ThrowGauge` l'affiche. Au relâchement, la puissance est figée et `Thrower.hurl` (`followThrough`) joue la suite du lancer depuis là où en était le bras ; `charge: null` cache la jauge. La vitesse, l'élan vertical et les dégâts de la lance sont interpolés entre les paires `[min, max]` de `GAME_CONFIG.spear`. `KeyboardInput` ne distribue un relâchement que pour un appui distribué, même pendant la pause, et relâche tout à la perte du focus ; `PointerInput` capture le pointeur à l'appui, pour recevoir le relâchement au-dessus de l'UI ou hors de la fenêtre. Endormi pendant la charge, ou arme changée, le lancer est annulé (`Thrower.lower`). `SpearThrow` lâche la lance à `SWING_PHASES.hit`. Le modèle tenu passe alors de la main au monde (pas de reconstruction) et l'inventaire le note « au sol » (`InventoryState.releaseHeld`) : la lance reste possédée, donc ni rachetable ni perdue. En vol, le point sous la pointe suit un grand cercle (`walkOnSphere`) avec une altitude balistique ; à chaque frame, `WolfPack.pierce` frappe les loups à portée qui ne sont pas encore dans l'ensemble `struck` du lancer. Un obstacle de la planète l'arrête et la fait tomber à son pied. Plantée, elle est ramassée quand le joueur marche dessus : le modèle est libéré et `InventoryState.retrieve` la remet dans la main (ou dans le sac si la main est prise), ce qui reconstruit un modèle tenu. Si la scène est libérée pendant que la lance est au sol, `SpearThrow.dispose` la rend à l'inventaire.
 
 **Marchand d'armes** : `vendorOf` (catalogue) range chaque objet chez un vendeur : toutes les armes chez le marchand, le reste à la boutique. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) ; `Overlay` en crée deux (boutique sur `S`, étal du marchand sur `T`). Les deux émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` n'ouvre l'étal qu'à portée et le referme quand le joueur s'éloigne, `ActionBar` affiche l'action, et `Shop` refuse un achat d'arme hors de portée. Le marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
+
+**Rester sur place et panneaux** : `X` (via `Overlay`) ou un clic sur le bouton de la barre d'actions émettent `anchor:toggle-requested`. `PointerTargeting`, le contrôleur souris, bascule l'ancrage, le transmet au joueur (`Steerable.setAnchored`) et répond par `anchor:changed`, qu'affiche `ActionBar`. Ancré, `Player` continue de se tourner vers le curseur (pour viser un lancer) mais n'avance plus, et l'épée ne donne plus d'élan. `Overlay` émet `panel:changed { open }` quand un panneau s'ouvre ou que le dernier se ferme : tant qu'un panneau est ouvert, `PointerTargeting` ne donne plus de destination au joueur et l'ancre, donc le personnage ne bouge plus du tout.
 
 **Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`) ; `wallet:changed` transporte tous les soldes. Les prix de la boutique sont aujourd'hui en gemmes (`Shop` dépense `"gems"`).
 
@@ -368,6 +377,13 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Lancer chargé, rester sur place
+- `KeyboardInput.onRelease` et `PointerInput.onRelease` : relâchement d'une touche ou du clic gauche (pointeur capturé à l'appui ; clavier relâché en bloc sur `blur`).
+- `SpearThrow` charge le lancer tant que l'attaque est maintenue ; nouvel événement `spear:charge-changed { charge }` et nouveau widget `ui/ThrowGauge.ts` (créé par `Overlay`). `Thrower` remplace `hurl(duration)` par `aim(duration)` / `hurl()` / `lower()` ; `CharacterRig` gagne `windUp` / `followThrough` / `lower`.
+- `PointerTargeting` devient `Disposable` (rejoint les `disposables` de `PlanetScene`) et reçoit le bus d'événements : ancrage (`anchor:toggle-requested` → `anchor:changed`) et immobilité pendant qu'un panneau est ouvert (`panel:changed`, émis par `Overlay`). `Steerable` gagne `setAnchored`, implémenté par `Player`.
+- `ActionBar` contient un premier élément cliquable (bouton « Rester sur place »).
+- `GAME_CONFIG` : `spear.speed`, `spear.lift` et `spear.damage` deviennent des paires `[min, max]` ; nouveaux `spear.chargeDuration` et `controls.anchor`. Lance plus épaisse (modèle et lances du sac du marchand).
 
 ### 2026-12-10 — Marchand d'armes et lance
 - Nouveau dossier `game/entities/merchant/` : `Merchant` (PNJ errant, `Updatable` et `Disposable`), inséré dans `systems` après `WolfPack` et dans les `disposables` de `PlanetScene`.

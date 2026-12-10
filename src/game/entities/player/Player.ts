@@ -20,6 +20,7 @@ export class Player implements Updatable {
   readonly lastMove = new THREE.Quaternion();
 
   private destination: THREE.Vector3 | null = null;
+  private anchored = false;
   private speed = 0;
   private sleeping = false;
   /** Tangent push (bite knock-back, sword lunge), fading over time. */
@@ -43,6 +44,11 @@ export class Player implements Updatable {
   /** Point on the surface to run toward, or null to stop. */
   setDestination(point: THREE.Vector3 | null): void {
     this.destination = point;
+  }
+
+  /** Anchored, the character stays where it stands and only turns toward its destination (to aim a throw). */
+  setAnchored(anchored: boolean): void {
+    this.anchored = anchored;
   }
 
   get colliderRadius(): number {
@@ -82,15 +88,25 @@ export class Player implements Updatable {
     this.rig.unwield(object);
   }
 
-  /** Plays a sword move and lunges forward at `lunge` world units per second. */
+  /** Plays a sword move and lunges forward at `lunge` world units per second (not when anchored). */
   swing(move: SwingMove, duration: number, lunge: number): void {
     this.rig.swing(move, duration);
-    if (lunge > 0) this.impulse.copy(this.forward).multiplyScalar(lunge);
+    if (lunge > 0 && !this.anchored) this.impulse.copy(this.forward).multiplyScalar(lunge);
   }
 
-  /** Plays the throwing motion of the wielded weapon; the thrower releases it at SWING_PHASES.hit. */
-  hurl(duration: number): void {
-    this.rig.swing("throw", duration);
+  /** Cocks the arm with the windup of a `duration`-second throw and holds it there while the throw charges. */
+  aim(duration: number): void {
+    this.rig.windUp("throw", duration);
+  }
+
+  /** Plays the rest of the throw started by `aim`; the thrower releases the weapon at SWING_PHASES.hit. */
+  hurl(): void {
+    this.rig.followThrough();
+  }
+
+  /** Lowers the arm cocked by `aim` without throwing. */
+  lower(): void {
+    this.rig.lower();
   }
 
   /** Bite reaction: pushed away from `from` and a flinch. Health is handled through events. */
@@ -113,7 +129,7 @@ export class Player implements Updatable {
       projectOnTangent(this.toTarget.copy(this.destination).sub(this.position), up);
       if (arc > stopDistance && this.toTarget.lengthSq() > 1e-8) {
         turnTowards(this.forward, this.toTarget.normalize(), up, this.config.turnSpeed * dt);
-        desiredSpeed = maxSpeed * Math.min(1, arc / 2);
+        if (!this.anchored) desiredSpeed = maxSpeed * Math.min(1, arc / 2);
       }
     }
     this.speed = THREE.MathUtils.damp(this.speed, desiredSpeed, acceleration, dt);

@@ -13,10 +13,12 @@ import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
 import { PerformancePanel } from "./PerformancePanel";
 import { ScreenEffects } from "./ScreenEffects";
+import { ThrowGauge } from "./ThrowGauge";
 import { Toast } from "./Toast";
 
 /**
- * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open.
+ * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open
+ * ("panel:changed" tells the game when the character must hold still).
  * The merchant's stall only opens next to the merchant, and closes when the player walks away.
  */
 export class Overlay implements Disposable {
@@ -28,6 +30,7 @@ export class Overlay implements Disposable {
   private readonly shop: ShopPanel;
   private readonly merchant: ShopPanel;
   private readonly inventory: InventoryPanel;
+  private readonly throwGauge: ThrowGauge;
   private readonly performance: PerformancePanel;
   private readonly pauseMenu: PauseMenu;
   private active: Panel | null = null;
@@ -55,6 +58,7 @@ export class Overlay implements Disposable {
       shortcut: controls.trade,
     });
     this.inventory = new InventoryPanel(container, events, close, controls);
+    this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
     this.actionBar = new ActionBar(container, events, controls);
     this.performance = new PerformancePanel(container, performance, controls.performance);
@@ -68,6 +72,7 @@ export class Overlay implements Disposable {
         if (this.canTrade) this.toggle(this.merchant);
       }),
       keyboard.onPress(controls.close, () => this.back()),
+      keyboard.onPress(controls.anchor, () => events.emit("anchor:toggle-requested", {})),
       keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
@@ -93,6 +98,7 @@ export class Overlay implements Disposable {
     this.shop.dispose();
     this.merchant.dispose();
     this.inventory.dispose();
+    this.throwGauge.dispose();
     this.performance.dispose();
     this.pauseMenu.dispose();
   }
@@ -108,9 +114,11 @@ export class Overlay implements Disposable {
   }
 
   private show(panel: Panel | null): void {
+    const wasOpen = this.active !== null;
     this.active?.setOpen(false);
     this.active = panel;
     panel?.setOpen(true);
     this.actionBar.setPanelOpen(panel !== null);
+    if (wasOpen !== (panel !== null)) this.events.emit("panel:changed", { open: panel !== null });
   }
 }
