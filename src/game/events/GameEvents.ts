@@ -46,6 +46,14 @@ export type GameEvents = {
   "wolf:hit": { position: THREE.Vector3; killed: boolean };
   /** A slain wolf vanished: it drops `pelts` pelts at `position`. */
   "wolf:killed": { position: THREE.Vector3; pelts: number };
+  /** Power of the spear throw being charged, 0 to 1, emitted as it grows; null once thrown or cancelled. */
+  "spear:charge-changed": { charge: number | null };
+  /** The UI asks the character to stay where it stands, or to walk again. */
+  "anchor:toggle-requested": Record<string, never>;
+  /** Anchored, the character only turns toward the cursor (to aim) instead of running to it. */
+  "anchor:changed": { anchored: boolean };
+  /** A side panel (shop, inventory, merchant's stall) opened or the last one closed: the character holds still meanwhile. */
+  "panel:changed": { open: boolean };
   /** The UI asks to pause or resume the game. */
   "pause:requested": { paused: boolean };
   /** The game loop stopped or resumed. */

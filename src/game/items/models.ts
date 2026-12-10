@@ -211,7 +211,7 @@ function createSword(config = GAME_CONFIG.sword): ItemModel {
   return { object };
 }
 
-/** Long wooden spear: leaf-shaped metal head on a colored binding, rounded butt cap. Tip at SPEAR_TIP. */
+/** Long, sturdy wooden spear: leaf-shaped metal head on a colored binding, rounded butt cap. Tip at SPEAR_TIP. */
 function createSpear(config = GAME_CONFIG.spear): ItemModel {
   const object = new THREE.Group();
   const headLength = 0.3;
@@ -220,31 +220,31 @@ function createSpear(config = GAME_CONFIG.spear): ItemModel {
   const wood = createClayMaterial({ color: config.shaftColor, roughness: 0.9 });
 
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.026, 0.03, shaftTop - shaftBottom, 10).translate(0, (shaftTop + shaftBottom) / 2, 0),
+    new THREE.CylinderGeometry(0.042, 0.048, shaftTop - shaftBottom, 12).translate(0, (shaftTop + shaftBottom) / 2, 0),
     wood,
   );
-  const butt = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), wood);
+  const butt = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), wood);
   butt.position.y = shaftBottom;
 
   const binding = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.038, 0.08, 4, 10),
+    new THREE.CapsuleGeometry(0.058, 0.09, 4, 12),
     createClayMaterial({ color: config.bindingColor, roughness: 0.8 }),
   );
   binding.position.y = shaftTop - 0.04;
 
   const headShape = new THREE.Shape()
     .moveTo(0, 0)
-    .quadraticCurveTo(0.075, headLength * 0.35, 0, headLength)
-    .quadraticCurveTo(-0.075, headLength * 0.35, 0, 0);
+    .quadraticCurveTo(0.1, headLength * 0.35, 0, headLength)
+    .quadraticCurveTo(-0.1, headLength * 0.35, 0, 0);
   const head = new THREE.Mesh(
     new THREE.ExtrudeGeometry(headShape, {
-      depth: 0.01,
+      depth: 0.016,
       bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.01,
+      bevelThickness: 0.02,
+      bevelSize: 0.014,
       bevelSegments: 3,
       curveSegments: 10,
-    }).translate(0, shaftTop, -0.005),
+    }).translate(0, shaftTop, -0.008),
     createClayMaterial({ color: config.headColor, roughness: 0.28, metalness: 0.55, clearcoat: 1 }),
   );
 

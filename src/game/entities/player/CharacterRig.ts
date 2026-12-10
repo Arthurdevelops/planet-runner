@@ -101,6 +101,8 @@ export class CharacterRig {
   /** Progress of the current swing, 0 to 1. */
   private swingTime = 0;
   private swingDuration = 1;
+  /** The swing stops at the end of its windup until `followThrough` (a throw being charged). */
+  private cocked = false;
   private readonly pose: SwordPose = { ...GUARD };
   private sleeping = false;
   /** 0 = standing, 1 = lying on the back; eased like the carry pose. */
@@ -184,11 +186,33 @@ export class CharacterRig {
     this.swingMove = move;
     this.swingDuration = duration;
     this.swingTime = 0;
+    this.cocked = false;
+  }
+
+  /** Starts `move` like `swing`, but holds the end of its windup until `followThrough` or `lower`. */
+  windUp(move: ArmMove, duration: number): void {
+    this.swing(move, duration);
+    this.cocked = true;
+  }
+
+  /** Plays the rest of the move held by `windUp`, from wherever its windup got to. */
+  followThrough(): void {
+    this.cocked = false;
+  }
+
+  /** Drops the move held by `windUp` without playing it. */
+  lower(): void {
+    if (!this.cocked) return;
+    this.cocked = false;
+    this.swingMove = null;
   }
 
   setSleeping(sleeping: boolean): void {
     this.sleeping = sleeping;
-    if (sleeping) this.swingMove = null;
+    if (sleeping) {
+      this.swingMove = null;
+      this.cocked = false;
+    }
   }
 
   /** Short backward jolt (bitten). */
@@ -246,6 +270,7 @@ export class CharacterRig {
       return 0;
     }
     this.swingTime += dt / this.swingDuration;
+    if (this.cocked) this.swingTime = Math.min(this.swingTime, SWING_PHASES.windupEnd);
     if (this.swingTime >= 1) {
       this.swingMove = null;
       Object.assign(this.pose, GUARD);

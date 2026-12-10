@@ -107,20 +107,23 @@ export const GAME_CONFIG = {
     },
   },
   /**
-   * Thrown weapon: the spear leaves the hand at SWING_PHASES.hit of the throw, flies in a low arc,
-   * pierces every wolf on its way and sticks into the ground, where walking over it picks it up.
+   * Thrown weapon: holding the attack input cocks the arm and charges the throw; on release the spear
+   * leaves the hand at SWING_PHASES.hit of the throw, flies in a low arc, pierces every wolf on its way
+   * and sticks into the ground, where walking over it picks it up.
+   * `[min, max]` pairs are the values of a quick tap and of a full charge.
    */
   spear: {
     shaftColor: 0x9c6b43,
     headColor: 0xdfe7f2,
     bindingColor: 0xf47c4a,
     throwDuration: 0.5, // seconds of the throw animation (windup, release, recovery)
+    chargeDuration: 1.2, // seconds of holding the attack input for a full-power throw
     releaseHeight: 1.45, // height of the spear's tip above the ground when it leaves the hand
-    speed: 13, // horizontal speed, world units per second
-    lift: 1.3, // initial upward speed
-    gravity: 3.2, // low gravity: the spear flies almost straight, then dips at the end (~1.5 s, ~20 units)
+    speed: [7, 18] as const, // horizontal speed, world units per second
+    lift: [1, 1.6] as const, // initial upward speed
+    gravity: 3.2, // low gravity: the spear flies almost straight, then dips at the end (~10 units at min power, ~30 at max)
     burial: 0.25, // how deep the tip sinks into the ground on landing
-    damage: 4, // a wolf has 4 health: one pass takes it down
+    damage: [1, 4] as const, // a wolf has 4 health: a full-power pass takes it down
     hitRadius: 0.55, // half-width of the spear's path that pierces wolves
     shakePerHit: 0.25,
     turnSmoothing: 14, // how fast the spear's axis follows its velocity (smooths bounces off obstacles)
@@ -227,7 +230,8 @@ export const GAME_CONFIG = {
     stow: "r",
     sleep: "f",
     trade: "t", // opens the weapon merchant's stall when standing next to him
-    attack: "Space", // physical code, like the digits; a left click attacks (or throws) too
+    attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
+    anchor: "x", // the character stays where it stands and only turns toward the cursor (aiming); press again to walk
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game

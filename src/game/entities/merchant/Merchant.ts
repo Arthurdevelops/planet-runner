@@ -169,8 +169,8 @@ function createAccessories(config: MerchantConfig): THREE.Object3D[] {
   const spare = new THREE.Group();
   const wood = createClayMaterial({ color: GAME_CONFIG.spear.shaftColor, roughness: 0.9 });
   const metal = createClayMaterial({ color: GAME_CONFIG.spear.headColor, roughness: 0.3, metalness: 0.5, clearcoat: 1 });
-  const shaftGeometry = new THREE.CylinderGeometry(0.022, 0.022, 1, 8);
-  const headGeometry = new THREE.ConeGeometry(0.045, 0.16, 10).translate(0, 0.58, 0);
+  const shaftGeometry = new THREE.CylinderGeometry(0.036, 0.036, 1, 10);
+  const headGeometry = new THREE.ConeGeometry(0.065, 0.18, 10).translate(0, 0.59, 0);
   for (const side of [-1, 1]) {
     const shaft = new THREE.Mesh(shaftGeometry, wood);
     shaft.add(new THREE.Mesh(headGeometry, metal));

@@ -5,7 +5,10 @@ import { hasAttack, isPlaceable, ITEMS, type ItemId } from "@/game/items/catalog
 import { el, icon, keycap } from "./dom";
 import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
-/** Discreet bottom bar listing the actions available right now (contextual key hints: attack or throw, sleep, trade). */
+/**
+ * Discreet bottom bar listing the actions available right now (contextual key hints: attack or throw, sleep, trade).
+ * The anchor hint is also a button: clicking it does the same as its key.
+ */
 export class ActionBar implements Disposable {
   private readonly root = el("div", "action-bar");
   private readonly held = el("span", "action-bar__held");
@@ -16,6 +19,9 @@ export class ActionBar implements Disposable {
   private readonly attackLabel = el("span", undefined, "Frapper");
   private readonly sleep: HTMLElement;
   private readonly trade: HTMLElement;
+  private readonly moveLabel = el("span", undefined, "Se déplacer");
+  private readonly anchor = el("button", "action action--button");
+  private readonly anchorLabel = el("span", undefined, "Rester sur place");
   private readonly closeLabel = el("span");
   private readonly unsubscribers: (() => void)[];
 
@@ -40,12 +46,19 @@ export class ActionBar implements Disposable {
     this.trade.hidden = true;
 
     const move = el("span", "action");
-    move.append(icon(MOUSE_ICON, "action__icon"), "Se déplacer");
+    move.append(icon(MOUSE_ICON, "action__icon"), this.moveLabel);
+    this.anchor.type = "button";
+    // Never focused: Space (attack) would otherwise click it again.
+    this.anchor.tabIndex = -1;
+    this.anchor.addEventListener("mousedown", (event) => event.preventDefault());
+    this.anchor.append(keycap(controls.anchor), this.anchorLabel);
+    this.anchor.addEventListener("click", () => events.emit("anchor:toggle-requested", {}));
     this.root.append(
       this.carryGroup,
       this.sleep,
       this.trade,
       move,
+      this.anchor,
       action(controls.shop, "Boutique"),
       action(controls.inventory, "Inventaire"),
       action(controls.view, "Vue"),
@@ -55,6 +68,7 @@ export class ActionBar implements Disposable {
 
     this.setHeld(null);
     this.setPanelOpen(false);
+    this.setAnchored(false);
     this.unsubscribers = [
       events.on("inventory:changed", ({ held }) => this.setHeld(held)),
       events.on("placement:changed", ({ canPlace }) => {
@@ -63,6 +77,7 @@ export class ActionBar implements Disposable {
       }),
       events.on("sleep:changed", ({ canSleep }) => (this.sleep.hidden = !canSleep)),
       events.on("merchant:changed", ({ canTrade }) => (this.trade.hidden = !canTrade)),
+      events.on("anchor:changed", ({ anchored }) => this.setAnchored(anchored)),
     ];
   }
 
@@ -75,13 +90,21 @@ export class ActionBar implements Disposable {
     this.root.remove();
   }
 
+  /** Anchored, the mouse only turns the character: the hints say so, and the button offers to walk again. */
+  private setAnchored(anchored: boolean): void {
+    this.anchor.classList.toggle("action--highlight", anchored);
+    this.anchor.setAttribute("aria-pressed", String(anchored));
+    this.anchorLabel.textContent = anchored ? "Se remettre à marcher" : "Rester sur place";
+    this.moveLabel.textContent = anchored ? "Viser" : "Se déplacer";
+  }
+
   private setHeld(id: ItemId | null): void {
     this.carryGroup.hidden = id === null;
     this.root.classList.toggle("action-bar--carrying", id !== null);
     if (!id) return;
     this.place.hidden = !isPlaceable(id);
     this.attack.hidden = isPlaceable(id);
-    this.attackLabel.textContent = hasAttack(id, "throw") ? "Lancer" : "Frapper";
+    this.attackLabel.textContent = hasAttack(id, "throw") ? "Maintenir pour lancer" : "Frapper";
     this.held.style.setProperty("--accent", ITEM_ACCENTS[id]);
     this.held.replaceChildren(icon(ITEM_ICONS[id], "action__icon"), ITEMS[id].label);
   }

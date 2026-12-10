@@ -51,7 +51,7 @@ export class PlanetScene implements GameScene {
     const planet = new Planet();
     const player = new Player(planet);
     const followCamera = new FollowCamera(this.camera, player, fog, keyboard);
-    const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player);
+    const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const wolves = new WolfPack(planet, player, events);
     const combatEffects = new CombatEffects(player.object, events);
@@ -96,7 +96,19 @@ export class PlanetScene implements GameScene {
 
     const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
     this.effects = [ambientOcclusion];
-    this.disposables = [followCamera, placement, combat, spear, merchant, combatEffects, wolves, sleep, pelts, ambientOcclusion];
+    this.disposables = [
+      targeting,
+      followCamera,
+      placement,
+      combat,
+      spear,
+      merchant,
+      combatEffects,
+      wolves,
+      sleep,
+      pelts,
+      ambientOcclusion,
+    ];
   }
 
   update(frame: FrameContext): void {
