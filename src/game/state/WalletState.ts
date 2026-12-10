@@ -2,8 +2,8 @@ import type { Disposable } from "@/core/types";
 import type { Balances, Currency, GameEventBus } from "../events/GameEvents";
 
 /**
- * Balance of every currency: gems are collected on the planet and spent in the shop,
- * pelts are dropped by slain wolves. Publishes `wallet:changed`.
+ * Balance of every currency: gems are collected on the planets (and dropped by orcs and goblins) and spent
+ * in the shop, pelts are dropped by slain wolves. Publishes `wallet:changed`.
  */
 export class WalletState implements Disposable {
   private readonly balances: Record<Currency, number> = { gems: 0, pelts: 0 };

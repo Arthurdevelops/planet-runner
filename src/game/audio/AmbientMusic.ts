@@ -26,6 +26,7 @@ interface AudioGraph {
  * melody drawn from their tones. Lives in `Game`, so it plays across scenes and
  * keeps running while the frame loop is paused (its scheduler is a timer, not an Updatable).
  * Answers `music:toggle-requested` with `music:changed`, and ducks while the game is paused.
+ * Each planet has its own chords (`world:changed`): the next chord already belongs to the new planet.
  */
 export class AmbientMusic implements Disposable {
   private graph: AudioGraph | null = null;
@@ -37,6 +38,7 @@ export class AmbientMusic implements Disposable {
   private step = 0;
   private resting = false;
   private lastNote: number;
+  private chords: readonly (readonly number[])[] = GAME_CONFIG.worlds.home.chords;
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -50,6 +52,7 @@ export class AmbientMusic implements Disposable {
         this.paused = paused;
         this.refresh();
       }),
+      events.on("world:changed", ({ world }) => this.setChords(GAME_CONFIG.worlds[world].chords)),
     ];
   }
 
@@ -68,6 +71,14 @@ export class AmbientMusic implements Disposable {
     window.clearTimeout(this.suspendTimer);
     void this.graph?.context.close();
     this.graph = null;
+  }
+
+  /** Switches the progression: the next step starts a chord of the new one, its pad crossfading in. */
+  private setChords(chords: readonly (readonly number[])[]): void {
+    if (chords === this.chords) return;
+    this.chords = chords;
+    const { stepsPerChord } = this.config;
+    this.step = Math.ceil(this.step / stepsPerChord) * stepsPerChord;
   }
 
   private setMuted(muted: boolean): void {
@@ -154,7 +165,8 @@ export class AmbientMusic implements Disposable {
   };
 
   private playStep(graph: AudioGraph, time: number): void {
-    const { chords, stepsPerChord, restChance, noteChance } = this.config;
+    const { stepsPerChord, restChance, noteChance } = this.config;
+    const { chords } = this;
     const chord = chords[Math.floor(this.step / stepsPerChord) % chords.length];
     if (this.step % stepsPerChord === 0) {
       this.playPad(graph, chord, time);

@@ -12,11 +12,11 @@ import { CombatEffects } from "@/game/combat/CombatEffects";
 import { SpearThrow, type ThrownItemStore } from "@/game/combat/SpearThrow";
 import { SwordCombat } from "@/game/combat/SwordCombat";
 import { GemField } from "@/game/entities/collectibles/GemField";
-import { PeltDrops } from "@/game/entities/collectibles/PeltDrops";
+import { LootDrops } from "@/game/entities/collectibles/LootDrops";
+import { Horde } from "@/game/entities/enemies/Horde";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
-import { WolfPack } from "@/game/entities/wolves/WolfPack";
-import type { GameEventBus } from "@/game/events/GameEvents";
+import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
 import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
 import type { WorldSave } from "@/game/save/SaveData";
 import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
@@ -24,6 +24,7 @@ import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Sleep } from "@/game/systems/Sleep";
 import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
+import { Gateway, gatewayClearing } from "@/game/world/gateway/Gateway";
 import { Planet } from "@/game/world/planet/Planet";
 import { randomSeed } from "@/math/random";
 
@@ -33,11 +34,18 @@ export interface PlanetSceneDeps {
   events: GameEventBus;
   inventory: HeldItemStore & ThrownItemStore;
   sounds: SoundPlayer;
-  /** The level of a saved game to resume, or null for a new planet. */
+  /** Which planet to build (`GAME_CONFIG.worlds`). */
+  world: WorldId;
+  /** The planet as it was left (saved game, or visited earlier), or null for a new planet. */
   saved: WorldSave | null;
+  /** The player comes through the planet's gateway, instead of standing where they were left. */
+  arrival: boolean;
 }
 
-/** Composition root of the planet level: builds the world, wires dependencies, orders updates. */
+/**
+ * Composition root of a planet level: builds the world `world` (its look, enemies, merchant and gateway),
+ * wires dependencies, orders updates.
+ */
 export class PlanetScene implements GameScene {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -51,32 +59,36 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, sounds, saved }: PlanetSceneDeps) {
-    const { world, camera: cameraConfig } = GAME_CONFIG;
+  constructor({ pointer, keyboard, events, inventory, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
+    const { camera: cameraConfig } = GAME_CONFIG;
+    const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
     this.scene.background = new THREE.Color(world.background);
     this.scene.fog = fog;
     this.camera = new THREE.PerspectiveCamera(cameraConfig.fov, 1, cameraConfig.near, cameraConfig.far);
 
-    const planet = new Planet(saved?.seed ?? randomSeed());
+    const planet = new Planet(saved?.seed ?? randomSeed(), world, [gatewayClearing(world.gateway)]);
     const player = new Player(planet);
-    // Before anything that reads where the player stands: the camera snaps to it, wolves spawn away from it.
-    if (saved) {
+    const gateway = new Gateway(world.gateway, planet, player, this.camera, events);
+    // Before anything that reads where the player stands: the camera snaps to it, enemies spawn away from it.
+    if (arrival) gateway.receive();
+    else if (saved) {
       const { position, forward } = saved.player;
       player.placeAt(new THREE.Vector3().fromArray(position), new THREE.Vector3().fromArray(forward));
     }
     const followCamera = new FollowCamera(this.camera, player, fog, keyboard);
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
-    const wolves = new WolfPack(planet, player, events);
+    const horde = new Horde(planet, player, events, world.enemies);
     const combatEffects = new CombatEffects(player.object, events);
-    const combat = new SwordCombat(player, wolves, combatEffects, followCamera, inventory, keyboard, pointer, events);
-    const spear = new SpearThrow(player, wolves, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
-    const merchant = new Merchant(planet, player, events);
+    const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, keyboard, pointer, events);
+    const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
+    // Only on the planets where the weapon merchant roams.
+    const merchant = world.merchant ? new Merchant(planet, player, events) : null;
     const sleep = new Sleep(player, keyboard, events);
-    const gems = new GemField(planet.radius, player, events);
-    const pelts = new PeltDrops(planet.radius, player, events);
-    const lighting = new Lighting(player, followCamera);
+    const gems = new GemField(planet.radius, player, events, world.gems);
+    const loot = new LootDrops(planet.radius, player, events);
+    const lighting = new Lighting(player, followCamera, world.lighting);
     const soundDirector = new SoundDirector(sounds, player, this.camera, events);
     if (saved) {
       placement.restore(saved.placed);
@@ -90,31 +102,33 @@ export class PlanetScene implements GameScene {
 
     this.scene.add(
       planet.group,
+      gateway.object,
       player.object,
-      merchant.object,
       placement.group,
       spear.group,
-      wolves.group,
+      horde.group,
       combatEffects.group,
       gems.group,
-      pelts.group,
+      loot.group,
       targeting.marker,
       lighting.group,
-      createStarfield(),
+      createStarfield(world.starColor),
     );
+    if (merchant) this.scene.add(merchant.object);
 
     this.systems = [
       targeting,
       player,
+      gateway,
       placement,
       combat,
       spear,
-      wolves,
-      merchant,
+      horde,
+      ...(merchant ? [merchant] : []),
       sleep,
       followCamera,
       gems,
-      pelts,
+      loot,
       combatEffects,
       soundDirector,
       lighting,
@@ -128,17 +142,17 @@ export class PlanetScene implements GameScene {
       placement,
       combat,
       spear,
-      merchant,
+      ...(merchant ? [merchant] : []),
       combatEffects,
-      wolves,
+      horde,
       sleep,
-      pelts,
+      loot,
       soundDirector,
       ambientOcclusion,
     ];
   }
 
-  /** Where the level stands, for a saved game. */
+  /** Where the planet stands, for a saved game (or for coming back to it later). */
   snapshot(): WorldSave {
     const { position: p, forward: f } = this.player;
     return {

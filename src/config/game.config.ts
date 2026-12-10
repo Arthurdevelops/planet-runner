@@ -6,8 +6,100 @@ export const GAME_CONFIG = {
     minFps: 50, // below this for a whole second, the pixel ratio steps down
     maxDelta: 0.05, // seconds; clamps huge frames (tab switch, breakpoint)
   },
-  world: {
-    background: 0x0b1026, // also the fog color; the fog range depends on the camera view
+  /**
+   * The planets of the universe, linked by gateways. Each one has its own look, enemies and music;
+   * the first key is where a new game starts. `background` is also the fog color (the fog range depends
+   * on the camera view). `gateway`: the passage standing on the planet, `angle` radians from the spawn point
+   * (the north pole), and the planet it leads to. `enemies`: how many of each kind roam the planet.
+   * `chords`: pad chords of the ambient music, in MIDI notes, looped (the melody picks among their tones).
+   */
+  worlds: {
+    home: {
+      label: "la planète natale",
+      background: 0x0b1026,
+      ground: [0x8fcf72, 0xb5dc85] as const, // blended by low-frequency noise
+      trees: { style: "round", count: 70, trunkColor: 0xc48a5c, colors: [0x6fc27a, 0x92d17a, 0x5fb08f] },
+      rocks: { count: 40, colors: [0xcfc4b8, 0xb9b0c9, 0xd8b9a4] },
+      glowcaps: { count: 0, color: 0xffffff },
+      lighting: {
+        skyColor: 0xd6defc, // cool fill: shadows read slightly blue, like a photographed clay set
+        groundColor: 0x8c6e5a,
+        hemisphereIntensity: 1.5,
+        sunColor: 0xffe4c8,
+        sunIntensity: 2.4,
+      },
+      starColor: 0xffffff,
+      gems: 15,
+      enemies: { wolf: 6 },
+      merchant: true,
+      gateway: { kind: "portal", angle: 0.55, destination: "gloom" },
+      chords: [
+        [53, 57, 60, 64], // Fmaj7
+        [48, 55, 59, 64], // Cmaj7
+        [45, 52, 55, 60], // Am7
+        [43, 50, 55, 59], // G
+      ],
+    },
+    /** Grim, unsettling planet: dead trees, blood-red haze, orcs and goblins. */
+    gloom: {
+      label: "Morgrath",
+      background: 0x1c0a12,
+      ground: [0x4a3a3f, 0x5c4632] as const,
+      trees: { style: "dead", count: 60, trunkColor: 0x4a3a35, colors: [0x4a3a35, 0x3d3437, 0x56443a] },
+      rocks: { count: 55, colors: [0x5a5060, 0x4a4248, 0x6a5548] },
+      glowcaps: { count: 45, color: 0x9dff6a }, // sickly glowing mushrooms
+      lighting: {
+        skyColor: 0xb08aa8,
+        groundColor: 0x3a1418,
+        hemisphereIntensity: 1.1,
+        sunColor: 0xff8a5c, // low, blood-orange sun
+        sunIntensity: 1.9,
+      },
+      starColor: 0xff9f8f,
+      gems: 8,
+      enemies: { orc: 3, goblin: 5 },
+      merchant: false,
+      gateway: { kind: "rift", angle: 0.3, destination: "home" },
+      chords: [
+        [45, 48, 52, 57], // Am
+        [46, 50, 53, 58], // B♭
+        [38, 50, 53, 57], // Dm
+        [40, 47, 52, 56], // E: the major third that never resolves
+      ],
+    },
+  },
+  /**
+   * Gateways between the planets. Walking into one pulls the player in (`travelDuration`) while the screen
+   * veils, then the destination planet loads and the player is thrown out of its own gateway (`emergeDuration`),
+   * `arrivalDistance` in front of it. `enterRadius`: distance from the gateway's center that pulls the player in.
+   * `clearance`: radians kept free of trees and rocks around it.
+   */
+  gateways: {
+    travelDuration: 1.4,
+    emergeDuration: 0.9,
+    arrivalDistance: 2.6,
+    /** Huge stone arch around a swirling vortex, on the home planet. */
+    portal: {
+      enterRadius: 1.2,
+      clearance: 0.22,
+      width: 2.9, // from the center to each pillar's axis
+      height: 3.3, // of the pillars, where the arch springs
+      pillarRadius: 0.55,
+      stoneColor: 0x9c94a8,
+      mossColor: 0x7fb069,
+      runeColor: 0xb48cff,
+      edgeColor: 0x6a3dff, // vortex, outside to center
+      coreColor: 0x7ff3ff,
+    },
+    /** Small temporal rift floating above the ground, on the other planets. */
+    rift: {
+      enterRadius: 0.8,
+      clearance: 0.12,
+      height: 2.4,
+      shardColor: 0x6a5f78,
+      edgeColor: 0x8a3dff,
+      coreColor: 0xd8fbff,
+    },
   },
   /** Shared "modeling clay" look applied by createClayMaterial. */
   clay: {
@@ -20,16 +112,11 @@ export const GAME_CONFIG = {
     fingerprintRidges: 6, // ridges per swirl
     fingerprintDepth: 0.0012, // world units
   },
+  /** Shape shared by every planet; colors and props are set per world (`worlds`). */
   planet: {
     radius: 20,
     detail: 24,
-    colors: [0x8fcf72, 0xb5dc85] as const, // blended by low-frequency noise
-    treeCount: 70,
     treeColliderRadius: 0.35,
-    trunkColor: 0xc48a5c,
-    foliageColors: [0x6fc27a, 0x92d17a, 0x5fb08f] as const,
-    rockCount: 40,
-    rockColors: [0xcfc4b8, 0xb9b0c9, 0xd8b9a4] as const,
     spawnClearance: 0.25, // radians kept free of trees around the spawn point
   },
   player: {
@@ -45,49 +132,130 @@ export const GAME_CONFIG = {
     max: 100,
     faintRecovery: 50, // health on waking up after fainting
   },
-  wolves: {
-    count: 6,
-    spawnClearance: 0.7, // radians kept free of wolves around the player's spawn point
-    colliderRadius: 0.4,
-    wanderSpeed: 1.3,
-    wanderTurnRate: 0.9, // max radians per second while roaming
-    chaseSpeed: 5.2, // below the player's maxSpeed: running away always works
-    turnSpeed: 5,
-    acceleration: 6,
-    aggroRadius: 6, // the player gets noticed inside this distance
-    loseRadius: 11, // and lost beyond it
-    attackRange: 1.7, // distance at which the wolf crouches before leaping
-    windupDuration: 0.45, // crouch time: the player's window to dodge
-    lungeSpeed: 9,
-    lungeDuration: 0.22,
-    hitRange: 1.1, // the leap bites if the player is this close during it
-    damage: 15,
-    attackCooldown: 1.1,
-    calmDuration: 4, // seconds wolves leave the player alone after waking up
-    furColor: 0x8e8fa3,
-    bellyColor: 0xd9d4e0,
-    noseColor: 0x2a2320,
-    eyeColor: 0xffc145,
-    health: 4, // a full sword combo (1 + 1 + 2) takes a wolf down
-    hurtDuration: 0.35, // stagger after a sword hit: interrupts any attack
-    knockbackSpeed: 7, // initial push speed when struck, world units per second
-    knockbackDamping: 8,
-    flashDuration: 0.09, // seconds the wolf turns white when struck
-    dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
-    respawnDelay: 12, // seconds before a slain wolf is replaced elsewhere on the planet
-    peltDrop: [1, 2] as const, // min and max pelts dropped by a slain wolf
-    howlChance: 0.12, // chance that a wolf stopping while roaming howls
+  /**
+   * Enemies, all driven by the same AI: wander → (player close) → chase → (in range) → windup → attack → recover.
+   * The windup is the player's cue: stepping away before the attack dodges it. Every kind keeps its chase speed
+   * below the player's maxSpeed, so running away always works. `loot`: [min, max] of each currency dropped
+   * when slain. `callChance`: chance that an enemy stopping while roaming calls out (a wolf howls...).
+   */
+  enemies: {
+    wolf: {
+      spawnClearance: 0.7, // radians kept free of enemies around the player's spawn point
+      colliderRadius: 0.4,
+      wanderSpeed: 1.3,
+      wanderTurnRate: 0.9, // max radians per second while roaming
+      chaseSpeed: 5.2,
+      turnSpeed: 5,
+      acceleration: 6,
+      aggroRadius: 6, // the player gets noticed inside this distance
+      loseRadius: 11, // and lost beyond it
+      attackRange: 1.7, // distance at which the wolf crouches before leaping
+      windupDuration: 0.45, // crouch time: the player's window to dodge
+      lungeSpeed: 9,
+      lungeDuration: 0.22,
+      hitRange: 1.1, // the leap bites if the player is this close during it
+      damage: 15,
+      attackCooldown: 1.1,
+      calmDuration: 4, // seconds enemies leave the player alone after waking up (or arriving through a gateway)
+      health: 4, // a full sword combo (1 + 1 + 2) takes a wolf down
+      hurtDuration: 0.35, // stagger after a sword hit: interrupts any attack
+      knockbackSpeed: 7, // initial push speed when struck, world units per second
+      knockbackDamping: 8,
+      flashDuration: 0.09, // seconds the enemy turns white when struck
+      dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
+      respawnDelay: 12, // seconds before a slain enemy is replaced elsewhere on the planet
+      loot: { pelts: [1, 2] },
+      callChance: 0.12, // howls
+      furColor: 0x8e8fa3,
+      bellyColor: 0xd9d4e0,
+      noseColor: 0x2a2320,
+      eyeColor: 0xffc145,
+    },
+    /** Hulking brute with a spiked club: slow, tough, hits hard after a long, readable windup. */
+    orc: {
+      spawnClearance: 0.8,
+      colliderRadius: 0.55,
+      wanderSpeed: 1,
+      wanderTurnRate: 0.6,
+      chaseSpeed: 4.3,
+      turnSpeed: 3.5,
+      acceleration: 4,
+      aggroRadius: 7,
+      loseRadius: 12,
+      attackRange: 2.1,
+      windupDuration: 0.7, // club raised high
+      lungeSpeed: 4.5,
+      lungeDuration: 0.25,
+      hitRange: 2, // the club reaches far
+      damage: 25,
+      attackCooldown: 1.4,
+      calmDuration: 4,
+      health: 9, // two full combos, or three good spear throws
+      hurtDuration: 0.2,
+      knockbackSpeed: 3, // barely budges
+      knockbackDamping: 9,
+      flashDuration: 0.09,
+      dyingDuration: 1.1,
+      respawnDelay: 20,
+      loot: { gems: [3, 5] },
+      callChance: 0.2, // grumbles a war chant
+      scale: 1.3,
+      skinColor: 0x6f8f4a,
+      clothColor: 0x5a4636,
+      metalColor: 0x8a8f99,
+      tuskColor: 0xf0e6cf,
+      eyeColor: 0xff4a2a,
+      weaponColor: 0x6b4a32,
+    },
+    /** Small, fast and frail, with a rusty dagger: comes in numbers and darts in for quick stabs. */
+    goblin: {
+      spawnClearance: 0.6,
+      colliderRadius: 0.3,
+      wanderSpeed: 1.6,
+      wanderTurnRate: 1.2,
+      chaseSpeed: 6.2,
+      turnSpeed: 7,
+      acceleration: 8,
+      aggroRadius: 6.5,
+      loseRadius: 10,
+      attackRange: 1.4,
+      windupDuration: 0.32,
+      lungeSpeed: 8.5,
+      lungeDuration: 0.2,
+      hitRange: 1,
+      damage: 8,
+      attackCooldown: 0.9,
+      calmDuration: 4,
+      health: 2,
+      hurtDuration: 0.4,
+      knockbackSpeed: 9,
+      knockbackDamping: 7,
+      flashDuration: 0.09,
+      dyingDuration: 0.8,
+      respawnDelay: 9,
+      loot: { gems: [1, 2] },
+      callChance: 0.25, // giggles
+      scale: 0.72,
+      skinColor: 0x9bbf52,
+      clothColor: 0x7a4f3a,
+      metalColor: 0xb7a89a, // rusty blade
+      tuskColor: 0xf0e6cf,
+      eyeColor: 0xffe14a,
+      weaponColor: 0x4a3326,
+    },
   },
-  pelts: {
-    altitude: 0.18, // resting height above the ground
+  /** Loot popped out of slain enemies: it arcs through the air, lands, then slides toward the player once close. */
+  loot: {
+    altitude: { pelts: 0.18, gems: 0.45 }, // resting height above the ground
     popSpeed: 4.5, // initial upward speed when dropped
     scatterSpeed: 1.6, // initial sideways speed when dropped
     gravity: 14,
-    magnetRadius: 2.2, // pelts slide toward the player inside this distance
+    magnetRadius: 2.2, // loot slides toward the player inside this distance
     magnetSpeed: 9,
     pickupDistance: 0.55,
-    color: 0x8e8fa3, // matches the wolves' fur
-    bellyColor: 0xd9d4e0,
+    gemScale: 0.6, // dropped gems are smaller than the floating ones
+    peltColor: 0x8e8fa3, // matches the wolves' fur
+    peltBellyColor: 0xd9d4e0,
   },
   sword: {
     bladeColor: 0xdfe7f2,
@@ -125,7 +293,7 @@ export const GAME_CONFIG = {
     gravity: 3.2, // low gravity: the spear flies almost straight, then dips at the end (~10 units at min power, ~30 at max)
     burial: 0.25, // how deep the tip sinks into the ground on landing
     damage: [1, 4] as const, // a wolf has 4 health: a full-power pass takes it down
-    hitRadius: 0.55, // half-width of the spear's path that pierces wolves
+    hitRadius: 0.55, // half-width of the spear's path that pierces enemies
     shakePerHit: 0.25,
     turnSmoothing: 14, // how fast the spear's axis follows its velocity (smooths bounces off obstacles)
     pickupDistance: 0.7,
@@ -181,12 +349,8 @@ export const GAME_CONFIG = {
     shakeMaxOffset: 0.3, // world units at full trauma
     shakeDecay: 2.8, // trauma lost per second
   },
+  /** Shadows of the sun; the light colors are set per world (`worlds.*.lighting`). */
   lighting: {
-    skyColor: 0xd6defc, // cool fill: shadows read slightly blue, like a photographed clay set
-    groundColor: 0x8c6e5a,
-    hemisphereIntensity: 1.5,
-    sunColor: 0xffe4c8,
-    sunIntensity: 2.4,
     shadowMapSize: 1024,
     shadowExtent: 18,
     shadowRadius: 3, // in shadow-map texels: widens the PCF filter for soft, diffuse shadow edges
@@ -201,7 +365,7 @@ export const GAME_CONFIG = {
     denoiseSamples: 8,
   },
   gems: {
-    count: 15,
+    count: 15, // per planet: overridden by `worlds.*.gems`
     altitude: 0.9,
     pickupDistance: 0.6,
     color: 0xff7eb6,
@@ -215,6 +379,7 @@ export const GAME_CONFIG = {
     count: 1500,
     minDistance: 150,
     maxDistance: 300,
+    // The color depends on the planet: see `worlds.*.starColor`.
   },
   /** Debug panel listing live performance numbers. */
   performancePanel: {
@@ -261,13 +426,7 @@ export const GAME_CONFIG = {
     echoFeedback: 0.42,
     echoVolume: 0.35,
     echoCutoff: 2000, // Hz; each repeat gets darker
-    /** Pad chords in MIDI notes, looped; the melody picks among their tones. */
-    chords: [
-      [53, 57, 60, 64], // Fmaj7
-      [48, 55, 59, 64], // Cmaj7
-      [45, 52, 55, 60], // Am7
-      [43, 50, 55, 59], // G
-    ] as const,
+    // The pad chords depend on the planet: see `worlds.*.chords`.
   },
   /**
    * Sound effects synthesized live with the Web Audio API (no audio file); the SoundDirector decides
@@ -289,7 +448,7 @@ export const GAME_CONFIG = {
     muffleDistance: 22, // sounds this far away are fully low-passed
     audibleThreshold: 0.03, // a sound quieter than this is not played at all
     panWidth: 0.75, // stereo width of the sounds placed around the listener
-    wolfVoiceRest: 3, // seconds a wolf stays silent after a bark, growl, snarl or howl
+    voiceRest: 3, // seconds an enemy stays silent after a call (bark, growl, roar, cackle...)
     howlAnswerChance: 0.5, // a wolf far away answers a howl
     howlAnswerDelay: [1.2, 3.2] as const,
     gemStreakWindow: 2.5, // gems picked within this many seconds of each other climb the scale
@@ -316,6 +475,22 @@ export const GAME_CONFIG = {
       whimper: { volume: 0.55, spread: 0.1 },
       poof: { volume: 0.45, spread: 0.15 },
       howl: { volume: 0.5, cooldown: 14, fatigue: 0.8, spread: 0.06, reach: 30 }, // carries across the planet
+      roar: { volume: 0.65, chance: 0.8, cooldown: 2, fatigue: 0.5, spread: 0.06, reach: 12 }, // an orc spots the player
+      heave: { volume: 0.55, chance: 0.7, cooldown: 1.2, fatigue: 0.6, spread: 0.08 }, // raising its club
+      bellow: { volume: 0.6, chance: 0.6, cooldown: 1, fatigue: 0.5, spread: 0.08 }, // swinging it down
+      chant: { volume: 0.45, cooldown: 12, fatigue: 0.8, spread: 0.06, reach: 20 }, // grumbling while roaming
+      clubHit: { volume: 0.8, spread: 0.08 },
+      orcHurt: { volume: 0.6, chance: 0.85, cooldown: 0.2, fatigue: 0.3, spread: 0.08 },
+      orcDeath: { volume: 0.65, spread: 0.06 },
+      cackle: { volume: 0.55, chance: 0.75, cooldown: 1.2, fatigue: 0.5, spread: 0.1 }, // a goblin spots the player
+      hiss: { volume: 0.5, chance: 0.6, cooldown: 0.8, fatigue: 0.6, spread: 0.1 }, // crouching before the stab
+      screech: { volume: 0.5, chance: 0.55, cooldown: 0.7, fatigue: 0.5, spread: 0.1 }, // darting in
+      giggle: { volume: 0.4, cooldown: 8, fatigue: 0.8, spread: 0.1, reach: 18 },
+      stab: { volume: 0.75, spread: 0.1 },
+      goblinHurt: { volume: 0.55, chance: 0.85, cooldown: 0.15, fatigue: 0.3, spread: 0.12 },
+      goblinDeath: { volume: 0.55, spread: 0.1 },
+      warp: { volume: 0.8 }, // pulled into a gateway
+      arrive: { volume: 0.7 }, // thrown out of the gateway on the other side
       greet: { volume: 0.55, spread: 0.05, cooldown: 25 }, // the merchant, when the player comes to trade
       talk: { volume: 0.5, spread: 0.05, cooldown: 0.6 }, // opening the merchant's stall
       thanks: { volume: 0.55, spread: 0.05 },

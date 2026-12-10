@@ -1,57 +1,101 @@
 import * as THREE from "three";
-import { GAME_CONFIG } from "@/config/game.config";
-import type { WolfAction } from "@/game/events/GameEvents";
+import type { GAME_CONFIG } from "@/config/game.config";
+import type { EnemyAction, EnemyKind } from "@/game/events/GameEvents";
 import { projectOnTangent, pushOutOfCircle, pushOutOfCircles, turnTowards, walkOnSphere, type Circle } from "@/math/sphere";
-import { WolfRig, type WolfParts } from "./WolfRig";
 
-/** What a wolf hunts. */
+/** Tuning of an enemy kind (`GAME_CONFIG.enemies.*`): every kind shares the same AI, with its own numbers. */
+export type EnemySettings = Pick<
+  (typeof GAME_CONFIG.enemies)[EnemyKind],
+  | "spawnClearance"
+  | "colliderRadius"
+  | "wanderSpeed"
+  | "wanderTurnRate"
+  | "chaseSpeed"
+  | "turnSpeed"
+  | "acceleration"
+  | "aggroRadius"
+  | "loseRadius"
+  | "attackRange"
+  | "windupDuration"
+  | "lungeSpeed"
+  | "lungeDuration"
+  | "hitRange"
+  | "damage"
+  | "attackCooldown"
+  | "calmDuration"
+  | "health"
+  | "hurtDuration"
+  | "knockbackSpeed"
+  | "knockbackDamping"
+  | "flashDuration"
+  | "dyingDuration"
+  | "respawnDelay"
+  | "callChance"
+>;
+
+/** What an enemy hunts. */
 export interface Prey {
   readonly position: THREE.Vector3;
   readonly colliderRadius: number;
-  /** Sleeping prey is left alone. */
+  /** Sleeping prey (or prey going through a gateway) is left alone. */
   readonly asleep: boolean;
-  /** Bite reaction (knock-back, flinch). Damage itself goes through events. */
+  /** Hit reaction (knock-back, flinch). Damage itself goes through events. */
   takeHit(from: THREE.Vector3): void;
 }
 
-/** Ground the wolves roam on. */
-export interface WolfTerrain {
+/** Ground the enemies roam on. */
+export interface EnemyTerrain {
   readonly radius: number;
   readonly obstacles: readonly Circle[];
 }
 
+/** The animated model of an enemy (WolfRig, GreenskinRig...). */
+export interface EnemyRig {
+  readonly root: THREE.Object3D;
+  /** Struck: white flash and a recoil. */
+  hurt(flashDuration: number): void;
+  /** Death animation progress, 0 (alive) to 1 (vanished). */
+  setDeath(progress: number): void;
+  /**
+   * @param run normalized running intensity, 0 (idle) to 1 (full chase)
+   * @param windup about to attack (a wolf crouches, an orc raises its club)
+   * @param attack attacking (leap, swing, stab)
+   * @param alert hunting
+   */
+  animate(dt: number, run: number, speed: number, windup: boolean, attack: boolean, alert: boolean): void;
+}
+
 /**
  * wander → (prey close) → chase → (in range) → windup → lunge → recover → chase or wander.
- * The windup is the player's cue: running away before the leap dodges the bite.
- * A sword hit interrupts any state: hurt (stagger) → chase, or dying at 0 health.
+ * The windup is the player's cue: running away before the lunge dodges the attack.
+ * A weapon hit interrupts any state: hurt (stagger) → chase, or dying at 0 health.
  */
-type WolfState = "wander" | "chase" | "windup" | "lunge" | "recover" | "hurt" | "dying";
+type EnemyState = "wander" | "chase" | "windup" | "lunge" | "recover" | "hurt" | "dying";
 
-/** What happened during an update: an audible action, or a bite that landed. */
-export type WolfCue = WolfAction | "bite";
+/** What happened during an update: an audible action, or an attack that landed (`strike`). */
+export type EnemyCue = EnemyAction | "strike";
 
-/** A wolf roaming the planet; hunts the prey when it comes too close. */
-export class Wolf {
+/** An enemy roaming the planet; hunts the prey when it comes too close. */
+export class Enemy {
   readonly object = new THREE.Group();
   /** Position on the sphere surface (world space). */
   readonly position = new THREE.Vector3();
   /** Unit heading, always tangent to the sphere. */
   readonly forward = new THREE.Vector3();
 
-  private state: WolfState = "wander";
+  private state: EnemyState = "wander";
   /** Time left in the current state (or wander leg). */
   private timer = 0;
   private speed = 0;
-  /** Wander leg: constant turn rate, or a pause to sniff around. */
+  /** Wander leg: constant turn rate, or a pause to look around. */
   private turnRate = 0;
   private pausing = false;
-  /** Seconds left before the wolf may hunt again (after the prey slept). */
+  /** Seconds left before the enemy may hunt again (after the prey slept). */
   private calm = 0;
-  private hasBitten = false;
+  private hasStruck = false;
   private health: number;
   /** Tangent push received when struck, fading over time. */
   private readonly impulse = new THREE.Vector3();
-  private readonly rig: WolfRig;
   private readonly preyCircle = { position: new THREE.Vector3(), radius: 0 };
 
   private readonly up = new THREE.Vector3();
@@ -61,16 +105,16 @@ export class Wolf {
   private readonly basis = new THREE.Matrix4();
 
   constructor(
-    /** Tells the wolves apart (each one has its own voice). */
+    readonly kind: EnemyKind,
+    /** Tells the enemies apart (each one has its own voice). */
     readonly id: number,
     direction: THREE.Vector3,
-    parts: WolfParts,
-    private readonly terrain: WolfTerrain,
-    private readonly config = GAME_CONFIG.wolves,
+    private readonly rig: EnemyRig,
+    private readonly terrain: EnemyTerrain,
+    readonly config: EnemySettings,
   ) {
     this.health = config.health;
-    this.rig = new WolfRig(parts);
-    this.object.add(this.rig.root);
+    this.object.add(rig.root);
     this.position.copy(direction).setLength(terrain.radius);
     this.up.copy(this.position).normalize();
     projectOnTangent(this.forward.randomDirection(), this.up).normalize();
@@ -82,7 +126,7 @@ export class Wolf {
     return this.state !== "dying";
   }
 
-  /** The death animation is over: the wolf can be removed. */
+  /** The death animation is over: the enemy can be removed. */
   get vanished(): boolean {
     return this.state === "dying" && this.timer <= 0;
   }
@@ -103,8 +147,8 @@ export class Wolf {
     return killed;
   }
 
-  /** Advances the AI, movement and animation. Returns what the wolf did this frame, if anything. */
-  update(dt: number, prey: Prey): WolfCue | null {
+  /** Advances the AI, movement and animation. Returns what the enemy did this frame, if anything. */
+  update(dt: number, prey: Prey): EnemyCue | null {
     const { config } = this;
     if (this.state === "dying") return this.updateDying(dt);
     const up = this.up.copy(this.position).normalize();
@@ -114,7 +158,7 @@ export class Wolf {
     this.timer -= dt;
 
     let desiredSpeed = 0;
-    let cue: WolfCue | null = null;
+    let cue: EnemyCue | null = null;
     switch (this.state) {
       case "wander":
         if (hunting && distance < config.aggroRadius) {
@@ -122,7 +166,7 @@ export class Wolf {
           cue = "alert";
           break;
         }
-        if (this.timer <= 0 && this.pickWanderLeg()) cue = "howl";
+        if (this.timer <= 0 && this.pickWanderLeg()) cue = "call";
         this.forward.applyAxisAngle(up, this.turnRate * dt);
         desiredSpeed = this.pausing ? 0 : config.wanderSpeed;
         break;
@@ -134,7 +178,7 @@ export class Wolf {
         this.face(prey.position, up, dt);
         if (distance < config.attackRange) {
           this.enter("windup", config.windupDuration);
-          cue = "crouch";
+          cue = "windup";
         } else desiredSpeed = config.chaseSpeed;
         break;
       case "windup":
@@ -142,15 +186,15 @@ export class Wolf {
         if (!hunting) this.enter("wander");
         else if (this.timer <= 0) {
           this.enter("lunge", config.lungeDuration);
-          this.hasBitten = false;
-          cue = "lunge";
+          this.hasStruck = false;
+          cue = "attack";
         }
         break;
       case "lunge":
-        // Heading is locked at take-off: a sidestep dodges it.
-        if (!this.hasBitten && hunting && distance < config.hitRange) {
-          this.hasBitten = true;
-          cue = "bite";
+        // Heading is locked when the attack starts: a sidestep dodges it.
+        if (!this.hasStruck && hunting && distance < config.hitRange) {
+          this.hasStruck = true;
+          cue = "strike";
           prey.takeHit(this.position);
         }
         if (this.timer <= 0) this.enter("recover", config.attackCooldown);
@@ -211,18 +255,18 @@ export class Wolf {
     projectOnTangent(this.impulse, up);
   }
 
-  private enter(state: WolfState, duration = 0): void {
+  private enter(state: EnemyState, duration = 0): void {
     this.state = state;
     this.timer = duration;
   }
 
-  /** Returns true when the wolf stops to howl. */
+  /** Returns true when the enemy stops to call out (a wolf howls...). */
   private pickWanderLeg(): boolean {
     const { randFloat, randFloatSpread } = THREE.MathUtils;
     this.pausing = Math.random() < 0.3;
     this.turnRate = this.pausing ? 0 : randFloatSpread(2 * this.config.wanderTurnRate);
     this.timer = this.pausing ? randFloat(1, 2.5) : randFloat(1.5, 4);
-    return this.pausing && Math.random() < this.config.howlChance;
+    return this.pausing && Math.random() < this.config.callChance;
   }
 
   private face(target: THREE.Vector3, up: THREE.Vector3, dt: number): void {

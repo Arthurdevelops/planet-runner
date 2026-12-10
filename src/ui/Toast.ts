@@ -1,9 +1,23 @@
 import type { Disposable } from "@/core/types";
-import type { GameEventBus } from "@/game/events/GameEvents";
+import { GAME_CONFIG } from "@/config/game.config";
+import type { EnemyKind, GameEventBus, WorldId } from "@/game/events/GameEvents";
 import { ITEMS } from "@/game/items/catalog";
 import { el } from "./dom";
 
 const VISIBLE_MS = 1800;
+/** Arrivals stay on screen a little longer: the veil is lifting. */
+const ARRIVAL_MS = 3200;
+
+const VICTORIES: Record<EnemyKind, string> = {
+  wolf: "Loup vaincu ! Ramasse sa peau",
+  orc: "Orc terrassé ! Ramasse ses gemmes",
+  goblin: "Gobelin vaincu ! Ramasse ses gemmes",
+};
+
+const ARRIVALS: Record<WorldId, (label: string) => string> = {
+  home: (label) => `De retour sur ${label}`,
+  gloom: (label) => `Bienvenue sur ${label}… Une faille temporelle vous ramènera chez vous`,
+};
 
 /** Short feedback message above the action bar. */
 export class Toast implements Disposable {
@@ -16,8 +30,11 @@ export class Toast implements Disposable {
     this.unsubscribers = [
       events.on("item:purchased", ({ itemId }) => this.show(`Ajouté à l'inventaire : ${ITEMS[itemId].label}`)),
       events.on("placement:blocked", () => this.show("Pas assez de place ici", true)),
-      events.on("wolf:hit", ({ killed }) => {
-        if (killed) this.show("Loup vaincu ! Ramasse sa peau");
+      events.on("enemy:hit", ({ kind, killed }) => {
+        if (killed) this.show(VICTORIES[kind]);
+      }),
+      events.on("world:changed", ({ world, arrived }) => {
+        if (arrived) this.show(ARRIVALS[world](GAME_CONFIG.worlds[world].label), false, ARRIVAL_MS);
       }),
       events.on("sleep:finished", ({ reason }) =>
         this.show(reason === "tent" ? "Nuit réparatrice : santé au maximum" : "Vous reprenez vos esprits…"),
@@ -25,12 +42,12 @@ export class Toast implements Disposable {
     ];
   }
 
-  show(message: string, warning = false): void {
+  show(message: string, warning = false, duration = VISIBLE_MS): void {
     this.root.textContent = message;
     this.root.classList.toggle("toast--warning", warning);
     this.root.classList.add("toast--visible");
     window.clearTimeout(this.hideTimer);
-    this.hideTimer = window.setTimeout(() => this.root.classList.remove("toast--visible"), VISIBLE_MS);
+    this.hideTimer = window.setTimeout(() => this.root.classList.remove("toast--visible"), duration);
   }
 
   dispose(): void {

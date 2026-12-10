@@ -12,6 +12,15 @@ export interface ViewHeading {
   readonly forward: THREE.Vector3;
 }
 
+/** Light colors of a planet (`GAME_CONFIG.worlds.*.lighting`). */
+export interface LightingPalette {
+  readonly skyColor: number;
+  readonly groundColor: number;
+  readonly hemisphereIntensity: number;
+  readonly sunColor: number;
+  readonly sunIntensity: number;
+}
+
 /** Sky light + a sun that follows the anchor so a small shadow map stays sharp anywhere on the sphere. */
 export class Lighting implements Updatable {
   readonly group = new THREE.Group();
@@ -22,11 +31,12 @@ export class Lighting implements Updatable {
   constructor(
     private readonly anchor: LightingAnchor,
     private readonly heading: ViewHeading,
+    palette: LightingPalette,
     config = GAME_CONFIG.lighting,
   ) {
-    this.group.add(new THREE.HemisphereLight(config.skyColor, config.groundColor, config.hemisphereIntensity));
+    this.group.add(new THREE.HemisphereLight(palette.skyColor, palette.groundColor, palette.hemisphereIntensity));
 
-    this.sun = new THREE.DirectionalLight(config.sunColor, config.sunIntensity);
+    this.sun = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
     this.sun.shadow.radius = config.shadowRadius;

@@ -23,6 +23,8 @@ export class Player implements Updatable {
   private anchored = false;
   private speed = 0;
   private sleeping = false;
+  /** Going through a gateway: 0 standing, 1 shrunk into its heart. */
+  private warpAmount = 0;
   /** Tangent push (bite knock-back, sword lunge), fading over time. */
   private readonly impulse = new THREE.Vector3();
   private readonly rig = new CharacterRig();
@@ -63,8 +65,9 @@ export class Player implements Updatable {
     return this.config.colliderRadius;
   }
 
+  /** Out of action: asleep, or going through a gateway. */
   get asleep(): boolean {
-    return this.sleeping;
+    return this.sleeping || this.warpAmount > 0;
   }
 
   /** Puts `object` in the character's arms (null empties them). Movement is unaffected. */
@@ -84,6 +87,18 @@ export class Player implements Updatable {
     this.sleeping = false;
     this.object.visible = true;
     this.rig.setSleeping(false);
+  }
+
+  /**
+   * Going through a gateway: at `amount` 1 the character is shrunk into the opening's heart, `height`
+   * above the ground, spun around. It cannot move while `amount` is above 0.
+   */
+  warp(amount: number, height: number): void {
+    this.warpAmount = amount;
+    const { root } = this.rig;
+    root.scale.setScalar(1 - 0.95 * amount);
+    root.position.y = height * amount;
+    root.rotation.y = amount * Math.PI * 6;
   }
 
   /** Puts a weapon in the right hand, replacing the one held. */
@@ -132,7 +147,7 @@ export class Player implements Updatable {
     const up = this.up.copy(this.position).normalize();
 
     let desiredSpeed = 0;
-    if (this.destination && !this.sleeping) {
+    if (this.destination && !this.asleep) {
       const arc = up.angleTo(this.toTarget.copy(this.destination).normalize()) * radius;
       projectOnTangent(this.toTarget.copy(this.destination).sub(this.position), up);
       if (arc > stopDistance && this.toTarget.lengthSq() > 1e-8) {

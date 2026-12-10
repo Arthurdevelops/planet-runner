@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { easeOutBounce } from "@/math/easing";
+import type { EnemyRig } from "./Enemy";
 
-type WolfConfig = typeof GAME_CONFIG.wolves;
+type WolfConfig = typeof GAME_CONFIG.enemies.wolf;
 
 /** Geometries and materials shared by every wolf of a pack. */
 export interface WolfParts {
@@ -25,7 +26,7 @@ export interface WolfParts {
   readonly tail: THREE.BufferGeometry;
 }
 
-export function createWolfParts(config: WolfConfig = GAME_CONFIG.wolves): WolfParts {
+export function createWolfParts(config: WolfConfig = GAME_CONFIG.enemies.wolf): WolfParts {
   return {
     fur: createClayMaterial({ color: config.furColor }),
     belly: createClayMaterial({ color: config.bellyColor }),
@@ -62,7 +63,7 @@ const TOPPLE_END = 0.35;
 const VANISH_START = 0.7;
 
 /** Procedural clay wolf, about knee-high to the character, with a code-driven trot and attack poses. */
-export class WolfRig {
+export class WolfRig implements EnemyRig {
   readonly root = new THREE.Group();
 
   private readonly body = new THREE.Group();
@@ -156,8 +157,8 @@ export class WolfRig {
 
   /**
    * @param run normalized trotting intensity, 0 (idle) to 1 (full chase)
-   * @param crouch about to leap: low stance, head down
-   * @param leap mid-air: body stretched, legs extended
+   * @param crouch windup, about to leap: low stance, head down
+   * @param leap attack, mid-air: body stretched, legs extended
    * @param alert hunting: ears and tail up, no wagging
    */
   animate(dt: number, run: number, speed: number, crouch: boolean, leap: boolean, alert: boolean): void {

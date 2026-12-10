@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import type { SwingMove } from "@/game/combat/moves";
-import type { GameEventBus, WolfAction } from "@/game/events/GameEvents";
+import type { EnemyAction, EnemyHitCause, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
 import { vendorOf } from "@/game/items/catalog";
 import type { SoundPlayer } from "./SoundEffects";
 import type { SoundId } from "./sounds";
@@ -30,23 +30,39 @@ const SWING_SOUNDS: Readonly<Record<SwingMove, readonly [SoundId, number]>> = {
   spin: ["spinSwing", 1],
 };
 
-/** What a wolf says when it acts. */
-const WOLF_CALLS: Readonly<Record<WolfAction, SoundId>> = {
-  alert: "bark",
-  crouch: "growl",
-  lunge: "snarl",
-  howl: "howl",
+/** What each kind of enemy says when it acts. */
+const CALLS: Readonly<Record<EnemyKind, Readonly<Record<EnemyAction, SoundId>>>> = {
+  wolf: { alert: "bark", windup: "growl", attack: "snarl", call: "howl" },
+  orc: { alert: "roar", windup: "heave", attack: "bellow", call: "chant" },
+  goblin: { alert: "cackle", windup: "hiss", attack: "screech", call: "giggle" },
 };
 
-/** Spread of the wolves' voices around the average pitch: each wolf keeps its own. */
-const WOLF_VOICE_RANGE = 0.22;
+/** Cries of a struck enemy: hurt, then on the killing blow. */
+const CRIES: Readonly<Record<EnemyKind, readonly [SoundId, SoundId]>> = {
+  wolf: ["yelp", "whimper"],
+  orc: ["orcHurt", "orcDeath"],
+  goblin: ["goblinHurt", "goblinDeath"],
+};
+
+/** What the player hears when an enemy's attack lands. */
+const IMPACTS: Readonly<Record<EnemyKind, SoundId>> = {
+  wolf: "bite",
+  orc: "clubHit",
+  goblin: "stab",
+};
+
+const WEAPON_HITS: Readonly<Record<EnemyHitCause, SoundId>> = { strike: "slash", pierce: "pierce" };
+
+/** Spread of the enemies' voices around their kind's average pitch: each one keeps its own. */
+const VOICE_RANGE = 0.22;
 
 /**
  * Turns gameplay events into sound, so the world sounds alive rather than mechanical.
  * Every cue follows its rules from `GAME_CONFIG.sounds.cues`: a chance to be heard at all, a cooldown,
  * and a fatigue that makes a cue played a lot fade into the background for a while (a wolf crouching
- * does not always growl, and less so in the middle of a fight). Each wolf has its own voice, and rests it
- * after a call. A howl may be answered by another wolf far away. Sounds are placed around the listener:
+ * does not always growl, and less so in the middle of a fight). Each enemy has its own voice, and rests it
+ * after a call. A howl may be answered by another wolf far away. Gateways whoosh when they pull the player
+ * in, and shimmer when they throw them out on the other side. Sounds are placed around the listener:
  * quieter and muffled with distance, panned along the camera's right.
  */
 export class SoundDirector implements Updatable, Disposable {
@@ -56,8 +72,8 @@ export class SoundDirector implements Updatable, Disposable {
   /** Recent plays of each cue, halving every `fatigueHalfLife`, as of `wearyAt`. */
   private readonly weariness: Record<SoundId, number>;
   private readonly wearyAt: Record<SoundId, number>;
-  /** Wolf id → time its voice is free again. */
-  private readonly wolfVoices = new Map<number, number>();
+  /** Enemy id → time its voice is free again. */
+  private readonly voices = new Map<number, number>();
   /** Time a far-away wolf answers the last howl, or -1. */
   private answerAt = -1;
   private gemStreak = 0;
@@ -92,15 +108,19 @@ export class SoundDirector implements Updatable, Disposable {
       }),
       events.on("spear:landed", ({ position, blocked }) => this.cue(blocked ? "spearBlocked" : "spearLand", position)),
       events.on("spear:retrieved", () => this.cue("spearPickup", null)),
-      events.on("wolf:acted", ({ id, action, position }) => this.wolfCall(id, action, position)),
-      events.on("wolf:hit", ({ position, killed, cause }) => {
-        this.cue(cause === "strike" ? "slash" : "pierce", position);
-        this.cue(killed ? "whimper" : "yelp", position);
+      events.on("enemy:acted", ({ kind, id, action, position }) => this.enemyCall(kind, id, action, position)),
+      events.on("enemy:hit", ({ kind, position, killed, cause }) => {
+        this.cue(WEAPON_HITS[cause], position);
+        this.cue(CRIES[kind][killed ? 1 : 0], position);
       }),
-      events.on("wolf:killed", ({ position }) => this.cue("poof", position)),
-      events.on("player:hit", ({ from }) => {
-        this.cue("bite", from);
+      events.on("enemy:killed", ({ position }) => this.cue("poof", position)),
+      events.on("player:hit", ({ from, by }) => {
+        this.cue(IMPACTS[by], from);
         this.cue("grunt", null);
+      }),
+      events.on("travel:started", () => this.cue("warp", null)),
+      events.on("world:changed", ({ arrived }) => {
+        if (arrived) this.cue("arrive", null);
       }),
       events.on("merchant:changed", ({ canTrade }) => {
         if (canTrade) this.cue("greet", null);
@@ -165,25 +185,26 @@ export class SoundDirector implements Updatable, Disposable {
     return this.weariness[id] * 0.5 ** ((this.time - this.wearyAt[id]) / this.config.fatigueHalfLife);
   }
 
-  /** A wolf calls only when its voice has rested; howls may get an answer from the distance. */
-  private wolfCall(id: number, action: WolfAction, position: THREE.Vector3): void {
-    if ((this.wolfVoices.get(id) ?? 0) > this.time) return;
+  /** An enemy calls only when its voice has rested; wolf howls may get an answer from the distance. */
+  private enemyCall(kind: EnemyKind, id: number, action: EnemyAction, position: THREE.Vector3): void {
+    if ((this.voices.get(id) ?? 0) > this.time) return;
     // Spread evenly by the golden ratio: neighbouring ids get clearly different voices.
-    const voice = 1 + (((id * 0.618) % 1) - 0.5) * WOLF_VOICE_RANGE;
-    if (!this.cue(WOLF_CALLS[action], position, 1, voice)) return;
+    const voice = 1 + (((id * 0.618) % 1) - 0.5) * VOICE_RANGE;
+    if (!this.cue(CALLS[kind][action], position, 1, voice)) return;
     this.restVoice(id);
-    if (action === "howl" && this.answerAt < 0 && Math.random() < this.config.howlAnswerChance) {
+    const howl = kind === "wolf" && action === "call";
+    if (howl && this.answerAt < 0 && Math.random() < this.config.howlAnswerChance) {
       const [min, max] = this.config.howlAnswerDelay;
       this.answerAt = this.time + THREE.MathUtils.randFloat(min, max);
     }
   }
 
   private restVoice(id: number): void {
-    // Wolves come and go: forget the voices that have long rested.
-    if (this.wolfVoices.size > 32) {
-      for (const [wolf, freeAt] of this.wolfVoices) if (freeAt < this.time) this.wolfVoices.delete(wolf);
+    // Enemies come and go: forget the voices that have long rested.
+    if (this.voices.size > 32) {
+      for (const [enemy, freeAt] of this.voices) if (freeAt < this.time) this.voices.delete(enemy);
     }
-    this.wolfVoices.set(id, this.time + this.config.wolfVoiceRest);
+    this.voices.set(id, this.time + this.config.voiceRest);
   }
 
   /** A wolf beyond sight answers: faint, muffled, from a random side. */

@@ -28,7 +28,7 @@ export interface Thrower {
   lower(): void;
 }
 
-/** What a thrown weapon goes through (the wolf pack); returns how many new targets were hit. */
+/** What a thrown weapon goes through (the horde); returns how many new targets were hit. */
 export interface PierceTarget {
   pierce(pierce: Pierce): number;
 }
@@ -64,7 +64,7 @@ const RELEASE_AHEAD = 0.5;
  * (key or left click) cocks the arm and charges the throw; the longer it is held (up to `chargeDuration`),
  * the farther and harder the spear flies. The charge is reported by "spear:charge-changed" (the UI gauge).
  * On release the throw plays on, and at SWING_PHASES.hit the spear leaves the hand (the inventory
- * keeps it as "away"), flies in a low arc along the character's heading and pierces every wolf
+ * keeps it as "away"), flies in a low arc along the character's heading and pierces every enemy
  * on its way, each one once. An obstacle stops it; it then plants itself into the ground.
  * Walking over the planted spear picks it back up.
  */
