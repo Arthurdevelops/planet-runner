@@ -24,6 +24,7 @@ export class Engine implements Disposable {
   private readonly timer = new THREE.Timer();
   private readonly frame = { dt: 0, elapsed: 0 } satisfies FrameContext;
   private activeScene: GameScene | null = null;
+  private running = false;
   private pixelRatio: number;
   private sampleTime = 0;
   private sampleFrames = 0;
@@ -60,12 +61,17 @@ export class Engine implements Disposable {
     next.resize(this.options.container.clientWidth, this.options.container.clientHeight);
   }
 
+  /** Starts or resumes the frame loop. The time spent stopped is skipped, not simulated. */
   start(): void {
+    if (this.running) return;
+    this.running = true;
     this.timer.reset();
     this.renderer.setAnimationLoop(this.tick);
   }
 
+  /** Stops the frame loop: no update, no render, so no CPU or GPU work. The canvas keeps the last frame. */
   stop(): void {
+    this.running = false;
     this.renderer.setAnimationLoop(null);
   }
 
@@ -88,11 +94,14 @@ export class Engine implements Disposable {
     this.frame.elapsed = this.timer.getElapsed();
     this.adaptResolution(delta);
 
-    const scene = this.activeScene;
-    if (!scene) return;
-    scene.update(this.frame);
-    this.renderer.render(scene.scene, scene.camera);
+    this.activeScene?.update(this.frame);
+    this.render();
   };
+
+  private render(): void {
+    const scene = this.activeScene;
+    if (scene) this.renderer.render(scene.scene, scene.camera);
+  }
 
   /**
    * Steps the pixel ratio down while the average frame rate stays under `minFps`.
@@ -121,5 +130,7 @@ export class Engine implements Disposable {
     const { clientWidth: width, clientHeight: height } = this.options.container;
     this.renderer.setSize(width, height);
     this.activeScene?.resize(width, height);
+    // Resizing clears the canvas: redraw the frozen frame while the loop is stopped.
+    if (!this.running) this.render();
   };
 }

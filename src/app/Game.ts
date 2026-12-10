@@ -6,6 +6,7 @@ import { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable } from "@/core/types";
 import { PlanetScene } from "@/scenes/PlanetScene";
 import { Overlay } from "@/ui/Overlay";
+import { AmbientMusic } from "@/game/audio/AmbientMusic";
 import type { GameEvents } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
 import { HealthState } from "@/game/state/HealthState";
@@ -30,6 +31,9 @@ export class Game implements Disposable {
   private readonly health: HealthState;
   private readonly shop: Shop;
   private readonly overlay: Overlay;
+  private readonly music: AmbientMusic;
+  private readonly unsubscribe: () => void;
+  private paused = false;
 
   constructor(mounts: GameMounts) {
     this.engine = new Engine({ container: mounts.viewport, ...GAME_CONFIG.engine });
@@ -40,6 +44,11 @@ export class Game implements Disposable {
     this.health = new HealthState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard);
+    this.music = new AmbientMusic(this.events);
+    this.unsubscribe = this.events.on("pause:requested", ({ paused }) => this.setPaused(paused));
+    // Audio may only start after a user gesture; unlock() is a no-op once the music plays.
+    window.addEventListener("pointerdown", this.unlockAudio);
+    window.addEventListener("keydown", this.unlockAudio);
   }
 
   start(): void {
@@ -55,6 +64,10 @@ export class Game implements Disposable {
   }
 
   dispose(): void {
+    window.removeEventListener("pointerdown", this.unlockAudio);
+    window.removeEventListener("keydown", this.unlockAudio);
+    this.unsubscribe();
+    this.music.dispose();
     this.engine.dispose();
     this.overlay.dispose();
     this.shop.dispose();
@@ -65,4 +78,23 @@ export class Game implements Disposable {
     this.pointer.dispose();
     this.events.clear();
   }
+
+  /**
+   * Pausing stops the frame loop (the frozen frame stays on screen) and mutes every shortcut
+   * but the pause key, so no gameplay action can run between two frames.
+   */
+  private setPaused(paused: boolean): void {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    if (paused) {
+      this.engine.stop();
+      this.keyboard.lock([GAME_CONFIG.controls.close, GAME_CONFIG.controls.music]);
+    } else {
+      this.keyboard.unlock();
+      this.engine.start();
+    }
+    this.events.emit("pause:changed", { paused });
+  }
+
+  private readonly unlockAudio = (): void => this.music.unlock();
 }

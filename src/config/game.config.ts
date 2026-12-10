@@ -7,9 +7,7 @@ export const GAME_CONFIG = {
     maxDelta: 0.05, // seconds; clamps huge frames (tab switch, breakpoint)
   },
   world: {
-    background: 0x0b1026,
-    fogNear: 25,
-    fogFar: 55,
+    background: 0x0b1026, // also the fog color; the fog range depends on the camera view
   },
   /** Shared "modeling clay" look applied by createClayMaterial. */
   clay: {
@@ -124,10 +122,17 @@ export const GAME_CONFIG = {
     fov: 55,
     near: 0.1,
     far: 500,
-    height: 11,
-    distance: 8,
-    lookAhead: 2,
     smoothing: 6,
+    viewSmoothing: 2.5, // how fast the framing and fog ease toward a newly selected view
+    /**
+     * Views cycled with `controls.view`, in key order; the first one is active at start.
+     * Height and distance place the camera above and behind the player; the fog range moves
+     * with them so the far view still shows the whole planet, with a light haze on its rim.
+     */
+    views: {
+      close: { height: 11, distance: 8, lookAhead: 2, fogNear: 25, fogFar: 55 },
+      far: { height: 30, distance: 10, lookAhead: 0, fogNear: 40, fogFar: 80 },
+    },
     shakeMaxOffset: 0.3, // world units at full trauma
     shakeDecay: 2.8, // trauma lost per second
   },
@@ -174,7 +179,40 @@ export const GAME_CONFIG = {
     stow: "r",
     sleep: "f",
     attack: "Space", // physical code, like the digits; a left click attacks too
-    close: "Escape",
+    view: "v", // switches between the camera views
+    music: "m", // mutes or unmutes the music
+    close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
+  },
+  /**
+   * Ambient music generated live with the Web Audio API (no audio file): soft pad chords
+   * and sparse piano-like notes with echoes. A handful of oscillators at a time, so its CPU
+   * cost is negligible; when muted the audio thread is suspended altogether.
+   */
+  music: {
+    volume: 0.6, // master gain
+    pausedVolume: 0.35, // share of the volume kept while the game is paused
+    fadeTime: 1.5, // seconds of every volume change (start, mute, pause)
+    step: 1.1, // seconds between two melody steps
+    stepsPerChord: 8,
+    noteChance: 0.32, // probability of a melody note on each step
+    restChance: 0.25, // probability that a whole chord passes without melody, to let the music breathe
+    noteVolume: 0.12,
+    noteDecay: 3.2, // seconds for a melody note to fade out
+    melodyRange: [62, 81] as const, // MIDI notes
+    padVolume: 0.035, // per chord tone
+    padAttack: 3, // seconds of fade in, and of crossfade into the next chord
+    padCutoff: 800, // Hz; low-pass that keeps the pads soft
+    echoDelays: [0.43, 0.61] as const, // seconds; one echo panned left, one right
+    echoFeedback: 0.42,
+    echoVolume: 0.35,
+    echoCutoff: 2000, // Hz; each repeat gets darker
+    /** Pad chords in MIDI notes, looped; the melody picks among their tones. */
+    chords: [
+      [53, 57, 60, 64], // Fmaj7
+      [48, 55, 59, 64], // Cmaj7
+      [45, 52, 55, 60], // Am7
+      [43, 50, 55, 59], // G
+    ] as const,
   },
   /**
    * Buyable items; key order is the display order in the shop.

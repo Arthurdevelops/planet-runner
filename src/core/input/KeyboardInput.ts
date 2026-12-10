@@ -8,6 +8,7 @@ import type { Disposable } from "../types";
  */
 export class KeyboardInput implements Disposable {
   private readonly presses = new EventBus<Record<string, undefined>>();
+  private allowed: ReadonlySet<string> | null = null;
 
   constructor(private readonly target: Window = window) {
     target.addEventListener("keydown", this.handleKeyDown);
@@ -18,6 +19,15 @@ export class KeyboardInput implements Disposable {
     return this.presses.on(normalize(key), handler);
   }
 
+  /** Until `unlock()`, only presses of the `allowed` keys are dispatched (e.g. the resume key of a pause menu). */
+  lock(allowed: readonly string[]): void {
+    this.allowed = new Set(allowed.map(normalize));
+  }
+
+  unlock(): void {
+    this.allowed = null;
+  }
+
   dispose(): void {
     this.target.removeEventListener("keydown", this.handleKeyDown);
     this.presses.clear();
@@ -26,9 +36,14 @@ export class KeyboardInput implements Disposable {
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]")) return;
-    this.presses.emit(normalize(event.key), undefined);
-    if (event.code !== event.key) this.presses.emit(event.code, undefined);
+    this.dispatch(normalize(event.key));
+    if (event.code !== event.key) this.dispatch(event.code);
   };
+
+  private dispatch(key: string): void {
+    if (this.allowed && !this.allowed.has(key)) return;
+    this.presses.emit(key, undefined);
+  }
 }
 
 function normalize(key: string): string {
