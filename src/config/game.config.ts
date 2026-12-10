@@ -57,7 +57,7 @@ export const GAME_CONFIG = {
       },
       starColor: 0xff9f8f,
       gems: 8,
-      enemies: { orc: 3, goblin: 5 },
+      enemies: { orc: 3, goblin: 5, warg: 2, warlord: 1, troll: 1, golem: 1 },
       merchant: false,
       gateway: { kind: "rift", angle: 0.3, destination: "home" },
       chords: [
@@ -133,10 +133,55 @@ export const GAME_CONFIG = {
     faintRecovery: 50, // health on waking up after fainting
   },
   /**
+   * Magic: the mana pool fills up over time (`regen` per second) and with every enemy slain (`enemies.*.mana`);
+   * casting the spell in the spell slot spends its `cost`.
+   */
+  mana: {
+    max: 100,
+    regen: 3,
+  },
+  /**
+   * Spells, cast with a right click or `controls.cast`; key order is the order `controls.switchSpell` cycles through,
+   * the first one fills the spell slot of a new game. `cost`: mana spent. `cooldown`: seconds before the next cast.
+   * `castDuration`: seconds of the casting gesture; the spell goes off at `release` of it.
+   */
+  spells: {
+    /** Fireball: flies straight ahead and bursts on the first enemy or obstacle, burning everything around. */
+    fireball: {
+      cost: 20,
+      cooldown: 0.7,
+      castDuration: 0.45,
+      release: 0.4,
+      speed: 15, // world units per second, along the surface
+      range: 22, // bursts by itself beyond this distance
+      height: 1.2, // above the ground
+      hitRadius: 0.4, // half-width of its path that touches an enemy
+      blastRadius: 2.3,
+      damage: 4, // to every enemy caught in the burst: a wolf at once, an orc in three
+      shake: 0.35,
+      maxFireballs: 4, // in the air at once; the oldest one is reused beyond
+      coreColor: 0xfff1b8,
+      flameColor: 0xff7a2a,
+      emberColors: [0xffe27a, 0xffb347, 0xff6b2a, 0xd83a1a],
+    },
+    /** Healing: a warm glow restores health at once. Not cast at full health. */
+    heal: {
+      cost: 30,
+      cooldown: 1.5,
+      castDuration: 0.6,
+      release: 0.45,
+      amount: 35,
+      glowColors: [0x9dffb0, 0xd6ffe0, 0x7ee081, 0xfff1b8],
+    },
+  },
+  /**
    * Enemies, all driven by the same AI: wander → (player close) → chase → (in range) → windup → attack → recover.
    * The windup is the player's cue: stepping away before the attack dodges it. Every kind keeps its chase speed
    * below the player's maxSpeed, so running away always works. `loot`: [min, max] of each currency dropped
-   * when slain. `callChance`: chance that an enemy stopping while roaming calls out (a wolf howls...).
+   * when slain (every kind drops monster orbs). `mana`: mana the player gets back on the killing blow.
+   * `callChance`: chance that an enemy stopping while roaming calls out (a wolf howls...).
+   * `hurtDuration`: stagger after a hit, which interrupts any attack; 0 for the unstoppable kinds, which keep
+   * attacking through the blows (the player has to dodge).
    */
   enemies: {
     wolf: {
@@ -164,8 +209,10 @@ export const GAME_CONFIG = {
       flashDuration: 0.09, // seconds the enemy turns white when struck
       dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
       respawnDelay: 12, // seconds before a slain enemy is replaced elsewhere on the planet
-      loot: { pelts: [1, 2] },
+      loot: { pelts: [1, 2], orbs: [1, 1] },
+      mana: 8,
       callChance: 0.12, // howls
+      scale: 1,
       furColor: 0x8e8fa3,
       bellyColor: 0xd9d4e0,
       noseColor: 0x2a2320,
@@ -197,7 +244,8 @@ export const GAME_CONFIG = {
       flashDuration: 0.09,
       dyingDuration: 1.1,
       respawnDelay: 20,
-      loot: { gems: [3, 5] },
+      loot: { gems: [3, 5], orbs: [1, 2] },
+      mana: 12,
       callChance: 0.2, // grumbles a war chant
       scale: 1.3,
       skinColor: 0x6f8f4a,
@@ -233,7 +281,8 @@ export const GAME_CONFIG = {
       flashDuration: 0.09,
       dyingDuration: 0.8,
       respawnDelay: 9,
-      loot: { gems: [1, 2] },
+      loot: { gems: [1, 2], orbs: [1, 1] },
+      mana: 6,
       callChance: 0.25, // giggles
       scale: 0.72,
       skinColor: 0x9bbf52,
@@ -243,10 +292,157 @@ export const GAME_CONFIG = {
       eyeColor: 0xffe14a,
       weaponColor: 0x4a3326,
     },
+    /** Giant black wolf of Morgrath: faster than any greenskin, leaps from afar and bites hard. */
+    warg: {
+      spawnClearance: 0.8,
+      colliderRadius: 0.55,
+      wanderSpeed: 1.5,
+      wanderTurnRate: 0.9,
+      chaseSpeed: 6.3, // nearly as fast as the player
+      turnSpeed: 5.5,
+      acceleration: 7,
+      aggroRadius: 8,
+      loseRadius: 13,
+      attackRange: 2.3, // crouches farther away than a wolf...
+      windupDuration: 0.4,
+      lungeSpeed: 11, // ...and leaps farther
+      lungeDuration: 0.24,
+      hitRange: 1.4,
+      damage: 22,
+      attackCooldown: 1,
+      calmDuration: 4,
+      health: 7,
+      hurtDuration: 0.25,
+      knockbackSpeed: 5,
+      knockbackDamping: 8,
+      flashDuration: 0.09,
+      dyingDuration: 1,
+      respawnDelay: 18,
+      loot: { gems: [2, 3], orbs: [2, 3] },
+      mana: 12,
+      callChance: 0.15, // howls
+      scale: 1.45,
+      furColor: 0x3a3440,
+      bellyColor: 0x6a6070,
+      noseColor: 0x140f10,
+      eyeColor: 0xff3a2a,
+    },
+    /** Orc chieftain in a horned helmet with a great axe: tougher than an orc, and it barely flinches. */
+    warlord: {
+      spawnClearance: 0.9,
+      colliderRadius: 0.65,
+      wanderSpeed: 1,
+      wanderTurnRate: 0.6,
+      chaseSpeed: 4.8,
+      turnSpeed: 4,
+      acceleration: 5,
+      aggroRadius: 8,
+      loseRadius: 13,
+      attackRange: 2.4,
+      windupDuration: 0.6,
+      lungeSpeed: 6,
+      lungeDuration: 0.28,
+      hitRange: 2.3,
+      damage: 30,
+      attackCooldown: 1.2,
+      calmDuration: 4,
+      health: 16, // four full combos
+      hurtDuration: 0.12,
+      knockbackSpeed: 2,
+      knockbackDamping: 10,
+      flashDuration: 0.09,
+      dyingDuration: 1.3,
+      respawnDelay: 35,
+      loot: { gems: [5, 8], orbs: [3, 4] },
+      mana: 20,
+      callChance: 0.25, // war chant
+      scale: 1.5,
+      skinColor: 0x55703a,
+      clothColor: 0x8a2a2a, // blood-red war cloth
+      metalColor: 0x7a808c,
+      tuskColor: 0xf0e6cf,
+      eyeColor: 0xff2a1a,
+      weaponColor: 0x4a3326,
+    },
+    /** Huge cave troll swinging an uprooted tree: very slow, very tough, devastating blows after a long windup. */
+    troll: {
+      spawnClearance: 0.9,
+      colliderRadius: 0.85,
+      wanderSpeed: 0.8,
+      wanderTurnRate: 0.5,
+      chaseSpeed: 3.8,
+      turnSpeed: 2.8,
+      acceleration: 3,
+      aggroRadius: 7.5,
+      loseRadius: 12,
+      attackRange: 2.9,
+      windupDuration: 0.85, // the tree goes up slowly: plenty of time to step away
+      lungeSpeed: 4,
+      lungeDuration: 0.3,
+      hitRange: 2.8,
+      damage: 35,
+      attackCooldown: 1.6,
+      calmDuration: 4,
+      health: 20,
+      hurtDuration: 0.15,
+      knockbackSpeed: 1.2,
+      knockbackDamping: 10,
+      flashDuration: 0.09,
+      dyingDuration: 1.5,
+      respawnDelay: 45,
+      loot: { gems: [4, 7], orbs: [3, 5] },
+      mana: 25,
+      callChance: 0.2, // grumbles
+      scale: 1.9,
+      skinColor: 0x7d8f96, // grey-blue, mossy hide
+      clothColor: 0x5a4a36,
+      metalColor: 0x8d8a84, // stones stuck in the trunk
+      tuskColor: 0xe8dcc0,
+      eyeColor: 0xffb02a,
+      weaponColor: 0x5c4330,
+    },
+    /**
+     * Stone golem held together by glowing runes: the slowest and toughest of all, never staggered by a blow
+     * (it keeps winding up through the hits), and its two-fisted slam reaches far.
+     */
+    golem: {
+      spawnClearance: 1,
+      colliderRadius: 0.9,
+      wanderSpeed: 0.6,
+      wanderTurnRate: 0.4,
+      chaseSpeed: 3.2,
+      turnSpeed: 2.2,
+      acceleration: 2.5,
+      aggroRadius: 7,
+      loseRadius: 11,
+      attackRange: 2.6,
+      windupDuration: 1, // both fists raised high
+      lungeSpeed: 3,
+      lungeDuration: 0.3,
+      hitRange: 3, // the slam shakes the ground around it
+      damage: 40,
+      attackCooldown: 1.8,
+      calmDuration: 4,
+      health: 24,
+      hurtDuration: 0, // unstoppable
+      knockbackSpeed: 0,
+      knockbackDamping: 10,
+      flashDuration: 0.09,
+      dyingDuration: 1.6,
+      respawnDelay: 60,
+      loot: { gems: [6, 9], orbs: [4, 6] },
+      mana: 30,
+      callChance: 0.15, // rumbles
+      scale: 1.6,
+      stoneColor: 0x8a8494,
+      darkStoneColor: 0x5f5a68,
+      mossColor: 0x6f8f4a,
+      runeColor: 0x6ff3ff, // eyes, core and runes
+    },
   },
   /** Loot popped out of slain enemies: it arcs through the air, lands, then slides toward the player once close. */
   loot: {
-    altitude: { pelts: 0.18, gems: 0.45 }, // resting height above the ground
+    altitude: { pelts: 0.18, gems: 0.45, orbs: 0.55 }, // resting height above the ground
     popSpeed: 4.5, // initial upward speed when dropped
     scatterSpeed: 1.6, // initial sideways speed when dropped
     gravity: 14,
@@ -256,6 +452,9 @@ export const GAME_CONFIG = {
     gemScale: 0.6, // dropped gems are smaller than the floating ones
     peltColor: 0x8e8fa3, // matches the wolves' fur
     peltBellyColor: 0xd9d4e0,
+    orbColor: 0xb46bff, // monster orbs: a glowing violet pearl wrapped in a swirl
+    orbGlowColor: 0x7a2dff,
+    orbSwirlColor: 0xf0d8ff,
   },
   sword: {
     bladeColor: 0xdfe7f2,
@@ -445,6 +644,8 @@ export const GAME_CONFIG = {
     attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
     switchWeapon: "q", // swaps the primary and secondary weapons, like the mouse wheel
     anchor: "x", // held down, the character stays where it stands and only turns toward the cursor (aiming)
+    cast: "c", // casts the spell in the spell slot, like a right click
+    switchSpell: "g", // puts the next spell in the spell slot
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
@@ -541,6 +742,18 @@ export const GAME_CONFIG = {
       stab: { volume: 0.75, spread: 0.1 },
       goblinHurt: { volume: 0.55, chance: 0.85, cooldown: 0.15, fatigue: 0.3, spread: 0.12 },
       goblinDeath: { volume: 0.55, spread: 0.1 },
+      // Wargs, warlords and trolls speak like wolves and orcs, deeper (see VOICES in SoundDirector); golems grind and rumble.
+      rumble: { volume: 0.7, chance: 0.8, cooldown: 2.5, fatigue: 0.5, spread: 0.05, reach: 14 }, // a golem spots the player
+      grind: { volume: 0.6, chance: 0.8, cooldown: 1.5, fatigue: 0.4, spread: 0.06 }, // raising its fists
+      quake: { volume: 0.85, spread: 0.06, reach: 16 }, // its slam shakes the ground
+      crack: { volume: 0.6, chance: 0.85, cooldown: 0.15, fatigue: 0.3, spread: 0.1 }, // struck stone
+      crumble: { volume: 0.75, spread: 0.06, reach: 14 }, // a golem falls apart
+      // Magic.
+      fireballCast: { volume: 0.6, spread: 0.06 },
+      fireballBlast: { volume: 0.85, spread: 0.08, reach: 14 },
+      healCast: { volume: 0.55, spread: 0.03 },
+      fizzle: { volume: 0.45, spread: 0.05, cooldown: 0.25 }, // not enough mana, or nothing to heal
+      spellSwitch: { volume: 0.35, spread: 0.03, cooldown: 0.08 },
       warp: { volume: 0.8 }, // pulled into a gateway
       arrive: { volume: 0.7 }, // thrown out of the gateway on the other side
       greet: { volume: 0.55, spread: 0.05, cooldown: 25 }, // the merchant, when the player comes to trade
@@ -549,6 +762,7 @@ export const GAME_CONFIG = {
       coins: { volume: 0.5, spread: 0.05 },
       gem: { volume: 0.35 },
       pelt: { volume: 0.4, spread: 0.1, cooldown: 0.05 },
+      orb: { volume: 0.4, spread: 0.04, cooldown: 0.04 },
     },
   },
   /**

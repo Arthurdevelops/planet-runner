@@ -25,7 +25,7 @@ interface Shockwave {
 /**
  * Weapon feedback: blade trails (in the fighter's frame), impact sparks on `enemy:hit`,
  * a puff of smoke when a slain enemy vanishes (`enemy:killed`), a shockwave for ground slams
- * and a puff of dust where a thrown spear lands.
+ * (the overhead finisher, and a golem's two-fisted slam: `enemy:acted`) and a puff of dust where a thrown spear lands.
  */
 export class CombatEffects implements Updatable, Disposable {
   /** World-space effects: particles and shockwaves. */
@@ -82,6 +82,9 @@ export class CombatEffects implements Updatable, Disposable {
     this.unsubscribers = [
       events.on("enemy:hit", ({ position, killed }) => this.impact(position, killed)),
       events.on("enemy:killed", ({ position }) => this.vanish(position)),
+      events.on("enemy:acted", ({ kind, action, position }) => {
+        if (kind === "golem" && action === "attack") this.slam(position);
+      }),
     ];
   }
 

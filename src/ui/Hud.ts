@@ -1,14 +1,15 @@
 import type { Disposable } from "@/core/types";
 import type { Currency, GameEventBus } from "@/game/events/GameEvents";
 import { el, icon } from "./dom";
-import { GEM_ICON, PELT_ICON } from "./icons";
+import { GEM_ICON, ORB_ICON, PELT_ICON } from "./icons";
 
 const COUNTERS: Record<Currency, { icon: string; label: string }> = {
   gems: { icon: GEM_ICON, label: "gemmes" },
   pelts: { icon: PELT_ICON, label: "peaux" },
+  orbs: { icon: ORB_ICON, label: "orbes" },
 };
 
-/** Wallet counters (gems, pelts). Reads game state only through events, never by reaching into entities. */
+/** Wallet counters (gems, pelts, monster orbs). Reads game state only through events, never by reaching into entities. */
 export class Hud implements Disposable {
   private readonly root = el("div", "hud");
   private readonly counters = new Map<Currency, { root: HTMLElement; value: HTMLElement; amount: number }>();

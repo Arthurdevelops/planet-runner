@@ -30,28 +30,55 @@ const SWING_SOUNDS: Readonly<Record<SwingMove, readonly [SoundId, number]>> = {
   spin: ["spinSwing", 1],
 };
 
-/** What each kind of enemy says when it acts. */
+const WOLF_CALLS = { alert: "bark", windup: "growl", attack: "snarl", call: "howl" } as const;
+const ORC_CALLS = { alert: "roar", windup: "heave", attack: "bellow", call: "chant" } as const;
+
+/** What each kind of enemy says when it acts. Wargs speak like wolves, warlords and trolls like orcs (see VOICES). */
 const CALLS: Readonly<Record<EnemyKind, Readonly<Record<EnemyAction, SoundId>>>> = {
-  wolf: { alert: "bark", windup: "growl", attack: "snarl", call: "howl" },
-  orc: { alert: "roar", windup: "heave", attack: "bellow", call: "chant" },
+  wolf: WOLF_CALLS,
+  warg: WOLF_CALLS,
+  orc: ORC_CALLS,
+  warlord: ORC_CALLS,
+  troll: ORC_CALLS,
   goblin: { alert: "cackle", windup: "hiss", attack: "screech", call: "giggle" },
+  golem: { alert: "rumble", windup: "grind", attack: "quake", call: "rumble" },
 };
 
 /** Cries of a struck enemy: hurt, then on the killing blow. */
 const CRIES: Readonly<Record<EnemyKind, readonly [SoundId, SoundId]>> = {
   wolf: ["yelp", "whimper"],
+  warg: ["yelp", "whimper"],
   orc: ["orcHurt", "orcDeath"],
+  warlord: ["orcHurt", "orcDeath"],
+  troll: ["orcHurt", "orcDeath"],
   goblin: ["goblinHurt", "goblinDeath"],
+  golem: ["crack", "crumble"],
 };
 
 /** What the player hears when an enemy's attack lands. */
 const IMPACTS: Readonly<Record<EnemyKind, SoundId>> = {
   wolf: "bite",
+  warg: "bite",
   orc: "clubHit",
+  warlord: "slash",
+  troll: "clubHit",
   goblin: "stab",
+  golem: "clubHit",
 };
 
-const WEAPON_HITS: Readonly<Record<EnemyHitCause, SoundId>> = { strike: "slash", pierce: "pierce" };
+/** Average pitch of each kind's voice and blows: the bigger the creature, the deeper. */
+const VOICES: Readonly<Record<EnemyKind, number>> = {
+  wolf: 1,
+  warg: 0.72,
+  orc: 1,
+  warlord: 0.85,
+  troll: 0.62,
+  goblin: 1,
+  golem: 1,
+};
+
+/** Sound of a weapon meeting an enemy; a fireball's burst is heard on its own (`fireball:exploded`). */
+const WEAPON_HITS: Readonly<Record<EnemyHitCause, SoundId | null>> = { strike: "slash", pierce: "pierce", blast: null };
 
 /** Spread of the enemies' voices around their kind's average pitch: each one keeps its own. */
 const VOICE_RANGE = 0.22;
@@ -114,14 +141,19 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("outfit:changed", () => this.cue("dress", null)),
       events.on("enemy:acted", ({ kind, id, action, position }) => this.enemyCall(kind, id, action, position)),
       events.on("enemy:hit", ({ kind, position, killed, cause }) => {
-        this.cue(WEAPON_HITS[cause], position);
-        this.cue(CRIES[kind][killed ? 1 : 0], position);
+        const hit = WEAPON_HITS[cause];
+        if (hit) this.cue(hit, position);
+        this.cue(CRIES[kind][killed ? 1 : 0], position, 1, VOICES[kind]);
       }),
       events.on("enemy:killed", ({ position }) => this.cue("poof", position)),
       events.on("player:hit", ({ from, by }) => {
-        this.cue(IMPACTS[by], from);
+        this.cue(IMPACTS[by], from, 1, Math.sqrt(VOICES[by]));
         this.cue("grunt", null);
       }),
+      events.on("spell:cast", ({ spell }) => this.cue(spell === "heal" ? "healCast" : "fireballCast", null)),
+      events.on("spell:failed", () => this.cue("fizzle", null)),
+      events.on("spell:changed", () => this.cue("spellSwitch", null)),
+      events.on("fireball:exploded", ({ position }) => this.cue("fireballBlast", position)),
       events.on("travel:started", () => this.cue("warp", null)),
       events.on("world:changed", ({ arrived }) => {
         if (arrived) this.cue("arrive", null);
@@ -138,6 +170,7 @@ export class SoundDirector implements Updatable, Disposable {
       }),
       events.on("gem:collected", () => this.onGem()),
       events.on("pelt:collected", () => this.cue("pelt", null)),
+      events.on("orb:collected", () => this.cue("orb", null)),
     ];
   }
 
@@ -193,10 +226,10 @@ export class SoundDirector implements Updatable, Disposable {
   private enemyCall(kind: EnemyKind, id: number, action: EnemyAction, position: THREE.Vector3): void {
     if ((this.voices.get(id) ?? 0) > this.time) return;
     // Spread evenly by the golden ratio: neighbouring ids get clearly different voices.
-    const voice = 1 + (((id * 0.618) % 1) - 0.5) * VOICE_RANGE;
+    const voice = VOICES[kind] * (1 + (((id * 0.618) % 1) - 0.5) * VOICE_RANGE);
     if (!this.cue(CALLS[kind][action], position, 1, voice)) return;
     this.restVoice(id);
-    const howl = kind === "wolf" && action === "call";
+    const howl = CALLS[kind][action] === "howl";
     if (howl && this.answerAt < 0 && Math.random() < this.config.howlAnswerChance) {
       const [min, max] = this.config.howlAnswerDelay;
       this.answerAt = this.time + THREE.MathUtils.randFloat(min, max);

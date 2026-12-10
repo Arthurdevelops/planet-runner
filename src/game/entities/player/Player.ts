@@ -4,6 +4,7 @@ import type { FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, pushOutOfCircles, turnTowards, walkOnSphere } from "@/math/sphere";
 import type { AimMove, SwingMove } from "@/game/combat/moves";
 import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
+import type { CastGesture } from "@/game/magic/spells";
 import type { Planet } from "@/game/world/planet/Planet";
 import { CharacterRig } from "./CharacterRig";
 
@@ -146,6 +147,11 @@ export class Player implements Updatable {
   /** Lowers the arm cocked by `aim` without throwing or shooting. */
   lower(): void {
     this.rig.lower();
+  }
+
+  /** Casts a spell with the free hand (`gesture`), glowing `color`, over `duration` seconds. */
+  cast(gesture: CastGesture, duration: number, color: number): void {
+    if (!this.asleep) this.rig.cast(gesture, duration, color);
   }
 
   /** Bite reaction: pushed away from `from` and a flinch. Health is handled through events. */

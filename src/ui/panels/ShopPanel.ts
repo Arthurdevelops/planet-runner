@@ -26,6 +26,7 @@ export interface ShopPanelOptions {
 const CURRENCY_NAMES: Readonly<Record<Currency, readonly [string, string]>> = {
   gems: ["gemme", "gemmes"],
   pelts: ["peau", "peaux"],
+  orbs: ["orbe", "orbes"],
 };
 
 /**
@@ -38,7 +39,7 @@ export class ShopPanel extends Panel {
   private readonly items: readonly ItemId[];
   private readonly currencies: readonly Currency[];
   private readonly slots = new Map<ItemId, HTMLButtonElement>();
-  private balances: Balances = { gems: 0, pelts: 0 };
+  private balances: Balances = { gems: 0, pelts: 0, orbs: 0 };
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
@@ -53,7 +54,7 @@ export class ShopPanel extends Panel {
   ) {
     super(container, { title, shortcut, onClose });
     this.items = VENDOR_ITEMS[vendor];
-    this.currencies = (["gems", "pelts"] as const).filter((currency) =>
+    this.currencies = (Object.keys(CURRENCY_NAMES) as Currency[]).filter((currency) =>
       this.items.some((id) => ITEMS[id].currency === currency),
     );
     this.footer.append("Les achats rejoignent l'inventaire", keycap(controls.inventory));

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { SWING_PHASES, type ArmMove } from "@/game/combat/moves";
 import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
+import type { CastGesture } from "@/game/magic/spells";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { easeInOutCubic, easeOutCubic } from "@/math/easing";
 
@@ -90,6 +91,14 @@ const SWINGS: Record<ArmMove, { windup: SwordPose; strike: SwordPose; hop: numbe
   },
 };
 
+/** Left-arm angles (pitch, roll) of each casting gesture: thrust straight ahead, or raised high above the head. */
+const CAST_ARM: Readonly<Record<CastGesture, { x: number; z: number }>> = {
+  thrust: { x: -1.6, z: -0.2 },
+  raise: { x: -2.9, z: 0.25 },
+};
+/** Share of a cast spent reaching out; the hand then holds, glowing, and lowers over the rest. */
+const CAST_REACH = 0.35;
+
 /** Left-arm angles (pitch, roll) of a full bowstring pull: the hand comes to the middle of the chest. */
 const PULL_ARM = { x: -1.3, z: -0.9 } as const;
 
@@ -146,6 +155,12 @@ export class CharacterRig {
   /** 0 = standing, 1 = lying on the back; eased like the carry pose. */
   private sleepBlend = 0;
   private flinchTime = 0;
+  /** Casting gesture of the left hand, and its progress (0 to 1). */
+  private castGesture: CastGesture | null = null;
+  private castTime = 0;
+  private castDuration = 1;
+  /** Glow in the left hand while casting. */
+  private readonly castGlow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
 
   constructor(config: CharacterPalette = GAME_CONFIG.character) {
     const skin = createClayMaterial({ color: config.skinColor });
@@ -187,6 +202,13 @@ export class CharacterRig {
     this.body.add(this.carrySocket);
     this.handSocket.position.y = -0.56;
     this.rightArm.add(this.handSocket);
+    this.castGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 16, 12),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.castGlow.position.y = -0.62;
+    this.castGlow.visible = false;
+    this.leftArm.add(this.castGlow);
     this.outfitSockets.head.position.copy(head.position);
     this.outfitSockets.back.position.copy(CAPE_PIVOT);
     this.body.add(this.outfitSockets.head, this.outfitSockets.torso, this.outfitSockets.back);
@@ -273,11 +295,20 @@ export class CharacterRig {
     this.swingMove = null;
   }
 
+  /** Casts a spell with the left hand: `gesture` over `duration` seconds, the hand glowing `color`. */
+  cast(gesture: CastGesture, duration: number, color: number): void {
+    this.castGesture = gesture;
+    this.castDuration = duration;
+    this.castTime = 0;
+    this.castGlow.material.color.setHex(color);
+  }
+
   setSleeping(sleeping: boolean): void {
     this.sleeping = sleeping;
     if (sleeping) {
       this.swingMove = null;
       this.cocked = false;
+      this.castGesture = null;
     }
   }
 
@@ -314,6 +345,15 @@ export class CharacterRig {
     const pull = pose.pull * wield;
     this.leftArm.rotation.x = lerp(this.leftArm.rotation.x, PULL_ARM.x, pull);
     this.leftArm.rotation.z = lerp(this.leftArm.rotation.z, PULL_ARM.z, pull);
+    // Casting overrides everything else the left arm does.
+    const cast = this.updateCast(dt);
+    if (this.castGesture) {
+      const arm = CAST_ARM[this.castGesture];
+      this.leftArm.rotation.x = lerp(this.leftArm.rotation.x, arm.x, cast);
+      this.leftArm.rotation.z = lerp(this.leftArm.rotation.z, arm.z, cast);
+    }
+    this.castGlow.visible = cast > 0.05;
+    this.castGlow.scale.setScalar(cast * (1 + Math.sin(this.castTime * 40) * 0.12));
     const freeSwing = lerp(swing * 0.8, CARRY_ARM_PITCH - swing * 0.08, carry);
     const guardSway = swing * 0.25 * (1 - attack);
     this.rightArm.rotation.set(
@@ -332,6 +372,18 @@ export class CharacterRig {
     this.body.rotation.y = pose.twist * wield * awake;
     // The cape trails behind with the speed and flutters with the stride.
     this.outfitSockets.back.rotation.x = 0.06 + 0.5 * run + Math.sin(this.runPhase * 2) * 0.06 * run;
+  }
+
+  /** Advances the casting gesture; returns how far the left arm is raised into it, 0 to 1. */
+  private updateCast(dt: number): number {
+    if (!this.castGesture) return 0;
+    this.castTime += dt / this.castDuration;
+    if (this.castTime >= 1) {
+      this.castGesture = null;
+      return 0;
+    }
+    const t = this.castTime;
+    return t < CAST_REACH ? easeOutCubic(t / CAST_REACH) : 1 - easeInOutCubic((t - CAST_REACH) / (1 - CAST_REACH));
   }
 
   /** Samples the sword pose of the current swing (or the guard); returns the attack intensity, 0 to 1. */

@@ -12,6 +12,7 @@ import type { GameEvents, WorldId } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
 import { HealthState } from "@/game/state/HealthState";
 import { InventoryState } from "@/game/state/InventoryState";
+import { MagicState } from "@/game/state/MagicState";
 import { WalletState } from "@/game/state/WalletState";
 import { SAVE_VERSION, type SaveData, type WorldSave } from "@/game/save/SaveData";
 import { SaveSlot } from "./SaveSlot";
@@ -36,6 +37,7 @@ export class Game implements Disposable {
   private readonly wallet: WalletState;
   private readonly inventory: InventoryState;
   private readonly health: HealthState;
+  private readonly magic: MagicState;
   private readonly shop: Shop;
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
@@ -56,6 +58,7 @@ export class Game implements Disposable {
     this.wallet = new WalletState(this.events);
     this.inventory = new InventoryState(this.events);
     this.health = new HealthState(this.events);
+    this.magic = new MagicState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
@@ -90,6 +93,7 @@ export class Game implements Disposable {
     this.shop.dispose();
     this.inventory.dispose();
     this.health.dispose();
+    this.magic.dispose();
     this.wallet.dispose();
     this.keyboard.dispose();
     this.pointer.dispose();
@@ -121,6 +125,8 @@ export class Game implements Disposable {
       keyboard: this.keyboard,
       events: this.events,
       inventory: this.inventory,
+      health: this.health,
+      magic: this.magic,
       sounds: this.sounds,
       world,
       saved: this.worlds[world] ?? null,
@@ -151,16 +157,18 @@ export class Game implements Disposable {
       wallet: this.wallet.snapshot(),
       inventory: this.inventory.snapshot(),
       health: this.health.current,
+      magic: this.magic.snapshot(),
       world: this.world,
       worlds: { ...this.worlds, [this.world]: this.scene.snapshot() },
     });
     this.events.emit("save:finished", { saved });
   }
 
-  private restore({ wallet, inventory, health, worlds }: SaveData): void {
+  private restore({ wallet, inventory, health, magic, worlds }: SaveData): void {
     this.wallet.restore(wallet);
     this.inventory.restore(inventory);
     this.health.restore(health);
+    this.magic.restore(magic);
     this.worlds = { ...worlds };
   }
 

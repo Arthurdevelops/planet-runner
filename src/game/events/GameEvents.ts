@@ -3,6 +3,7 @@ import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
 import type { SwingMove } from "../combat/moves";
 import type { CosmeticId, ItemId, Loadout, Outfit, WeaponId, WeaponSlot } from "../items/catalog";
+import type { SpellId } from "../magic/spells";
 
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
 export type SleepReason = "tent" | "faint";
@@ -13,7 +14,7 @@ export type PanelId = "shop" | "merchant" | "inventory";
 /** The planets of the universe, linked by gateways. */
 export type WorldId = keyof typeof GAME_CONFIG.worlds;
 
-/** Every kind of enemy: wolves on the home planet, orcs and goblins on Morgrath. */
+/** Every kind of enemy: wolves on the home planet; orcs, goblins, wargs, warlords, trolls and golems on Morgrath. */
 export type EnemyKind = keyof typeof GAME_CONFIG.enemies;
 
 /**
@@ -23,11 +24,14 @@ export type EnemyKind = keyof typeof GAME_CONFIG.enemies;
  */
 export type EnemyAction = "alert" | "windup" | "attack" | "call";
 
-/** What hurt an enemy: a sword sweep, or a thrown weapon or an arrow passing through. */
-export type EnemyHitCause = "strike" | "pierce";
+/** What hurt an enemy: a sword sweep, a thrown weapon or an arrow passing through, or a fireball's burst. */
+export type EnemyHitCause = "strike" | "pierce" | "blast";
 
-/** Every currency of the wallet: gems (shop) and wolf pelts. */
-export type Currency = "gems" | "pelts";
+/** Every currency of the wallet: gems (shop), wolf pelts, and the monster orbs every slain enemy drops. */
+export type Currency = "gems" | "pelts" | "orbs";
+
+/** Why a spell could not be cast: not enough mana, or nothing to heal. */
+export type SpellFailure = "mana" | "full-health";
 export type Balances = Readonly<Record<Currency, number>>;
 
 /**
@@ -38,6 +42,7 @@ export type Balances = Readonly<Record<Currency, number>>;
 export type GameEvents = {
   "gem:collected": { position: THREE.Vector3 };
   "pelt:collected": { position: THREE.Vector3 };
+  "orb:collected": { position: THREE.Vector3 };
   "wallet:changed": Balances;
   "shop:purchase-requested": { itemId: ItemId };
   "item:purchased": { itemId: ItemId };
@@ -70,13 +75,27 @@ export type GameEvents = {
   /** An enemy's attack landed; `from` is the attacker's position, `by` its kind. */
   "player:hit": { damage: number; from: THREE.Vector3; by: EnemyKind };
   "health:changed": { health: number; max: number };
+  /** Health restored by a spell (HealthState applies it, up to the maximum). */
+  "player:healed": { amount: number };
+  /** Mana pool; emitted when its whole part changes (regeneration), on every gain and every spend. */
+  "mana:changed": { mana: number; max: number };
+  /** The spell now in the spell slot. */
+  "spell:changed": { spell: SpellId };
+  /** The UI asks to put `spell` in the spell slot. */
+  "spell:equip-requested": { spell: SpellId };
+  /** A spell was cast (its mana spent): the next one is possible in `cooldown` seconds. */
+  "spell:cast": { spell: SpellId; cooldown: number };
+  /** The cast was refused: nothing was spent. */
+  "spell:failed": { spell: SpellId; reason: SpellFailure };
+  /** A fireball burst at `position` (on an enemy, an obstacle, or at the end of its range). */
+  "fireball:exploded": { position: THREE.Vector3 };
   /** Health reached 0. */
   "player:fainted": Record<string, never>;
   /** Whether the player stands close enough to a tent to sleep; emitted only when it changes. */
   "sleep:changed": { canSleep: boolean };
   "sleep:started": { reason: SleepReason; duration: number };
   "sleep:finished": { reason: SleepReason };
-  /** A weapon struck an enemy (sword swing or spear pass); `killed` when it was the final blow. */
+  /** A weapon or a spell struck an enemy (sword swing, spear or arrow pass, fireball); `killed` when it was the final blow. */
   "enemy:hit": { kind: EnemyKind; position: THREE.Vector3; killed: boolean; cause: EnemyHitCause };
   /** A slain enemy vanished: it drops `loot` (an amount of each currency) at `position`. */
   "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Balances };

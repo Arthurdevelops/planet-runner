@@ -49,7 +49,7 @@ export interface EnemyTerrain {
   readonly obstacles: readonly Circle[];
 }
 
-/** The animated model of an enemy (WolfRig, GreenskinRig...). */
+/** The animated model of an enemy (WolfRig, GreenskinRig, GolemRig). */
 export interface EnemyRig {
   readonly root: THREE.Object3D;
   /** Struck: white flash and a recoil. */
@@ -131,7 +131,10 @@ export class Enemy {
     return this.state === "dying" && this.timer <= 0;
   }
 
-  /** Weapon hit from `from`: knock-back, flash, stagger. Returns true on the killing blow. */
+  /**
+   * Weapon hit from `from`: knock-back, flash, stagger. Returns true on the killing blow.
+   * An unstoppable kind (`hurtDuration` 0) is not staggered: it keeps attacking, and starts hunting if it was not.
+   */
   strike(damage: number, from: THREE.Vector3): boolean {
     if (!this.alive) return false;
     const { config } = this;
@@ -140,10 +143,12 @@ export class Enemy {
     projectOnTangent(this.impulse.copy(this.position).sub(from), up);
     if (this.impulse.lengthSq() < 1e-8) this.impulse.copy(this.forward).negate();
     this.impulse.setLength(config.knockbackSpeed);
-    this.speed = 0;
     this.rig.hurt(config.flashDuration);
     const killed = this.health <= 0;
-    this.enter(killed ? "dying" : "hurt", killed ? config.dyingDuration : config.hurtDuration);
+    if (killed) this.enter("dying", config.dyingDuration);
+    else if (config.hurtDuration > 0) this.enter("hurt", config.hurtDuration);
+    else if (this.state === "wander") this.enter("chase");
+    if (killed || config.hurtDuration > 0) this.speed = 0;
     return killed;
   }
 

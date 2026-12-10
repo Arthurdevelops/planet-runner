@@ -6,12 +6,14 @@ import type { GameEventBus, PanelId } from "@/game/events/GameEvents";
 import { ActionBar } from "./ActionBar";
 import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
+import { ManaBar } from "./ManaBar";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import { DIGIT_KEYS, type Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
 import { PerformancePanel } from "./PerformancePanel";
 import { ScreenEffects } from "./ScreenEffects";
+import { SpellSlot } from "./SpellSlot";
 import { ThrowGauge } from "./ThrowGauge";
 import { Toast } from "./Toast";
 
@@ -23,7 +25,9 @@ import { Toast } from "./Toast";
 export class Overlay implements Disposable {
   private readonly screenEffects: ScreenEffects;
   private readonly health: HealthBar;
+  private readonly mana: ManaBar;
   private readonly hud: Hud;
+  private readonly spellSlot: SpellSlot;
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
   private readonly panels: Readonly<Record<PanelId, Panel>>;
@@ -47,7 +51,9 @@ export class Overlay implements Disposable {
     // Mounted first so the full-screen layers stay below the HUD.
     this.screenEffects = new ScreenEffects(container, events);
     this.health = new HealthBar(container, events);
+    this.mana = new ManaBar(container, events);
     this.hud = new Hud(container, events);
+    this.spellSlot = new SpellSlot(container, events, controls);
     this.panels = {
       shop: new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop }),
       merchant: new ShopPanel(container, events, close, {
@@ -97,7 +103,9 @@ export class Overlay implements Disposable {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.screenEffects.dispose();
     this.health.dispose();
+    this.mana.dispose();
     this.hud.dispose();
+    this.spellSlot.dispose();
     this.actionBar.dispose();
     this.toast.dispose();
     for (const panel of Object.values(this.panels)) panel.dispose();

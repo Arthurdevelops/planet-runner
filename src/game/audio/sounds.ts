@@ -398,6 +398,70 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
     });
     tone(voice, { frequency: [[0, 120], [0.15, 60]], start: 0.45, decay: 0.15, gain: 0.5 });
   },
+  // Golems: stone grinding on stone, a rumble from deep inside, the ground shaking under the slam.
+  rumble: (voice) => {
+    const length = rand(0.9, 1.3);
+    tone(voice, {
+      type: "sawtooth",
+      frequency: [[0, rand(45, 55)], [length * 0.4, rand(60, 70)], [length, rand(38, 45)]],
+      rough: [rand(12, 18), 0.8],
+      formants: VOWEL_O,
+      q: 2,
+      attack: 0.2,
+      decay: length,
+      gain: 0.9,
+    });
+    noise(voice, { filter: "lowpass", q: 1.5, frequency: 260, rough: [9, 0.9], attack: 0.2, decay: length, gain: 0.6 });
+  },
+  grind: (voice) => {
+    noise(voice, { filter: "bandpass", q: 2.5, frequency: [[0, 500], [0.8, 900]], rough: [26, 0.9], attack: 0.15, decay: 0.7, gain: 0.7 });
+    tone(voice, { type: "sawtooth", frequency: [[0, 60], [0.8, 80]], rough: [20, 0.7], attack: 0.15, decay: 0.7, gain: 0.35 });
+  },
+  quake: (voice) => {
+    tone(voice, { frequency: [[0, 90], [0.6, 28]], attack: 0.003, decay: 0.6, gain: 1 });
+    noise(voice, { filter: "lowpass", frequency: [[0, 1600], [0.5, 120]], attack: 0.003, decay: 0.55, gain: 1 });
+    // Pebbles rattling down after the blow.
+    for (let i = 0; i < 4; i++) {
+      noise(voice, { filter: "bandpass", q: 4, frequency: rand(1500, 3000), start: 0.15 + i * rand(0.05, 0.09), decay: 0.03, gain: 0.25 });
+    }
+  },
+  crack: (voice) => {
+    noise(voice, { filter: "bandpass", q: 3, frequency: rand(1600, 2400), attack: 0.001, decay: 0.05, gain: 0.9 });
+    tone(voice, { frequency: [[0, 160], [0.12, 70]], decay: 0.12, gain: 0.6 });
+  },
+  crumble: (voice) => {
+    tone(voice, { frequency: [[0, 70], [1.1, 30]], rough: [8, 0.6], attack: 0.05, decay: 1.1, gain: 0.8 });
+    noise(voice, { filter: "lowpass", frequency: [[0, 900], [1.2, 200]], rough: [14, 0.8], attack: 0.05, decay: 1.2, gain: 0.8 });
+    for (let i = 0; i < 7; i++) {
+      noise(voice, { filter: "bandpass", q: 3, frequency: rand(700, 2200), start: rand(0.1, 1.2), decay: 0.05, gain: 0.35 });
+    }
+  },
+  // Magic: a crackling whoosh of fire, its burst, a rising shimmer of healing, a dull fizzle, a soft page turn.
+  fireballCast: (voice) => {
+    noise(voice, { filter: "bandpass", q: 1.2, frequency: [[0, 300], [0.35, 1800]], attack: 0.05, decay: 0.35, gain: 0.9 });
+    noise(voice, { filter: "highpass", frequency: 2500, rough: [45, 0.9], attack: 0.05, decay: 0.3, gain: 0.3 }); // crackle
+    tone(voice, { frequency: [[0, 120], [0.3, 220]], attack: 0.05, decay: 0.3, gain: 0.35 });
+  },
+  fireballBlast: (voice) => {
+    tone(voice, { frequency: [[0, 110], [0.5, 35]], attack: 0.003, decay: 0.5, gain: 1 });
+    noise(voice, { filter: "lowpass", frequency: [[0, 3000], [0.6, 250]], attack: 0.003, decay: 0.6, gain: 1 });
+    noise(voice, { filter: "highpass", frequency: 3000, rough: [35, 0.9], start: 0.05, attack: 0.02, decay: 0.5, gain: 0.25 }); // flames
+  },
+  healCast: (voice) => {
+    for (const [frequency, start] of [[784, 0], [988, 0.08], [1175, 0.16], [1568, 0.24]] as const) {
+      tone(voice, { frequency, start, vibrato: [6, 15], attack: 0.02, decay: 0.7, gain: 0.25 });
+      tone(voice, { type: "triangle", frequency: frequency * 2, start, attack: 0.02, decay: 0.4, gain: 0.06 });
+    }
+    noise(voice, { filter: "bandpass", q: 2, frequency: [[0, 2000], [0.8, 6000]], attack: 0.2, decay: 0.6, gain: 0.12 });
+  },
+  fizzle: (voice) => {
+    tone(voice, { type: "triangle", frequency: [[0, 330], [0.25, 180]], attack: 0.01, decay: 0.25, gain: 0.5 });
+    noise(voice, { filter: "bandpass", q: 1.5, frequency: [[0, 1500], [0.25, 500]], decay: 0.2, gain: 0.3 });
+  },
+  spellSwitch: (voice) => {
+    noise(voice, { filter: "bandpass", q: 1, frequency: [[0, 1500], [0.15, 3000]], attack: 0.02, decay: 0.12, gain: 0.3 });
+    tone(voice, { frequency: 1175, start: 0.05, attack: 0.003, decay: 0.3, gain: 0.3 });
+  },
   // Gateways: a rising swirl of wind and a deep hum when pulled in, a glassy shimmer when thrown out.
   warp: (voice) => {
     noise(voice, { filter: "bandpass", q: 2, frequency: [[0, 200], [1.3, 3000]], attack: 0.6, hold: 0.4, decay: 0.4, gain: 1 });
@@ -433,6 +497,12 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
   pelt: (voice) => {
     noise(voice, { filter: "lowpass", frequency: 900, attack: 0.01, decay: 0.12, gain: 0.6 });
     tone(voice, { frequency: [[0, 220], [0.1, 330]], decay: 0.1, gain: 0.3 });
+  },
+  // A monster orb: a hollow, glassy chime with a low hum of the soul inside.
+  orb: (voice) => {
+    tone(voice, { frequency: [[0, 880], [0.4, 900]], vibrato: [7, 25], attack: 0.005, decay: 0.45, gain: 0.45 });
+    tone(voice, { frequency: 1318, start: 0.05, attack: 0.005, decay: 0.35, gain: 0.2 });
+    tone(voice, { type: "triangle", frequency: [[0, 165], [0.3, 220]], attack: 0.02, decay: 0.3, gain: 0.2 });
   },
 };
 

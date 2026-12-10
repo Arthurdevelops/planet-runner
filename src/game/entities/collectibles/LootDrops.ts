@@ -23,14 +23,18 @@ interface Drop {
 }
 
 /** Event emitted when a drop of each currency is picked up. */
-const COLLECTED = { gems: "gem:collected", pelts: "pelt:collected" } as const satisfies Record<Currency, string>;
+const COLLECTED = {
+  gems: "gem:collected",
+  pelts: "pelt:collected",
+  orbs: "orb:collected",
+} as const satisfies Record<Currency, string>;
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /**
- * Loot of slain enemies (`enemy:killed`): wolf pelts, gems dropped by orcs and goblins. Popped out of the body,
- * each drop arcs through the air, lands, then slides toward the player once close. Walking over one
- * emits `pelt:collected` or `gem:collected`, like the other sources of these currencies.
+ * Loot of slain enemies (`enemy:killed`): wolf pelts, gems, and the monster orbs every enemy drops. Popped out of
+ * the body, each drop arcs through the air, lands, then slides toward the player once close. Walking over one
+ * emits `pelt:collected`, `gem:collected` or `orb:collected`, like the other sources of these currencies.
  */
 export class LootDrops implements Updatable, Disposable {
   readonly group = new THREE.Group();
@@ -51,8 +55,9 @@ export class LootDrops implements Updatable, Disposable {
   ) {
     const pelt = createPeltModelFactory(config);
     const gem = createGemModelFactory(config);
-    this.models = { pelts: pelt.create, gems: gem.create };
-    this.resources = [...pelt.resources, ...gem.resources];
+    const orb = createOrbModelFactory(config);
+    this.models = { pelts: pelt.create, gems: gem.create, orbs: orb.create };
+    this.resources = [...pelt.resources, ...gem.resources, ...orb.resources];
     this.unsubscribe = events.on("enemy:killed", ({ position, loot }) => {
       for (const currency of Object.keys(COLLECTED) as Currency[]) {
         for (let i = 0; i < loot[currency]; i++) this.drop(position, currency);
@@ -139,6 +144,36 @@ function createGemModelFactory(config: typeof GAME_CONFIG.loot) {
     return new THREE.Group().add(mesh);
   };
   return { create, resources: [geometry, material] };
+}
+
+/**
+ * Monster orb: a glowing violet pearl inside a tilted swirl ring, with a bright speck of soul at its heart.
+ * Geometries and materials are shared.
+ */
+function createOrbModelFactory(config: typeof GAME_CONFIG.loot) {
+  const pearl = new THREE.SphereGeometry(0.17, 20, 14);
+  const speck = new THREE.SphereGeometry(0.06, 10, 8);
+  const swirl = new THREE.TorusGeometry(0.24, 0.022, 8, 28).rotateX(Math.PI / 2);
+  const shell = createClayMaterial({
+    color: config.orbColor,
+    emissive: config.orbGlowColor,
+    emissiveIntensity: 0.8,
+    roughness: 0.2,
+    clearcoat: 1,
+  });
+  const heart = createClayMaterial({ color: config.orbSwirlColor, emissive: config.orbSwirlColor, emissiveIntensity: 1.2 });
+  const create = (): THREE.Group => {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(pearl, shell);
+    body.castShadow = true;
+    const core = new THREE.Mesh(speck, heart);
+    core.position.set(0.05, 0.06, 0.1); // seen through the pearl's side
+    const ring = new THREE.Mesh(swirl, heart);
+    ring.rotation.set(0.5, 0, 0.35);
+    group.add(body, core, ring);
+    return group;
+  };
+  return { create, resources: [pearl, speck, swirl, shell, heart] };
 }
 
 /** Flat clay hide: body, four leg flaps, a tail and a pale belly stripe. Geometries and materials are shared. */

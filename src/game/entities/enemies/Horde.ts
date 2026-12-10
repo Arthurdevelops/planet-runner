@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
-import type { Pierce, Strike } from "@/game/combat/moves";
+import type { Blast, Pierce, Strike } from "@/game/combat/moves";
 import type { Balances, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
 import { Enemy, type EnemyTerrain, type Prey } from "./Enemy";
 import { createSpecies, type Species } from "./species";
@@ -13,10 +13,10 @@ interface Respawn {
 }
 
 /**
- * Every enemy of a planet, whatever its kind (wolves, orcs, goblins): spawns them away from the prey,
+ * Every enemy of a planet, whatever its kind (wolves, orcs, goblins, golems...): spawns them away from the prey,
  * keeps them from overlapping, emits `player:hit` when an attack lands and `enemy:acted` when an enemy
  * spots the prey, winds up, attacks or calls out (heard by the SoundDirector).
- * Takes sword strikes and spear passes (`enemy:hit`), removes slain enemies once their death animation ends
+ * Takes sword strikes, spear and arrow passes and fireball blasts (`enemy:hit`), removes slain enemies once their death animation ends
  * (`enemy:killed`, with the loot they drop) and replaces them after their kind's `respawnDelay`.
  */
 export class Horde implements Updatable, Disposable {
@@ -103,6 +103,27 @@ export class Horde implements Updatable, Disposable {
     return hits;
   }
 
+  /** Whether a living enemy stands within `radius` of `position` (a fireball touching one bursts). */
+  touches(position: THREE.Vector3, radius: number): boolean {
+    for (const enemy of this.enemies) {
+      if (enemy.alive && enemy.position.distanceTo(position) <= radius + enemy.config.colliderRadius) return true;
+    }
+    return false;
+  }
+
+  /** Applies a burst to every living enemy it reaches; returns how many were hit. */
+  blast({ position, radius, damage }: Blast): number {
+    let hits = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      if (enemy.position.distanceTo(position) > radius + enemy.config.colliderRadius) continue;
+      const killed = enemy.strike(damage, position);
+      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "blast" });
+      hits++;
+    }
+    return hits;
+  }
+
   private spawn(species: Species): void {
     const avoid = this.avoid.copy(this.prey.position).normalize();
     const direction = randomDirectionAwayFrom(avoid, species.config.spawnClearance, this.direction);
@@ -143,5 +164,5 @@ export class Horde implements Updatable, Disposable {
 function rollLoot({ loot }: Species): Balances {
   const roll = (range: readonly [number, number] | undefined) =>
     range ? THREE.MathUtils.randInt(range[0], range[1]) : 0;
-  return { gems: roll(loot.gems), pelts: roll(loot.pelts) };
+  return { gems: roll(loot.gems), pelts: roll(loot.pelts), orbs: roll(loot.orbs) };
 }
