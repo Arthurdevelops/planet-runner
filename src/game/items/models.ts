@@ -1,8 +1,12 @@
 import * as THREE from "three";
+import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import type { ItemId } from "./catalog";
 
-/** A buildable item's visual. Origin sits on the ground, +Y is up and +Z is the front. */
+/**
+ * A buildable item's visual. Placeable items: origin on the ground, +Y up, +Z front.
+ * Weapons: origin in the middle of the grip, blade along +Y.
+ */
 export interface ItemModel {
   readonly object: THREE.Group;
   /** Optional idle animation (flames...). */
@@ -28,6 +32,7 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   campfire: createCampfire,
   tent: createTent,
   chair: createChair,
+  sword: createSword,
 };
 
 function createCampfire(): ItemModel {
@@ -163,5 +168,41 @@ function createChair(): ItemModel {
   }
 
   object.add(seat, back);
+  return { object };
+}
+
+/** Chunky toy sword: rounded blade with a pointed tip, golden guard and pommel, leather grip. */
+function createSword(config = GAME_CONFIG.sword): ItemModel {
+  const object = new THREE.Group();
+  const gold = createClayMaterial({ color: config.guardColor, roughness: 0.35, metalness: 0.4, clearcoat: 0.6 });
+
+  const bladeShape = new THREE.Shape()
+    .moveTo(-0.05, 0)
+    .lineTo(0.05, 0)
+    .lineTo(0.05, 0.58)
+    .lineTo(0, 0.72)
+    .lineTo(-0.05, 0.58)
+    .closePath();
+  const blade = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 3,
+    }).translate(0, 0.13, -0.006),
+    createClayMaterial({ color: config.bladeColor, roughness: 0.28, metalness: 0.55, clearcoat: 1 }),
+  );
+
+  const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.2, 4, 10).rotateZ(Math.PI / 2), gold);
+  guard.position.y = 0.11;
+  const grip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.2, 10),
+    createClayMaterial({ color: config.gripColor, roughness: 0.9 }),
+  );
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), gold);
+  pommel.position.y = -0.12;
+
+  object.add(blade, guard, grip, pommel);
   return { object };
 }

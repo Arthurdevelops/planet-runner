@@ -14,6 +14,7 @@ body {
   --text: #eef2ff;
   --muted: rgba(238, 242, 255, 0.62);
   --gem: #4cc9f0;
+  --pelt: #c9c3d9;
   --danger: #ff8a8a;
   --health: #7ee081;
   --health-low: #ffc145;
@@ -84,12 +85,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- HUD: gem counter ---------- */
+/* ---------- HUD: wallet counters ---------- */
 
 .hud {
   position: absolute;
   top: 64px;
   left: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.counter {
+  --accent: var(--gem);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -101,38 +108,42 @@ body {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 }
 
-.hud__gem svg {
+.counter--pelts {
+  --accent: var(--pelt);
+}
+
+.counter__icon svg {
   display: block;
   width: 20px;
   height: 20px;
-  color: var(--gem);
-  filter: drop-shadow(0 0 6px rgba(76, 201, 240, 0.6));
+  color: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
 }
 
-.hud__value {
+.counter__value {
   font-size: 18px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.hud__label {
+.counter__label {
   font-size: 12px;
   color: var(--muted);
 }
 
-.hud--gain .hud__value {
-  animation: hud-gain 0.35s var(--ease-out);
+.counter--gain .counter__value {
+  animation: counter-gain 0.35s var(--ease-out);
 }
 
-.hud--spend .hud__value {
-  animation: hud-spend 0.35s var(--ease-out);
+.counter--spend .counter__value {
+  animation: counter-spend 0.35s var(--ease-out);
 }
 
-@keyframes hud-gain {
-  40% { transform: scale(1.3); color: var(--gem); }
+@keyframes counter-gain {
+  40% { transform: scale(1.3); color: var(--accent); }
 }
 
-@keyframes hud-spend {
+@keyframes counter-spend {
   40% { transform: scale(0.85); color: #ffd166; }
 }
 
@@ -538,6 +549,26 @@ body {
 
 .slot--held .slot__side {
   visibility: hidden;
+}
+
+.slot__owned {
+  display: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.slot--owned:disabled {
+  opacity: 0.8;
+}
+
+.slot--owned .slot__owned {
+  display: inline;
+}
+
+.slot--owned .price,
+.slot--owned .key {
+  display: none;
 }
 
 .slot--flash {

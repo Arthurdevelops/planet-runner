@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { easeOutBounce } from "@/math/easing";
 
 type WolfConfig = typeof GAME_CONFIG.wolves;
 
@@ -10,6 +11,8 @@ export interface WolfParts {
   readonly belly: THREE.Material;
   readonly nose: THREE.Material;
   readonly eyes: THREE.Material;
+  /** Swapped onto every part for a split second when the wolf is struck. */
+  readonly flash: THREE.Material;
   readonly torso: THREE.BufferGeometry;
   readonly ruff: THREE.BufferGeometry;
   readonly head: THREE.BufferGeometry;
@@ -35,6 +38,7 @@ export function createWolfParts(config: WolfConfig = GAME_CONFIG.wolves): WolfPa
       roughness: 0.25,
       clearcoat: 1,
     }),
+    flash: createClayMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9 }),
     torso: new THREE.CapsuleGeometry(0.2, 0.46, 8, 18).rotateX(Math.PI / 2).scale(1, 0.92, 1),
     ruff: new THREE.SphereGeometry(0.23, 20, 14),
     head: new THREE.SphereGeometry(0.17, 20, 14).scale(1, 0.9, 1.05),
@@ -51,6 +55,11 @@ export function createWolfParts(config: WolfConfig = GAME_CONFIG.wolves): WolfPa
 
 /** Body height of the torso center above the ground. */
 const BODY_HEIGHT = 0.47;
+/** Seconds of the recoil when struck. */
+const RECOIL_DURATION = 0.3;
+/** Fractions of the death animation: toppled over by TOPPLE_END, starts vanishing at VANISH_START. */
+const TOPPLE_END = 0.35;
+const VANISH_START = 0.7;
 
 /** Procedural clay wolf, about knee-high to the character, with a code-driven trot and attack poses. */
 export class WolfRig {
@@ -69,8 +78,15 @@ export class WolfRig {
   private crouchBlend = 0;
   private leapBlend = 0;
   private alertBlend = 0;
+  private recoilTime = 0;
+  private flashTime = 0;
+  /** Death animation progress, 0 (alive) to 1 (vanished). */
+  private death = 0;
+  private readonly meshes: THREE.Mesh[] = [];
+  private readonly materials: THREE.Material[] = [];
+  private readonly eyes: THREE.Mesh[] = [];
 
-  constructor(parts: WolfParts) {
+  constructor(private readonly parts: WolfParts) {
     const torso = new THREE.Mesh(parts.torso, parts.fur);
     const ruff = new THREE.Mesh(parts.ruff, parts.belly);
     ruff.position.set(0, 0.03, 0.24);
@@ -90,6 +106,7 @@ export class WolfRig {
       const eye = new THREE.Mesh(parts.eye, parts.eyes);
       eye.position.set(side * 0.075, 0.04, 0.135);
       this.head.add(ear, eye);
+      this.eyes.push(eye);
     }
     this.body.add(this.head);
 
@@ -117,9 +134,24 @@ export class WolfRig {
 
     this.body.position.y = BODY_HEIGHT;
     this.body.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) child.castShadow = true;
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      this.meshes.push(mesh);
+      this.materials.push(mesh.material as THREE.Material);
     });
     this.root.add(this.body);
+  }
+
+  /** Struck by the sword: white flash and a backward recoil. */
+  hurt(flashDuration: number): void {
+    this.recoilTime = RECOIL_DURATION;
+    this.flashTime = flashDuration;
+  }
+
+  /** Death animation progress, 0 to 1: topples onto its side, eyes shut, then shrinks away. */
+  setDeath(progress: number): void {
+    this.death = progress;
   }
 
   /**
@@ -154,5 +186,33 @@ export class WolfRig {
     const wag = Math.sin(this.wagPhase) * 0.5 * (1 - this.alertBlend) * (1 - run * 0.6);
     this.tail.rotation.x = lerp(-0.55, 0.25, this.alertBlend) - 0.3 * c;
     this.tail.rotation.y = wag;
+
+    // Recoil: head thrown up, body squashed then stretched back.
+    this.recoilTime = Math.max(0, this.recoilTime - dt);
+    const recoil = Math.sin((this.recoilTime / RECOIL_DURATION) * Math.PI);
+    this.body.rotation.x -= 0.35 * recoil;
+    this.head.rotation.x -= 0.5 * recoil;
+    this.body.scale.set(1 + 0.18 * recoil, 1 - 0.2 * recoil, 1 + 0.1 * recoil);
+
+    this.flashTime = Math.max(0, this.flashTime - dt);
+    const flashing = this.flashTime > 0;
+    for (let i = 0; i < this.meshes.length; i++) {
+      this.meshes[i].material = flashing ? this.parts.flash : this.materials[i];
+    }
+
+    this.animateDeath();
+  }
+
+  private animateDeath(): void {
+    const d = this.death;
+    const topple = easeOutBounce(Math.min(1, d / TOPPLE_END));
+    // Rolls onto its side; lifted so the body rests on the ground instead of sinking into it.
+    this.root.rotation.z = topple * Math.PI * 0.5;
+    this.root.position.y = topple * 0.2;
+    for (const leg of this.frontLegs) leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, -0.5, topple);
+    for (const leg of this.backLegs) leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, 0.5, topple);
+    for (const eye of this.eyes) eye.scale.y = 1 - 0.85 * topple;
+    const vanish = Math.max(0, (d - VANISH_START) / (1 - VANISH_START));
+    this.root.scale.setScalar(1 - vanish * vanish);
   }
 }

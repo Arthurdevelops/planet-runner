@@ -23,6 +23,10 @@ export class InventoryState implements Disposable {
     return this.counts[id];
   }
 
+  owns(id: ItemId): boolean {
+    return this.counts[id] > 0 || this.heldItem === id;
+  }
+
   add(id: ItemId): void {
     this.counts[id]++;
     this.publish();

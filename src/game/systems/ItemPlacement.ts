@@ -3,9 +3,10 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
+import { easeOutBack } from "@/math/easing";
 import { projectOnTangent } from "@/math/sphere";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { ITEMS, type ItemId } from "@/game/items/catalog";
+import { isPlaceable, ITEMS, type ItemId, type PlaceableId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
 import type { Obstacle } from "@/game/world/planet/Planet";
 
@@ -38,7 +39,7 @@ interface PlacedItem {
 }
 
 /**
- * Shows the inventory's held item in the carrier's arms, previews where it would land
+ * Shows the inventory's held placeable item in the carrier's arms, previews where it would land
  * (a ring in front of the character, red when blocked) and places it on key press.
  * Placed items become obstacles.
  */
@@ -46,7 +47,7 @@ export class ItemPlacement implements Updatable, Disposable {
   /** Placed items and the footprint preview. */
   readonly group = new THREE.Group();
 
-  private heldId: ItemId | null = null;
+  private heldId: PlaceableId | null = null;
   private heldModel: ItemModel | null = null;
   private canPlace: boolean | null = null;
   private readonly placed: PlacedItem[] = [];
@@ -109,8 +110,9 @@ export class ItemPlacement implements Updatable, Disposable {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
-  /** Syncs the model in the carrier's arms with the inventory's held item. */
-  private hold(id: ItemId | null): void {
+  /** Syncs the model in the carrier's arms with the inventory's held item (weapons are wielded elsewhere). */
+  private hold(held: ItemId | null): void {
+    const id = held && isPlaceable(held) ? held : null;
     if (id === this.heldId) return;
     if (this.heldModel) {
       this.carrier.carry(null);
@@ -173,10 +175,4 @@ export class ItemPlacement implements Updatable, Disposable {
     }
     return true;
   }
-}
-
-function easeOutBack(t: number): number {
-  const overshoot = 1.70158;
-  const u = t - 1;
-  return 1 + (overshoot + 1) * u * u * u + overshoot * u * u;
 }

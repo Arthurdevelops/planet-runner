@@ -22,8 +22,9 @@ export interface WolfTerrain {
 /**
  * wander → (prey close) → chase → (in range) → windup → lunge → recover → chase or wander.
  * The windup is the player's cue: running away before the leap dodges the bite.
+ * A sword hit interrupts any state: hurt (stagger) → chase, or dying at 0 health.
  */
-type WolfState = "wander" | "chase" | "windup" | "lunge" | "recover";
+type WolfState = "wander" | "chase" | "windup" | "lunge" | "recover" | "hurt" | "dying";
 
 /** A wolf roaming the planet; hunts the prey when it comes too close. */
 export class Wolf {
@@ -43,6 +44,9 @@ export class Wolf {
   /** Seconds left before the wolf may hunt again (after the prey slept). */
   private calm = 0;
   private hasBitten = false;
+  private health: number;
+  /** Tangent push received when struck, fading over time. */
+  private readonly impulse = new THREE.Vector3();
   private readonly rig: WolfRig;
   private readonly preyCircle = { position: new THREE.Vector3(), radius: 0 };
 
@@ -58,6 +62,7 @@ export class Wolf {
     private readonly terrain: WolfTerrain,
     private readonly config = GAME_CONFIG.wolves,
   ) {
+    this.health = config.health;
     this.rig = new WolfRig(parts);
     this.object.add(this.rig.root);
     this.position.copy(direction).setLength(terrain.radius);
@@ -66,9 +71,36 @@ export class Wolf {
     this.sync();
   }
 
+  /** False once the killing blow landed (the death animation may still be playing). */
+  get alive(): boolean {
+    return this.state !== "dying";
+  }
+
+  /** The death animation is over: the wolf can be removed. */
+  get vanished(): boolean {
+    return this.state === "dying" && this.timer <= 0;
+  }
+
+  /** Sword hit from `from`: knock-back, flash, stagger. Returns true on the killing blow. */
+  strike(damage: number, from: THREE.Vector3): boolean {
+    if (!this.alive) return false;
+    const { config } = this;
+    this.health -= damage;
+    const up = this.up.copy(this.position).normalize();
+    projectOnTangent(this.impulse.copy(this.position).sub(from), up);
+    if (this.impulse.lengthSq() < 1e-8) this.impulse.copy(this.forward).negate();
+    this.impulse.setLength(config.knockbackSpeed);
+    this.speed = 0;
+    this.rig.hurt(config.flashDuration);
+    const killed = this.health <= 0;
+    this.enter(killed ? "dying" : "hurt", killed ? config.dyingDuration : config.hurtDuration);
+    return killed;
+  }
+
   /** Advances the AI, movement and animation. Returns true on the frame a bite lands. */
   update(dt: number, prey: Prey): boolean {
     const { config } = this;
+    if (this.state === "dying") return this.updateDying(dt);
     const up = this.up.copy(this.position).normalize();
     const distance = this.position.distanceTo(prey.position);
     this.calm = prey.asleep ? config.calmDuration : Math.max(0, this.calm - dt);
@@ -116,11 +148,16 @@ export class Wolf {
         this.face(prey.position, up, dt);
         if (this.timer <= 0) this.enter(hunting && distance < config.loseRadius ? "chase" : "wander");
         break;
+      case "hurt":
+        // Struck: it now hunts its attacker, whatever its range.
+        if (this.timer <= 0) this.enter(hunting ? "chase" : "wander");
+        break;
     }
 
     this.speed =
       this.state === "lunge" ? config.lungeSpeed : THREE.MathUtils.damp(this.speed, desiredSpeed, config.acceleration, dt);
     walkOnSphere(this.position, this.forward, this.speed * dt, this.terrain.radius, this.step);
+    this.applyImpulse(dt);
 
     const blocked = pushOutOfCircles(this.position, config.colliderRadius, this.terrain.obstacles);
     if (blocked && this.state === "wander") this.timer = 0; // bumped into something: pick a new direction
@@ -130,15 +167,37 @@ export class Wolf {
       pushOutOfCircle(this.position, config.colliderRadius, this.preyCircle);
     }
 
-    this.position.setLength(this.terrain.radius);
-    up.copy(this.position).normalize();
-    projectOnTangent(this.forward, up).normalize();
+    this.snapToSurface();
 
     const state = this.state;
     const alert = state !== "wander";
     this.rig.animate(dt, Math.min(1, this.speed / config.chaseSpeed), this.speed, state === "windup", state === "lunge", alert);
     this.sync();
     return bit;
+  }
+
+  /** Slides with the knock-back, toppled over, while the death animation plays. */
+  private updateDying(dt: number): boolean {
+    this.timer -= dt;
+    this.applyImpulse(dt);
+    this.snapToSurface();
+    this.rig.animate(dt, 0, 0, false, false, true);
+    this.rig.setDeath(1 - Math.max(0, this.timer) / this.config.dyingDuration);
+    this.sync();
+    return false;
+  }
+
+  private applyImpulse(dt: number): void {
+    if (this.impulse.lengthSq() < 1e-4) return;
+    this.position.addScaledVector(this.impulse, dt);
+    this.impulse.multiplyScalar(Math.exp(-this.config.knockbackDamping * dt));
+  }
+
+  private snapToSurface(): void {
+    this.position.setLength(this.terrain.radius);
+    const up = this.up.copy(this.position).normalize();
+    projectOnTangent(this.forward, up).normalize();
+    projectOnTangent(this.impulse, up);
   }
 
   private enter(state: WolfState, duration = 0): void {

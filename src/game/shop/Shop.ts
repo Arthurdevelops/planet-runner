@@ -1,16 +1,18 @@
 import type { Disposable } from "@/core/types";
-import type { GameEventBus } from "../events/GameEvents";
+import type { Currency, GameEventBus } from "../events/GameEvents";
 import { ITEMS, type ItemId } from "../items/catalog";
 
 export interface Wallet {
-  trySpend(amount: number): boolean;
+  trySpend(currency: Currency, amount: number): boolean;
 }
 
 export interface ItemReceiver {
   add(id: ItemId): void;
+  /** Whether at least one `id` is in the bag or in hand. */
+  owns(id: ItemId): boolean;
 }
 
-/** Handles `shop:purchase-requested`: pays with the wallet, delivers to the inventory. */
+/** Handles `shop:purchase-requested`: pays with the wallet, delivers to the inventory. Weapons sell once. */
 export class Shop implements Disposable {
   private readonly unsubscribe: () => void;
 
@@ -23,7 +25,9 @@ export class Shop implements Disposable {
   }
 
   buy(id: ItemId): boolean {
-    if (!this.wallet.trySpend(ITEMS[id].price)) return false;
+    const item = ITEMS[id];
+    if (item.kind === "weapon" && this.inventory.owns(id)) return false;
+    if (!this.wallet.trySpend("gems", item.price)) return false;
     this.inventory.add(id);
     this.events.emit("item:purchased", { itemId: id });
     return true;

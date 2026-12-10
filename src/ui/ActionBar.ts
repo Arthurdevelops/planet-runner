@@ -1,7 +1,7 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { ITEMS, type ItemId } from "@/game/items/catalog";
+import { isPlaceable, ITEMS, type ItemId } from "@/game/items/catalog";
 import { el, icon, keycap } from "./dom";
 import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
@@ -12,13 +12,23 @@ export class ActionBar implements Disposable {
   private readonly carryGroup = el("span", "action-bar__group");
   private readonly place: HTMLElement;
   private readonly placeLabel = el("span", undefined, "Poser");
+  private readonly attack: HTMLElement;
   private readonly sleep: HTMLElement;
   private readonly close: HTMLElement;
   private readonly unsubscribers: (() => void)[];
 
   constructor(container: HTMLElement, events: GameEventBus, controls = GAME_CONFIG.controls) {
     this.place = action(controls.place, this.placeLabel);
-    this.carryGroup.append(this.held, this.place, action(controls.stow, "Ranger"), el("span", "action-bar__sep"));
+    this.attack = action(controls.attack, "Frapper");
+    this.attack.prepend(icon(MOUSE_ICON, "action__icon"), "/");
+    this.attack.classList.add("action--highlight");
+    this.carryGroup.append(
+      this.held,
+      this.place,
+      this.attack,
+      action(controls.stow, "Ranger"),
+      el("span", "action-bar__sep"),
+    );
 
     this.sleep = action(controls.sleep, "Dormir");
     this.sleep.classList.add("action--highlight");
@@ -62,6 +72,8 @@ export class ActionBar implements Disposable {
     this.carryGroup.hidden = id === null;
     this.root.classList.toggle("action-bar--carrying", id !== null);
     if (!id) return;
+    this.place.hidden = !isPlaceable(id);
+    this.attack.hidden = isPlaceable(id);
     this.held.style.setProperty("--accent", ITEM_ACCENTS[id]);
     this.held.replaceChildren(icon(ITEM_ICONS[id], "action__icon"), ITEMS[id].label);
   }

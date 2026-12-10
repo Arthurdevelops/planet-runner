@@ -16,6 +16,12 @@ export interface SurfaceFollowTarget {
  * "up on screen" stays stable and mouse steering never feeds back on itself.
  */
 export class FollowCamera implements Updatable {
+  /** Smoothed position, before the shake offset. */
+  private readonly smoothed = new THREE.Vector3();
+  /** 0..1; the shake amplitude grows with its square, so small hits stay subtle. */
+  private trauma = 0;
+  private time = 0;
+  private readonly shake = new THREE.Vector3();
   private readonly reference = new THREE.Vector3(0, 0, 1);
   private readonly up = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -34,8 +40,14 @@ export class FollowCamera implements Updatable {
     return this.reference;
   }
 
+  /** Adds screen shake (impacts). `amount` in 0..1, accumulated and capped at 1. */
+  addTrauma(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
   update({ dt }: FrameContext): void {
     this.follow(dt, false);
+    this.applyShake(dt);
   }
 
   private follow(dt: number, snap: boolean): void {
@@ -51,13 +63,29 @@ export class FollowCamera implements Updatable {
     this.lookAt.copy(position).addScaledVector(this.reference, this.config.lookAhead);
 
     if (snap) {
-      this.camera.position.copy(this.desired);
+      this.smoothed.copy(this.desired);
       this.camera.up.copy(up);
     } else {
       const t = 1 - Math.exp(-this.config.smoothing * dt);
-      this.camera.position.lerp(this.desired, t);
+      this.smoothed.lerp(this.desired, t);
       this.camera.up.lerp(up, t).normalize();
     }
+    this.camera.position.copy(this.smoothed);
     this.camera.lookAt(this.lookAt);
+  }
+
+  /** Jitters the camera along its own right/up axes with a few out-of-phase sines (cheap, smooth noise). */
+  private applyShake(dt: number): void {
+    if (this.trauma <= 0) return;
+    this.time += dt;
+    const amplitude = this.trauma * this.trauma * this.config.shakeMaxOffset;
+    const t = this.time * 38;
+    this.shake.set(
+      (Math.sin(t) + Math.sin(t * 2.3 + 1.7) * 0.5) * amplitude,
+      (Math.sin(t * 1.7 + 0.4) + Math.sin(t * 3.1 + 2.2) * 0.5) * amplitude,
+      0,
+    );
+    this.camera.position.add(this.shake.applyQuaternion(this.camera.quaternion));
+    this.trauma = Math.max(0, this.trauma - this.config.shakeDecay * dt);
   }
 }

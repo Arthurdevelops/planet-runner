@@ -70,6 +70,43 @@ export const GAME_CONFIG = {
     bellyColor: 0xd9d4e0,
     noseColor: 0x2a2320,
     eyeColor: 0xffc145,
+    health: 4, // a full sword combo (1 + 1 + 2) takes a wolf down
+    hurtDuration: 0.35, // stagger after a sword hit: interrupts any attack
+    knockbackSpeed: 7, // initial push speed when struck, world units per second
+    knockbackDamping: 8,
+    flashDuration: 0.09, // seconds the wolf turns white when struck
+    dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
+    respawnDelay: 12, // seconds before a slain wolf is replaced elsewhere on the planet
+    peltDrop: [1, 2] as const, // min and max pelts dropped by a slain wolf
+  },
+  pelts: {
+    altitude: 0.18, // resting height above the ground
+    popSpeed: 4.5, // initial upward speed when dropped
+    scatterSpeed: 1.6, // initial sideways speed when dropped
+    gravity: 14,
+    magnetRadius: 2.2, // pelts slide toward the player inside this distance
+    magnetSpeed: 9,
+    pickupDistance: 0.55,
+    color: 0x8e8fa3, // matches the wolves' fur
+    bellyColor: 0xd9d4e0,
+  },
+  sword: {
+    bladeColor: 0xdfe7f2,
+    guardColor: 0xffc145,
+    gripColor: 0x6b4226,
+    comboWindow: 0.45, // seconds after a swing during which the next press chains the combo
+    shakePerHit: 0.35, // camera trauma added per point of damage dealt (0..1 scale)
+    /**
+     * Gameplay of each move. `duration` covers windup, strike and recovery (see SWING_PHASES).
+     * `arc` is the half-angle in front of the player that the blade sweeps (π = all around).
+     * `lunge` pushes the player forward; `color` tints the blade trail.
+     */
+    moves: {
+      slash: { duration: 0.34, damage: 1, reach: 1.9, arc: 1.7, lunge: 2.5, color: 0xbfe9ff },
+      backslash: { duration: 0.34, damage: 1, reach: 1.9, arc: 1.7, lunge: 2.5, color: 0xffe08a },
+      overhead: { duration: 0.5, damage: 2, reach: 2.1, arc: 0.9, lunge: 4, color: 0xff9f6b },
+      spin: { duration: 0.55, damage: 2, reach: 2.2, arc: Math.PI, lunge: 0, color: 0xc7a6ff },
+    },
   },
   sleep: {
     tentReach: 0.9, // extra distance from a tent's footprint within which the player can sleep
@@ -91,6 +128,8 @@ export const GAME_CONFIG = {
     distance: 8,
     lookAhead: 2,
     smoothing: 6,
+    shakeMaxOffset: 0.3, // world units at full trauma
+    shakeDecay: 2.8, // trauma lost per second
   },
   lighting: {
     skyColor: 0xd6defc, // cool fill: shadows read slightly blue, like a photographed clay set
@@ -134,13 +173,19 @@ export const GAME_CONFIG = {
     place: "e",
     stow: "r",
     sleep: "f",
+    attack: "Space", // physical code, like the digits; a left click attacks too
     close: "Escape",
   },
-  /** Buyable items; key order is the display order in the shop. */
+  /**
+   * Buyable items; key order is the display order in the shop.
+   * "placeable" items are carried in both arms and set down on the planet;
+   * "weapon" items are wielded in the right hand and can be owned only once.
+   */
   items: {
-    campfire: { price: 3, footprint: 0.55, carryScale: 0.5 },
-    tent: { price: 5, footprint: 1.15, carryScale: 0.3 },
-    chair: { price: 1, footprint: 0.4, carryScale: 0.6 },
+    campfire: { kind: "placeable", price: 3, footprint: 0.55, carryScale: 0.5 },
+    tent: { kind: "placeable", price: 5, footprint: 1.15, carryScale: 0.3 },
+    chair: { kind: "placeable", price: 1, footprint: 0.4, carryScale: 0.6 },
+    sword: { kind: "weapon", price: 10 },
   },
   placement: {
     margin: 0.3, // gap kept between the player and the item about to be placed
