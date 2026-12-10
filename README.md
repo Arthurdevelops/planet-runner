@@ -19,6 +19,7 @@ L'épée (10 gemmes, achetable une seule fois) se prend en main depuis l'inventa
 | `F` | Dormir dans une tente toute proche (santé au maximum) |
 | Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) |
 | `Échap` | Fermer le panneau ouvert |
+| `⌘ I` (macOS) / `Ctrl I` | Afficher ou masquer le panneau de performances (IPS, temps par image, CPU, rendu, mémoire) |
 
 Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
 
@@ -94,13 +95,14 @@ src/
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
-│   ├── Engine.ts                   # WebGLRenderer (sortie half-float), Timer, setAnimationLoop, resize, scène active + ses effets
-│   ├── EventBus.ts                 # pub/sub typé : on / off / emit / clear
+│   ├── Engine.ts                   # WebGLRenderer (sortie half-float), Timer, setAnimationLoop, resize, scène active + ses effets, mesures de perf (PerformanceSource)
+│   ├── EventBus.ts                 # pub/sub typé : on / off / has / emit / clear
+│   ├── PerformanceMonitor.ts       # PerformanceMonitor (historique des temps de frame, sans allocation), PerformanceReport, PerformanceSource
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
 │   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress)
-│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code
+│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code ; raccourcis Cmd/Ctrl+touche (onShortcut)
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
@@ -154,13 +156,14 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/chiffres, un panneau à la fois
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/chiffres/⌘I, un panneau à la fois
+│   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
 │   ├── ScreenEffects.ts            # flash rouge des morsures + écran de nuit pendant le sommeil
 │   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » avec l'épée)
 │   ├── Toast.ts                    # message de retour bref (achat, pose impossible, loup vaincu)
-│   ├── dom.ts                      # helpers DOM : el, icon, keycap
+│   ├── dom.ts                      # helpers DOM : el, icon, keycap, shortcutKeycaps
 │   ├── icons.ts                    # icônes SVG inline + couleurs d'accent des objets
 │   └── panels/
 │       ├── Panel.ts                # panneau latéral de base (en-tête, liste, pied, ouverture)
@@ -206,6 +209,8 @@ sequenceDiagram
 L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` vient ensuite, avant `WolfPack` : un coup touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame.
 
 Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`.
+
+**Mesures de performance** : `Engine` chronomètre chaque frame (`scene.update` d'un côté, `renderer.render` de l'autre) et les range dans le `PerformanceMonitor`, qui garde un historique circulaire des dernières frames sans allocation. `renderer.info.autoReset` est désactivé et remis à zéro une fois par frame avant le rendu, pour que les compteurs (appels de dessin, triangles) couvrent toute la frame, passes GTAO comprises. `Engine` implémente `PerformanceSource` : `PerformancePanel` l'interroge via `readPerformance(report)`, uniquement quand il est ouvert et à intervalle régulier (`performancePanel.refreshInterval`). C'est la seule exception à la règle « l'UI lit l'état par événements » : un outil de debug n'a pas à faire passer un flux continu de mesures par le bus.
 
 ### Flux d'événements
 
@@ -301,7 +306,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
 | Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
-| Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. |
+| Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. Pour un raccourci Cmd/Ctrl+touche (outils, debug), utiliser `keyboard.onShortcut` : il bloque l'action du navigateur uniquement pour les raccourcis liés. |
+| Nouvelle mesure de performance | Ajouter le champ dans `PerformanceReport` (et `createPerformanceReport`), le remplir dans `Engine.readPerformance` ou `PerformanceMonitor`, puis ajouter sa ligne dans une section de `PerformancePanel`. |
 | Nouvel effet de post-processing | `game/rendering/` : fonction qui crée la passe à partir de la config. L'ajouter aux tableaux `effects` et `disposables` de la scène. Pas d'`OutputPass` : le renderer applique le tone mapping après les effets. |
 | Nouveau matériau ou objet du monde | Utiliser `createClayMaterial({ color, ... })` pour rester cohérent avec la direction artistique. |
 
@@ -314,6 +320,13 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Panneau de performances
+- Nouveau module `core/PerformanceMonitor.ts` : `PerformanceMonitor` (historique circulaire des temps de frame, de logique et de rendu, compteur de gels), `PerformanceReport` (rempli sur place) et l'interface `PerformanceSource`.
+- `Engine` implémente `PerformanceSource` (`readPerformance`) : il chronomètre `scene.update` et `renderer.render`, et remet `renderer.info` à zéro une fois par frame (`autoReset = false`), pour des compteurs qui incluent les passes de post-processing.
+- `KeyboardInput.onShortcut` : raccourcis Cmd (macOS) ou Ctrl + touche, `preventDefault` uniquement sur les raccourcis liés ; Maj et Alt restent au navigateur (outils de développement). `EventBus.has` est ajouté pour ce test.
+- Nouveau widget `ui/PerformancePanel.ts`, créé par `Overlay`, qui reçoit désormais une `PerformanceSource` (`Game` lui passe l'`Engine`). Exception assumée à la lecture par événements : le panneau interroge le moteur, uniquement quand il est ouvert.
+- Nouveaux réglages dans `GAME_CONFIG` : `controls.performance`, `performancePanel`.
 
 ### 2026-12-10 — Épée, combat et peaux de loup
 - Nouveau dossier `game/combat/` : `SwordCombat` (système), `CombatEffects` (système d'effets), `SwordTrail`, `moves.ts` (`SwingMove`, `SWING_PHASES`, `comboMove`, `Strike`).

@@ -39,7 +39,7 @@ export class Game implements Disposable {
     this.inventory = new InventoryState(this.events);
     this.health = new HealthState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
-    this.overlay = new Overlay(mounts.ui, this.events, this.keyboard);
+    this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
   }
 
   start(): void {
