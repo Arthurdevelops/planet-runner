@@ -15,7 +15,10 @@ import { PerformancePanel } from "./PerformancePanel";
 import { ScreenEffects } from "./ScreenEffects";
 import { Toast } from "./Toast";
 
-/** UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open. */
+/**
+ * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open.
+ * The merchant's stall only opens next to the merchant, and closes when the player walks away.
+ */
 export class Overlay implements Disposable {
   private readonly screenEffects: ScreenEffects;
   private readonly health: HealthBar;
@@ -23,13 +26,15 @@ export class Overlay implements Disposable {
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
   private readonly shop: ShopPanel;
+  private readonly merchant: ShopPanel;
   private readonly inventory: InventoryPanel;
   private readonly performance: PerformancePanel;
   private readonly pauseMenu: PauseMenu;
   private active: Panel | null = null;
   private paused = false;
+  private canTrade = false;
   private readonly unbindKeys: (() => void)[];
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribers: (() => void)[];
 
   constructor(
     container: HTMLElement,
@@ -43,7 +48,12 @@ export class Overlay implements Disposable {
     this.screenEffects = new ScreenEffects(container, events);
     this.health = new HealthBar(container, events);
     this.hud = new Hud(container, events);
-    this.shop = new ShopPanel(container, events, close, controls);
+    this.shop = new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop });
+    this.merchant = new ShopPanel(container, events, close, {
+      vendor: "merchant",
+      title: "Marchand d'armes",
+      shortcut: controls.trade,
+    });
     this.inventory = new InventoryPanel(container, events, close, controls);
     this.toast = new Toast(container, events);
     this.actionBar = new ActionBar(container, events, controls);
@@ -54,24 +64,34 @@ export class Overlay implements Disposable {
     this.unbindKeys = [
       keyboard.onPress(controls.shop, () => this.toggle(this.shop)),
       keyboard.onPress(controls.inventory, () => this.toggle(this.inventory)),
+      keyboard.onPress(controls.trade, () => {
+        if (this.canTrade) this.toggle(this.merchant);
+      }),
       keyboard.onPress(controls.close, () => this.back()),
       keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
       ...ITEM_IDS.map((_, index) => keyboard.onPress(`Digit${index + 1}`, () => this.active?.activate(index))),
     ];
-    this.unsubscribe = events.on("pause:changed", ({ paused }) => (this.paused = paused));
+    this.unsubscribers = [
+      events.on("pause:changed", ({ paused }) => (this.paused = paused)),
+      events.on("merchant:changed", ({ canTrade }) => {
+        this.canTrade = canTrade;
+        if (!canTrade && this.active === this.merchant) this.show(null);
+      }),
+    ];
   }
 
   dispose(): void {
     for (const unbind of this.unbindKeys) unbind();
-    this.unsubscribe();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.screenEffects.dispose();
     this.health.dispose();
     this.hud.dispose();
     this.actionBar.dispose();
     this.toast.dispose();
     this.shop.dispose();
+    this.merchant.dispose();
     this.inventory.dispose();
     this.performance.dispose();
     this.pauseMenu.dispose();

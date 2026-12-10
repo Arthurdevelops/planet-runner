@@ -15,6 +15,9 @@ export interface ItemModel {
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
+/** Distance from the spear's grip (model origin) to the tip of its head, along +Y. */
+export const SPEAR_TIP = 0.92;
+
 /** Builds a fresh model with its own geometries and materials, so it can be disposed on its own. */
 export function createItemModel(id: ItemId): ItemModel {
   const model = BUILDERS[id]();
@@ -33,6 +36,7 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   tent: createTent,
   chair: createChair,
   sword: createSword,
+  spear: createSpear,
 };
 
 function createCampfire(): ItemModel {
@@ -204,5 +208,46 @@ function createSword(config = GAME_CONFIG.sword): ItemModel {
   pommel.position.y = -0.12;
 
   object.add(blade, guard, grip, pommel);
+  return { object };
+}
+
+/** Long wooden spear: leaf-shaped metal head on a colored binding, rounded butt cap. Tip at SPEAR_TIP. */
+function createSpear(config = GAME_CONFIG.spear): ItemModel {
+  const object = new THREE.Group();
+  const headLength = 0.3;
+  const shaftTop = SPEAR_TIP - headLength;
+  const shaftBottom = -0.78;
+  const wood = createClayMaterial({ color: config.shaftColor, roughness: 0.9 });
+
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.026, 0.03, shaftTop - shaftBottom, 10).translate(0, (shaftTop + shaftBottom) / 2, 0),
+    wood,
+  );
+  const butt = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), wood);
+  butt.position.y = shaftBottom;
+
+  const binding = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.038, 0.08, 4, 10),
+    createClayMaterial({ color: config.bindingColor, roughness: 0.8 }),
+  );
+  binding.position.y = shaftTop - 0.04;
+
+  const headShape = new THREE.Shape()
+    .moveTo(0, 0)
+    .quadraticCurveTo(0.075, headLength * 0.35, 0, headLength)
+    .quadraticCurveTo(-0.075, headLength * 0.35, 0, 0);
+  const head = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(headShape, {
+      depth: 0.01,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.01,
+      bevelSegments: 3,
+      curveSegments: 10,
+    }).translate(0, shaftTop, -0.005),
+    createClayMaterial({ color: config.headColor, roughness: 0.28, metalness: 0.55, clearcoat: 1 }),
+  );
+
+  object.add(shaft, butt, binding, head);
   return { object };
 }

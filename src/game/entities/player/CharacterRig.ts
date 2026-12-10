@@ -1,8 +1,17 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
-import { SWING_PHASES, type SwingMove } from "@/game/combat/moves";
+import { SWING_PHASES, type ArmMove } from "@/game/combat/moves";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { easeInOutCubic, easeOutCubic } from "@/math/easing";
+
+/** Clay colors of a figurine (the player, the merchant...). */
+export interface CharacterPalette {
+  readonly skinColor: number;
+  readonly shirtColor: number;
+  readonly pantsColor: number;
+  readonly shoeColor: number;
+  readonly eyeColor: number;
+}
 
 /** Arm pitch (radians) of the carrying pose: forearms held out in front of the chest. */
 const CARRY_ARM_PITCH = -1.15;
@@ -31,7 +40,7 @@ interface SwordPose {
 const GUARD: Readonly<SwordPose> = { x: -0.35, y: 0, z: -0.25, grip: 1.3, twist: 0, lean: 0, lift: 0 };
 
 /** Each move goes guard → windup → strike → guard. `hop` lifts the body mid-strike. */
-const SWINGS: Record<SwingMove, { windup: SwordPose; strike: SwordPose; hop: number }> = {
+const SWINGS: Record<ArmMove, { windup: SwordPose; strike: SwordPose; hop: number }> = {
   // Forehand: high on the right, down across to the left.
   slash: {
     windup: { x: 0, y: 0, z: -2.1, grip: 0.35, twist: -0.6, lean: -0.05, lift: 0 },
@@ -55,6 +64,13 @@ const SWINGS: Record<SwingMove, { windup: SwordPose; strike: SwordPose; hop: num
     windup: { x: 0, y: 0.2, z: -1.45, grip: 0.15, twist: -0.8, lean: 0.05, lift: -0.05 },
     strike: { x: 0, y: 0.2, z: -1.5, grip: 0.15, twist: TAU + 0.2, lean: 0.1, lift: 0 },
     hop: 0.2,
+  },
+  // Javelin throw: arm cocked behind the head, shoulders turned back, then whipped forward.
+  // The grip compensates the arm so the spear stays level, pointing ahead, all along.
+  throw: {
+    windup: { x: -3.5, y: 0, z: -0.35, grip: -1.85, twist: -0.6, lean: -0.15, lift: 0 },
+    strike: { x: -1.45, y: 0.2, z: -0.3, grip: 0.05, twist: 0.45, lean: 0.3, lift: 0 },
+    hop: 0.05,
   },
 };
 
@@ -81,7 +97,7 @@ export class CharacterRig {
   private wielding = false;
   /** 0 = arm swinging freely, 1 = sword guard; eased like the carry pose. */
   private wieldBlend = 0;
-  private swingMove: SwingMove | null = null;
+  private swingMove: ArmMove | null = null;
   /** Progress of the current swing, 0 to 1. */
   private swingTime = 0;
   private swingDuration = 1;
@@ -91,7 +107,7 @@ export class CharacterRig {
   private sleepBlend = 0;
   private flinchTime = 0;
 
-  constructor(config = GAME_CONFIG.character) {
+  constructor(config: CharacterPalette = GAME_CONFIG.character) {
     const skin = createClayMaterial({ color: config.skinColor });
     const shirt = createClayMaterial({ color: config.shirtColor });
     const pants = createClayMaterial({ color: config.pantsColor });
@@ -141,16 +157,30 @@ export class CharacterRig {
     this.carrying = object !== null;
   }
 
-  /** Puts a weapon (origin on the grip, blade along +Y) in the right hand; null empties it. */
-  wield(object: THREE.Object3D | null): void {
+  /** Puts a weapon (origin on the grip, blade along +Y) in the right hand, replacing the one held. */
+  wield(object: THREE.Object3D): void {
     this.handSocket.clear();
-    if (object) this.handSocket.add(object);
-    this.wielding = object !== null;
-    if (!object) this.swingMove = null;
+    this.handSocket.add(object);
+    this.wielding = true;
+  }
+
+  /**
+   * Empties the right hand if it holds `object`; a weapon wielded since then is left alone.
+   * A move in progress plays on (a throw's follow-through) while the arm eases out of the guard.
+   */
+  unwield(object: THREE.Object3D): void {
+    if (object.parent !== this.handSocket) return;
+    this.handSocket.remove(object);
+    this.wielding = false;
+  }
+
+  /** Attaches an accessory (hat, backpack...) to the body, so it follows its bob, lean and twist. */
+  attach(object: THREE.Object3D): void {
+    this.body.add(object);
   }
 
   /** Plays `move` over `duration` seconds, interrupting the current swing if any. */
-  swing(move: SwingMove, duration: number): void {
+  swing(move: ArmMove, duration: number): void {
     this.swingMove = move;
     this.swingDuration = duration;
     this.swingTime = 0;

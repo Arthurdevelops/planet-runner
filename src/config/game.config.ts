@@ -106,6 +106,47 @@ export const GAME_CONFIG = {
       spin: { duration: 0.55, damage: 2, reach: 2.2, arc: Math.PI, lunge: 0, color: 0xc7a6ff },
     },
   },
+  /**
+   * Thrown weapon: the spear leaves the hand at SWING_PHASES.hit of the throw, flies in a low arc,
+   * pierces every wolf on its way and sticks into the ground, where walking over it picks it up.
+   */
+  spear: {
+    shaftColor: 0x9c6b43,
+    headColor: 0xdfe7f2,
+    bindingColor: 0xf47c4a,
+    throwDuration: 0.5, // seconds of the throw animation (windup, release, recovery)
+    releaseHeight: 1.45, // height of the spear's tip above the ground when it leaves the hand
+    speed: 13, // horizontal speed, world units per second
+    lift: 1.3, // initial upward speed
+    gravity: 3.2, // low gravity: the spear flies almost straight, then dips at the end (~1.5 s, ~20 units)
+    burial: 0.25, // how deep the tip sinks into the ground on landing
+    damage: 4, // a wolf has 4 health: one pass takes it down
+    hitRadius: 0.55, // half-width of the spear's path that pierces wolves
+    shakePerHit: 0.25,
+    turnSmoothing: 14, // how fast the spear's axis follows its velocity (smooths bounces off obstacles)
+    pickupDistance: 0.7,
+    markerColor: 0xffe08a, // ring pulsing at the foot of a planted spear, so it is easy to find
+  },
+  /** Wandering weapon merchant: it stops when the player comes close; at trade range its stall opens. */
+  merchant: {
+    spawnAngle: 0.45, // radians from the player's spawn point: close enough to be found early
+    colliderRadius: 0.4,
+    wanderSpeed: 1.1,
+    wanderTurnRate: 0.7, // max radians per second while roaming
+    turnSpeed: 4,
+    acceleration: 5,
+    greetRadius: 4.5, // stops walking and turns toward the player inside this distance
+    tradeRadius: 2.6, // the stall can be opened inside this distance
+    skinColor: 0xe8b493,
+    shirtColor: 0x7d5ba6,
+    pantsColor: 0x3d3a4f,
+    shoeColor: 0x4a3326,
+    eyeColor: 0x2a2320,
+    hatColor: 0x8a5a3b,
+    hatBandColor: 0xffc145,
+    packColor: 0xb07a4f,
+    signColor: 0xffc145, // spinning coin above the head, visible from afar
+  },
   sleep: {
     tentReach: 0.9, // extra distance from a tent's footprint within which the player can sleep
     tentDuration: 3, // seconds
@@ -185,7 +226,8 @@ export const GAME_CONFIG = {
     place: "e",
     stow: "r",
     sleep: "f",
-    attack: "Space", // physical code, like the digits; a left click attacks too
+    trade: "t", // opens the weapon merchant's stall when standing next to him
+    attack: "Space", // physical code, like the digits; a left click attacks (or throws) too
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
@@ -223,15 +265,17 @@ export const GAME_CONFIG = {
     ] as const,
   },
   /**
-   * Buyable items; key order is the display order in the shop.
-   * "placeable" items are carried in both arms and set down on the planet;
-   * "weapon" items are wielded in the right hand and can be owned only once.
+   * Buyable items; key order is the display order in the shop and at the merchant's stall.
+   * "placeable" items (basic necessities) are sold by the shop, carried in both arms and set down on the planet;
+   * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
+   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat) or "throw" (SpearThrow).
    */
   items: {
     campfire: { kind: "placeable", price: 3, footprint: 0.55, carryScale: 0.5 },
     tent: { kind: "placeable", price: 5, footprint: 1.15, carryScale: 0.3 },
     chair: { kind: "placeable", price: 1, footprint: 0.4, carryScale: 0.6 },
-    sword: { kind: "weapon", price: 10 },
+    sword: { kind: "weapon", attack: "swing", price: 10 },
+    spear: { kind: "weapon", attack: "throw", price: 15 },
   },
   placement: {
     margin: 0.3, // gap kept between the player and the item about to be placed

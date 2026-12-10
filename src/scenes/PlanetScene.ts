@@ -7,9 +7,11 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { FollowCamera } from "@/game/camera/FollowCamera";
 import { CombatEffects } from "@/game/combat/CombatEffects";
+import { SpearThrow, type ThrownItemStore } from "@/game/combat/SpearThrow";
 import { SwordCombat } from "@/game/combat/SwordCombat";
 import { GemField } from "@/game/entities/collectibles/GemField";
 import { PeltDrops } from "@/game/entities/collectibles/PeltDrops";
+import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
 import { WolfPack } from "@/game/entities/wolves/WolfPack";
 import type { GameEventBus } from "@/game/events/GameEvents";
@@ -25,7 +27,7 @@ export interface PlanetSceneDeps {
   pointer: PointerInput;
   keyboard: KeyboardInput;
   events: GameEventBus;
-  inventory: HeldItemStore;
+  inventory: HeldItemStore & ThrownItemStore;
 }
 
 /** Composition root of the planet level: builds the world, wires dependencies, orders updates. */
@@ -54,6 +56,8 @@ export class PlanetScene implements GameScene {
     const wolves = new WolfPack(planet, player, events);
     const combatEffects = new CombatEffects(player.object, events);
     const combat = new SwordCombat(player, wolves, combatEffects, followCamera, inventory, keyboard, pointer, events);
+    const spear = new SpearThrow(player, wolves, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
+    const merchant = new Merchant(planet, player, events);
     const sleep = new Sleep(player, keyboard, events);
     const gems = new GemField(planet.radius, player, events);
     const pelts = new PeltDrops(planet.radius, player, events);
@@ -62,7 +66,9 @@ export class PlanetScene implements GameScene {
     this.scene.add(
       planet.group,
       player.object,
+      merchant.object,
       placement.group,
+      spear.group,
       wolves.group,
       combatEffects.group,
       gems.group,
@@ -77,7 +83,9 @@ export class PlanetScene implements GameScene {
       player,
       placement,
       combat,
+      spear,
       wolves,
+      merchant,
       sleep,
       followCamera,
       gems,
@@ -88,7 +96,7 @@ export class PlanetScene implements GameScene {
 
     const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
     this.effects = [ambientOcclusion];
-    this.disposables = [followCamera, placement, combat, combatEffects, wolves, sleep, pelts, ambientOcclusion];
+    this.disposables = [followCamera, placement, combat, spear, merchant, combatEffects, wolves, sleep, pelts, ambientOcclusion];
   }
 
   update(frame: FrameContext): void {

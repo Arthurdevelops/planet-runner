@@ -72,15 +72,25 @@ export class Player implements Updatable {
     this.rig.setSleeping(false);
   }
 
-  /** Puts a weapon in the right hand (null empties it). */
-  wield(object: THREE.Object3D | null): void {
+  /** Puts a weapon in the right hand, replacing the one held. */
+  wield(object: THREE.Object3D): void {
     this.rig.wield(object);
+  }
+
+  /** Empties the right hand if it still holds `object`. */
+  unwield(object: THREE.Object3D): void {
+    this.rig.unwield(object);
   }
 
   /** Plays a sword move and lunges forward at `lunge` world units per second. */
   swing(move: SwingMove, duration: number, lunge: number): void {
     this.rig.swing(move, duration);
     if (lunge > 0) this.impulse.copy(this.forward).multiplyScalar(lunge);
+  }
+
+  /** Plays the throwing motion of the wielded weapon; the thrower releases it at SWING_PHASES.hit. */
+  hurl(duration: number): void {
+    this.rig.swing("throw", duration);
   }
 
   /** Bite reaction: pushed away from `from` and a flinch. Health is handled through events. */

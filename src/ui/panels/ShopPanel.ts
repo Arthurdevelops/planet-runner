@@ -1,16 +1,29 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { ITEM_IDS, ITEMS, type ItemId } from "@/game/items/catalog";
+import { ITEM_IDS, ITEMS, VENDOR_ITEMS, type ItemId, type Vendor } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { GEM_ICON, ITEM_ACCENTS, ITEM_ICONS } from "../icons";
 import { Panel } from "./Panel";
 
-/** Lists the catalog; a click (or its number key) sends `shop:purchase-requested`. Owned weapons are sold out. */
+export interface ShopPanelOptions {
+  /** Whose items are listed: the shop's basic necessities or the merchant's weapons. */
+  vendor: Vendor;
+  title: string;
+  /** Key that toggles the panel, shown next to the title. */
+  shortcut: string;
+}
+
+/**
+ * Lists a vendor's items; a click (or its number key) sends `shop:purchase-requested`.
+ * Owned weapons, even lying in the world, are sold out.
+ */
 export class ShopPanel extends Panel {
+  private readonly items: readonly ItemId[];
   private readonly slots = new Map<ItemId, HTMLButtonElement>();
   private readonly balance = el("span", "price");
   private gems = 0;
-  private counts = Object.fromEntries(ITEM_IDS.map((id) => [id, 0])) as Readonly<Record<ItemId, number>>;
+  private counts = zeroCounts();
+  private away = zeroCounts();
   private held: ItemId | null = null;
   private readonly unsubscribers: (() => void)[];
 
@@ -18,13 +31,15 @@ export class ShopPanel extends Panel {
     container: HTMLElement,
     private readonly events: GameEventBus,
     onClose: () => void,
+    { vendor, title, shortcut }: ShopPanelOptions,
     controls = GAME_CONFIG.controls,
   ) {
-    super(container, { title: "Boutique", shortcut: controls.shop, onClose });
+    super(container, { title, shortcut, onClose });
+    this.items = VENDOR_ITEMS[vendor];
     this.headerExtra.append(this.balance);
     this.footer.append("Les achats rejoignent l'inventaire", keycap(controls.inventory));
 
-    ITEM_IDS.forEach((id, index) => {
+    this.items.forEach((id, index) => {
       const { label, description, price } = ITEMS[id];
       const slot = el("button", "slot");
       slot.type = "button";
@@ -50,16 +65,17 @@ export class ShopPanel extends Panel {
         this.refresh();
       }),
       events.on("item:purchased", ({ itemId }) => this.flash(itemId)),
-      events.on("inventory:changed", ({ counts, held }) => {
+      events.on("inventory:changed", ({ counts, held, away }) => {
         this.counts = counts;
         this.held = held;
+        this.away = away;
         this.refresh();
       }),
     ];
   }
 
   activate(index: number): void {
-    const id = ITEM_IDS[index];
+    const id = this.items[index];
     if (id) this.buy(id);
   }
 
@@ -74,7 +90,7 @@ export class ShopPanel extends Panel {
 
   /** Weapons are owned at most once. */
   private isSoldOut(id: ItemId): boolean {
-    return ITEMS[id].kind === "weapon" && (this.counts[id] > 0 || this.held === id);
+    return ITEMS[id].kind === "weapon" && (this.counts[id] > 0 || this.held === id || this.away[id] > 0);
   }
 
   private refresh(): void {
@@ -84,7 +100,7 @@ export class ShopPanel extends Panel {
       const soldOut = this.isSoldOut(id);
       slot.disabled = soldOut || missing > 0;
       slot.classList.toggle("slot--owned", soldOut);
-      if (soldOut) slot.title = "Déjà dans ton inventaire";
+      if (soldOut) slot.title = "Déjà à toi";
       else slot.title = missing > 0 ? `Encore ${missing} gemme${missing > 1 ? "s" : ""}` : "Acheter";
     }
   }
@@ -96,4 +112,8 @@ export class ShopPanel extends Panel {
     void slot.offsetWidth; // restart the CSS animation
     slot.classList.add("slot--flash");
   }
+}
+
+function zeroCounts(): Readonly<Record<ItemId, number>> {
+  return Object.fromEntries(ITEM_IDS.map((id) => [id, 0])) as Record<ItemId, number>;
 }
