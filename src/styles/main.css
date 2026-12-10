@@ -725,3 +725,132 @@ body {
   outline: 2px solid var(--gem);
   outline-offset: 2px;
 }
+
+/* ---------- Performance panel (Cmd/Ctrl+I) ---------- */
+
+.perf {
+  --perf-good: var(--health);
+  --perf-fair: var(--health-low);
+  --perf-poor: var(--health-critical);
+  --perf-guide: rgba(238, 242, 255, 0.4);
+  --status: var(--perf-good);
+  position: absolute;
+  top: 112px;
+  left: 16px;
+  width: 296px;
+  box-sizing: border-box;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+}
+
+.perf[data-status="fair"] {
+  --status: var(--perf-fair);
+}
+
+.perf[data-status="poor"] {
+  --status: var(--perf-poor);
+}
+
+.perf__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.perf__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.shortcut {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.perf__hero {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.perf__fps-value {
+  font-size: 32px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.perf__fps-unit {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.perf__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.perf__status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status);
+  box-shadow: 0 0 8px var(--status);
+}
+
+.perf__graph {
+  display: block;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.perf__section {
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.perf__section-title {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.perf__rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+}
+
+.perf__label {
+  color: var(--muted);
+}
+
+.perf__value {
+  margin: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

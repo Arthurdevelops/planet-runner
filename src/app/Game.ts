@@ -43,7 +43,7 @@ export class Game implements Disposable {
     this.inventory = new InventoryState(this.events);
     this.health = new HealthState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
-    this.overlay = new Overlay(mounts.ui, this.events, this.keyboard);
+    this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
     this.unsubscribe = this.events.on("pause:requested", ({ paused }) => this.setPaused(paused));
     // Audio may only start after a user gesture; unlock() is a no-op once the music plays.

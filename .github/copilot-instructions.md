@@ -28,5 +28,14 @@ Jeu three.js (r186) en Vite + TypeScript strict. Projet destiné à grossir : pr
 
 ## Validation
 
-- `npm run build` (type-check + build) doit passer.
-- Vérifier visuellement avec `npm run dev`.
+- À la fin du développement d'une feature, `npm run build` (type-check + build) doit passer : c'est la seule vérification à faire.
+- **Ne jamais lancer le jeu** (`npm run dev`, `npm run preview`, navigateur…) pour le vérifier : cela fait bugguer l'agent. Les tests visuels et fonctionnels sont faits par l'utilisateur.
+
+## Commits et pull requests
+
+- Les messages de commit et les titres de PR suivent la même nomenclature : `<type>: <bref résumé>`.
+- Types autorisés : `feat` (nouvelle fonctionnalité), `fix` (correction de bug), `refacto` (restructuration sans changement de comportement), `docs` (documentation et instructions uniquement).
+- Le résumé est court, en anglais, à l'impératif et en minuscules. Exemple : `feat: add new mutants wolves`.
+- À la fin d'un développement, **demander à l'utilisateur** s'il veut que la branche soit poussée et la PR préparée. Ne jamais pousser ni créer la PR sans son accord.
+- S'il accepte : pousser la branche, puis lui fournir le lien de création de la PR sur GitHub (`https://github.com/<owner>/<repo>/compare/main...<branche>?expand=1`) avec le titre et la description proposés. C'est l'utilisateur qui crée la PR.
+- La description de la PR contient toujours une liste concise des éléments apportés (une puce par élément).

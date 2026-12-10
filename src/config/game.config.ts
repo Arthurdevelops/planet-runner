@@ -171,6 +171,13 @@ export const GAME_CONFIG = {
     minDistance: 150,
     maxDistance: 300,
   },
+  /** Debug panel listing live performance numbers. */
+  performancePanel: {
+    refreshInterval: 0.25, // seconds between two readings: fast enough to follow, slow enough to read
+    goodFps: 55, // at or above: green
+    poorFps: 30, // below: red; amber in between
+    graphMaxMs: 50, // frame time at the top of the graph; longer frames are clipped
+  },
   /** KeyboardEvent.key values (letters are case-insensitive). */
   controls: {
     shop: "s",
@@ -182,6 +189,7 @@ export const GAME_CONFIG = {
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
+    performance: "i", // with Cmd (macOS) or Ctrl: performance panel
   },
   /**
    * Ambient music generated live with the Web Audio API (no audio file): soft pad chords

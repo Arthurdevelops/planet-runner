@@ -1,5 +1,6 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { KeyboardInput } from "@/core/input/KeyboardInput";
+import type { PerformanceSource } from "@/core/PerformanceMonitor";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { ITEM_IDS } from "@/game/items/catalog";
@@ -10,6 +11,7 @@ import { InventoryPanel } from "./panels/InventoryPanel";
 import type { Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
+import { PerformancePanel } from "./PerformancePanel";
 import { ScreenEffects } from "./ScreenEffects";
 import { Toast } from "./Toast";
 
@@ -22,6 +24,7 @@ export class Overlay implements Disposable {
   private readonly toast: Toast;
   private readonly shop: ShopPanel;
   private readonly inventory: InventoryPanel;
+  private readonly performance: PerformancePanel;
   private readonly pauseMenu: PauseMenu;
   private active: Panel | null = null;
   private paused = false;
@@ -32,6 +35,7 @@ export class Overlay implements Disposable {
     container: HTMLElement,
     private readonly events: GameEventBus,
     keyboard: KeyboardInput,
+    performance: PerformanceSource,
     controls = GAME_CONFIG.controls,
   ) {
     const close = () => this.show(null);
@@ -43,6 +47,7 @@ export class Overlay implements Disposable {
     this.inventory = new InventoryPanel(container, events, close, controls);
     this.toast = new Toast(container, events);
     this.actionBar = new ActionBar(container, events, controls);
+    this.performance = new PerformancePanel(container, performance, controls.performance);
     // Mounted last so it covers everything, HUD included.
     this.pauseMenu = new PauseMenu(container, events, controls);
 
@@ -51,6 +56,7 @@ export class Overlay implements Disposable {
       keyboard.onPress(controls.inventory, () => this.toggle(this.inventory)),
       keyboard.onPress(controls.close, () => this.back()),
       keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
+      keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
       ...ITEM_IDS.map((_, index) => keyboard.onPress(`Digit${index + 1}`, () => this.active?.activate(index))),
     ];
@@ -67,6 +73,7 @@ export class Overlay implements Disposable {
     this.toast.dispose();
     this.shop.dispose();
     this.inventory.dispose();
+    this.performance.dispose();
     this.pauseMenu.dispose();
   }
 

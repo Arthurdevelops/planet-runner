@@ -29,3 +29,12 @@ export function keyLabel(key: string): string {
   if (key.startsWith("Digit")) return key.slice("Digit".length);
   return key.toUpperCase();
 }
+
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/** Cmd+key (macOS) or Ctrl+key rendered as keycaps, matching `KeyboardInput.onShortcut`. */
+export function shortcutKeycaps(key: string): HTMLElement {
+  const span = el("span", "shortcut");
+  span.append(el("kbd", "key", IS_MAC ? "⌘" : "Ctrl"), keycap(key));
+  return span;
+}

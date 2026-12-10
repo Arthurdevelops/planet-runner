@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GameScene } from "./GameScene";
+import { PerformanceMonitor, type PerformanceReport, type PerformanceSource } from "./PerformanceMonitor";
 import type { Disposable, FrameContext } from "./types";
 
 export interface EngineOptions {
@@ -18,7 +19,7 @@ const PIXEL_RATIO_STEP = 0.25;
 const FPS_SAMPLE_WINDOW = 1;
 
 /** Owns the renderer, the frame loop and resizing. Knows nothing about gameplay. */
-export class Engine implements Disposable {
+export class Engine implements Disposable, PerformanceSource {
   readonly renderer: THREE.WebGLRenderer;
 
   private readonly timer = new THREE.Timer();
@@ -28,6 +29,8 @@ export class Engine implements Disposable {
   private pixelRatio: number;
   private sampleTime = 0;
   private sampleFrames = 0;
+  private readonly monitor: PerformanceMonitor;
+  private gpuName: string | null = null;
 
   constructor(private readonly options: EngineOptions) {
     this.pixelRatio = Math.min(window.devicePixelRatio, options.maxPixelRatio);
@@ -41,6 +44,9 @@ export class Engine implements Disposable {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Reset once per frame in tick(): the counters then sum every render() of the frame (GTAO passes included).
+    this.renderer.info.autoReset = false;
+    this.monitor = new PerformanceMonitor(options.maxDelta);
     options.container.appendChild(this.renderer.domElement);
 
     this.timer.connect(document);
@@ -94,13 +100,41 @@ export class Engine implements Disposable {
     this.frame.elapsed = this.timer.getElapsed();
     this.adaptResolution(delta);
 
-    this.activeScene?.update(this.frame);
+    const scene = this.activeScene;
+    if (!scene) return;
+    const start = performance.now();
+    scene.update(this.frame);
+    const updated = performance.now();
     this.render();
+    this.monitor.record(delta, updated - start, performance.now() - updated);
   };
 
   private render(): void {
     const scene = this.activeScene;
-    if (scene) this.renderer.render(scene.scene, scene.camera);
+    if (!scene) return;
+    this.renderer.info.reset();
+    this.renderer.render(scene.scene, scene.camera);
+  }
+
+  /** Fills `report` with live numbers; meant for debug overlays polling a few times per second. */
+  readPerformance(report: PerformanceReport): void {
+    this.monitor.read(report);
+    const { render, memory, programs } = this.renderer.info;
+    report.drawCalls = render.calls;
+    report.triangles = render.triangles;
+    report.points = render.points;
+    report.lines = render.lines;
+    report.geometries = memory.geometries;
+    report.textures = memory.textures;
+    report.programs = programs?.length ?? 0;
+    report.width = this.canvas.width;
+    report.height = this.canvas.height;
+    report.pixelRatio = this.pixelRatio;
+    report.maxPixelRatio = Math.min(window.devicePixelRatio, this.options.maxPixelRatio);
+    let objects = 0;
+    this.activeScene?.scene.traverse(() => objects++);
+    report.objects = objects;
+    report.gpu = this.gpuName ??= readGpuName(this.renderer.getContext());
   }
 
   /**
@@ -133,4 +167,14 @@ export class Engine implements Disposable {
     // Resizing clears the canvas: redraw the frozen frame while the loop is stopped.
     if (!this.running) this.render();
   };
+}
+
+/** GPU model from the driver, e.g. "Apple M2 Pro" out of "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, …)". */
+function readGpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  const debug = gl.getExtension("WEBGL_debug_renderer_info");
+  const raw = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const angle = /^ANGLE \([^,]+, (.+?)(?:, [^,]*)?\)$/.exec(raw);
+  return (angle ? angle[1] : raw)
+    .replace(/^ANGLE \w+ Renderer: /, "") // macOS: "ANGLE Metal Renderer: Apple M2 Pro"
+    .replace(/ \(0x[0-9a-f]+\).*$/i, ""); // Windows: "NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 …"
 }
