@@ -16,7 +16,7 @@ export interface Sleeper {
 
 /**
  * Sleeping, the only way to recover health: in a tent on key press (out of sight, full heal),
- * or on the spot when the player faints. Tents are learnt from `item:placed`.
+ * or on the spot when the player faints. Tents are learnt from `item:placed` (or `addTent` for a saved game).
  * Emits `sleep:changed`, `sleep:started` and `sleep:finished`; HealthState does the healing.
  */
 export class Sleep implements Updatable, Disposable {
@@ -35,7 +35,7 @@ export class Sleep implements Updatable, Disposable {
   ) {
     this.unsubscribers = [
       events.on("item:placed", ({ itemId, position }) => {
-        if (itemId === "tent") this.tents.push(position);
+        if (itemId === "tent") this.addTent(position);
       }),
       events.on("player:fainted", () => this.start("faint", config.faintDuration)),
       keyboard.onPress(controls.sleep, () => {
@@ -51,6 +51,10 @@ export class Sleep implements Updatable, Disposable {
       return;
     }
     this.setCanSleep(this.isNearTent());
+  }
+
+  addTent(position: THREE.Vector3): void {
+    this.tents.push(position);
   }
 
   dispose(): void {

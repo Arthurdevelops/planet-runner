@@ -812,6 +812,20 @@ body {
   outline-offset: 2px;
 }
 
+.pause__status {
+  margin: 0;
+  color: var(--health);
+  font-size: 12px;
+}
+
+.pause__status:empty {
+  display: none;
+}
+
+.pause__status--error {
+  color: var(--danger);
+}
+
 /* ---------- Performance panel (Cmd/Ctrl+I) ---------- */
 
 .perf {

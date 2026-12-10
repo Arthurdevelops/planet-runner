@@ -41,6 +41,14 @@ export class Player implements Updatable {
     this.syncObject();
   }
 
+  /** Sets the character down at rest on the surface below `position`, heading along `forward` (a saved game). */
+  placeAt(position: THREE.Vector3, forward: THREE.Vector3): void {
+    const up = this.up.copy(position).normalize();
+    this.position.copy(up).multiplyScalar(this.planet.radius);
+    projectOnTangent(this.forward.copy(forward), up).normalize();
+    this.syncObject();
+  }
+
   /** Point on the surface to run toward, or null to stop. */
   setDestination(point: THREE.Vector3 | null): void {
     this.destination = point;

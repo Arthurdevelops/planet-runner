@@ -18,12 +18,14 @@ import { Player } from "@/game/entities/player/Player";
 import { WolfPack } from "@/game/entities/wolves/WolfPack";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
+import type { WorldSave } from "@/game/save/SaveData";
 import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
 import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Sleep } from "@/game/systems/Sleep";
 import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
 import { Planet } from "@/game/world/planet/Planet";
+import { randomSeed } from "@/math/random";
 
 export interface PlanetSceneDeps {
   pointer: PointerInput;
@@ -31,6 +33,8 @@ export interface PlanetSceneDeps {
   events: GameEventBus;
   inventory: HeldItemStore & ThrownItemStore;
   sounds: SoundPlayer;
+  /** The level of a saved game to resume, or null for a new planet. */
+  saved: WorldSave | null;
 }
 
 /** Composition root of the planet level: builds the world, wires dependencies, orders updates. */
@@ -43,16 +47,24 @@ export class PlanetScene implements GameScene {
   private readonly systems: Updatable[];
   /** Objects holding listeners, subscriptions or GPU resources outside the graph, released with the scene. */
   private readonly disposables: Disposable[];
+  private readonly planet: Planet;
+  private readonly player: Player;
+  private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, sounds }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, sounds, saved }: PlanetSceneDeps) {
     const { world, camera: cameraConfig } = GAME_CONFIG;
     const fog = new THREE.Fog(world.background);
     this.scene.background = new THREE.Color(world.background);
     this.scene.fog = fog;
     this.camera = new THREE.PerspectiveCamera(cameraConfig.fov, 1, cameraConfig.near, cameraConfig.far);
 
-    const planet = new Planet();
+    const planet = new Planet(saved?.seed ?? randomSeed());
     const player = new Player(planet);
+    // Before anything that reads where the player stands: the camera snaps to it, wolves spawn away from it.
+    if (saved) {
+      const { position, forward } = saved.player;
+      player.placeAt(new THREE.Vector3().fromArray(position), new THREE.Vector3().fromArray(forward));
+    }
     const followCamera = new FollowCamera(this.camera, player, fog, keyboard);
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
@@ -66,6 +78,15 @@ export class PlanetScene implements GameScene {
     const pelts = new PeltDrops(planet.radius, player, events);
     const lighting = new Lighting(player, followCamera);
     const soundDirector = new SoundDirector(sounds, player, this.camera, events);
+    if (saved) {
+      placement.restore(saved.placed);
+      for (const { itemId, position } of saved.placed) {
+        if (itemId === "tent") sleep.addTent(new THREE.Vector3().fromArray(position));
+      }
+    }
+    this.planet = planet;
+    this.player = player;
+    this.placement = placement;
 
     this.scene.add(
       planet.group,
@@ -115,6 +136,16 @@ export class PlanetScene implements GameScene {
       soundDirector,
       ambientOcclusion,
     ];
+  }
+
+  /** Where the level stands, for a saved game. */
+  snapshot(): WorldSave {
+    const { position: p, forward: f } = this.player;
+    return {
+      seed: this.planet.seed,
+      player: { position: [p.x, p.y, p.z], forward: [f.x, f.y, f.z] },
+      placed: this.placement.snapshot(),
+    };
   }
 
   update(frame: FrameContext): void {

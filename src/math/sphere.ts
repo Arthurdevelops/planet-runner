@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Random } from "./random";
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const scratchUp = new THREE.Vector3();
@@ -30,13 +31,22 @@ export function projectOnTangent(v: THREE.Vector3, normal: THREE.Vector3): THREE
   return v.addScaledVector(normal, -v.dot(normal));
 }
 
+/** Uniform random unit direction drawn from `random` (`Vector3.randomDirection` with a custom source). */
+export function randomDirection(target: THREE.Vector3, random: Random = Math.random): THREE.Vector3 {
+  const theta = random() * Math.PI * 2;
+  const u = random() * 2 - 1;
+  const c = Math.sqrt(1 - u * u);
+  return target.set(c * Math.cos(theta), u, c * Math.sin(theta));
+}
+
 /** Random unit direction at least `minAngle` radians away from `avoid`. */
 export function randomDirectionAwayFrom(
   avoid: THREE.Vector3,
   minAngle: number,
   target = new THREE.Vector3(),
+  random: Random = Math.random,
 ): THREE.Vector3 {
-  do target.randomDirection();
+  do randomDirection(target, random);
   while (target.angleTo(avoid) < minAngle);
   return target;
 }

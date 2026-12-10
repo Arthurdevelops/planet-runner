@@ -13,6 +13,8 @@ import { Shop } from "@/game/shop/Shop";
 import { HealthState } from "@/game/state/HealthState";
 import { InventoryState } from "@/game/state/InventoryState";
 import { WalletState } from "@/game/state/WalletState";
+import { SAVE_VERSION, type SaveData } from "@/game/save/SaveData";
+import { SaveSlot } from "./SaveSlot";
 
 export interface GameMounts {
   /** Element that receives the WebGL canvas. */
@@ -34,7 +36,9 @@ export class Game implements Disposable {
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
   private readonly sounds: SoundEffects;
-  private readonly unsubscribe: () => void;
+  private readonly saveSlot = new SaveSlot();
+  private scene: PlanetScene | null = null;
+  private readonly unsubscribers: (() => void)[];
   private paused = false;
 
   constructor(mounts: GameMounts) {
@@ -48,29 +52,36 @@ export class Game implements Disposable {
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
     this.sounds = new SoundEffects(this.events);
-    this.unsubscribe = this.events.on("pause:requested", ({ paused }) => this.setPaused(paused));
+    this.unsubscribers = [
+      this.events.on("pause:requested", ({ paused }) => this.setPaused(paused)),
+      this.events.on("save:requested", () => this.save()),
+    ];
     // Audio may only start after a user gesture; unlock() is a no-op once the audio runs.
     window.addEventListener("pointerdown", this.unlockAudio);
     window.addEventListener("keydown", this.unlockAudio);
   }
 
+  /** Resumes the saved game if there is one; the UI exists by now, so restored states reach it. */
   start(): void {
-    this.engine.setScene(
-      new PlanetScene({
-        pointer: this.pointer,
-        keyboard: this.keyboard,
-        events: this.events,
-        inventory: this.inventory,
-        sounds: this.sounds,
-      }),
-    );
+    const saved = this.saveSlot.load();
+    // States first: the scene's systems read the held item when they are built.
+    if (saved) this.restore(saved);
+    this.scene = new PlanetScene({
+      pointer: this.pointer,
+      keyboard: this.keyboard,
+      events: this.events,
+      inventory: this.inventory,
+      sounds: this.sounds,
+      saved: saved?.world ?? null,
+    });
+    this.engine.setScene(this.scene);
     this.engine.start();
   }
 
   dispose(): void {
     window.removeEventListener("pointerdown", this.unlockAudio);
     window.removeEventListener("keydown", this.unlockAudio);
-    this.unsubscribe();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.music.dispose();
     this.sounds.dispose();
     this.engine.dispose();
@@ -99,6 +110,24 @@ export class Game implements Disposable {
       this.engine.start();
     }
     this.events.emit("pause:changed", { paused });
+  }
+
+  private save(): void {
+    if (!this.scene) return;
+    const saved = this.saveSlot.save({
+      version: SAVE_VERSION,
+      wallet: this.wallet.snapshot(),
+      inventory: this.inventory.snapshot(),
+      health: this.health.current,
+      world: this.scene.snapshot(),
+    });
+    this.events.emit("save:finished", { saved });
+  }
+
+  private restore({ wallet, inventory, health }: SaveData): void {
+    this.wallet.restore(wallet);
+    this.inventory.restore(inventory);
+    this.health.restore(health);
   }
 
   private readonly unlockAudio = (): void => {

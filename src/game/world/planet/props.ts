@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { randFloat, type Random } from "@/math/random";
 import { placeOnSphere, randomDirectionAwayFrom } from "@/math/sphere";
 
 /** Circular blocker on the planet surface (world space). */
@@ -15,6 +16,8 @@ interface ScatterOptions {
   /** Direction kept clear (the spawn point) and the minimum angle from it, in radians. */
   avoid: THREE.Vector3;
   clearance: number;
+  /** Source of every random draw: a seeded one rebuilds the same layout. */
+  random: Random;
 }
 
 interface TreeOptions extends ScatterOptions {
@@ -28,7 +31,7 @@ interface RockOptions extends ScatterOptions {
 }
 
 export function createTrees(options: TreeOptions): { meshes: THREE.InstancedMesh[]; obstacles: Obstacle[] } {
-  const { radius, count, avoid, clearance, colliderRadius, trunkColor, foliageColors } = options;
+  const { radius, count, avoid, clearance, random, colliderRadius, trunkColor, foliageColors } = options;
   const trunks = new THREE.InstancedMesh(
     new THREE.CapsuleGeometry(0.16, 0.7, 4, 8).translate(0, 0.45, 0),
     createClayMaterial({ color: trunkColor }),
@@ -53,8 +56,9 @@ export function createTrees(options: TreeOptions): { meshes: THREE.InstancedMesh
   const color = new THREE.Color();
   const obstacles: Obstacle[] = [];
   for (let i = 0; i < count; i++) {
-    placeOnSphere(dummy, randomDirectionAwayFrom(avoid, clearance, direction), radius);
-    dummy.scale.setScalar(THREE.MathUtils.randFloat(0.8, 1.3));
+    randomDirectionAwayFrom(avoid, clearance, direction, random);
+    placeOnSphere(dummy, direction, radius, 0, random() * Math.PI * 2);
+    dummy.scale.setScalar(randFloat(random, 0.8, 1.3));
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
     foliage.setMatrixAt(i, dummy.matrix);
@@ -72,7 +76,7 @@ export function createTrees(options: TreeOptions): { meshes: THREE.InstancedMesh
 }
 
 export function createRocks(options: RockOptions): THREE.InstancedMesh {
-  const { radius, count, avoid, clearance, colors } = options;
+  const { radius, count, avoid, clearance, random, colors } = options;
   const rocks = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.35, 12, 8),
     createClayMaterial({ sheenColor: 0xf4eee8 }),
@@ -84,13 +88,10 @@ export function createRocks(options: RockOptions): THREE.InstancedMesh {
   const direction = new THREE.Vector3();
   const color = new THREE.Color();
   for (let i = 0; i < count; i++) {
-    placeOnSphere(dummy, randomDirectionAwayFrom(avoid, clearance, direction), radius, 0.05);
+    randomDirectionAwayFrom(avoid, clearance, direction, random);
+    placeOnSphere(dummy, direction, radius, 0.05, random() * Math.PI * 2);
     // Flattened pebbles.
-    dummy.scale.set(
-      THREE.MathUtils.randFloat(0.7, 1.4),
-      THREE.MathUtils.randFloat(0.4, 0.7),
-      THREE.MathUtils.randFloat(0.7, 1.4),
-    );
+    dummy.scale.set(randFloat(random, 0.7, 1.4), randFloat(random, 0.4, 0.7), randFloat(random, 0.7, 1.4));
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
     rocks.setColorAt(i, color.set(colors[i % colors.length]));

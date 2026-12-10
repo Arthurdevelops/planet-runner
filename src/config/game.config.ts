@@ -337,6 +337,9 @@ export const GAME_CONFIG = {
     sword: { kind: "weapon", attack: "swing", price: 10 },
     spear: { kind: "weapon", attack: "throw", price: 15 },
   },
+  save: {
+    storageKey: "planet-runner:save", // localStorage key of the single saved game
+  },
   placement: {
     margin: 0.3, // gap kept between the player and the item about to be placed
     popDuration: 0.35, // seconds of the "pop" animation when an item is placed

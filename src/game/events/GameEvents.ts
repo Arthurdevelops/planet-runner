@@ -85,6 +85,10 @@ export type GameEvents = {
   /** The UI asks to mute or unmute the music. */
   "music:toggle-requested": Record<string, never>;
   "music:changed": { muted: boolean };
+  /** The UI asks to save the game (a single slot, overwritten). */
+  "save:requested": Record<string, never>;
+  /** `saved` is false when the browser refused to store it (storage full or disabled). */
+  "save:finished": { saved: boolean };
 };
 
 export type GameEventBus = EventBus<GameEvents>;
