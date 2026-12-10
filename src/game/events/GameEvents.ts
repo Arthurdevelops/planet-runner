@@ -21,7 +21,14 @@ export type GameEvents = {
   "shop:purchase-requested": { itemId: ItemId };
   "item:purchased": { itemId: ItemId };
   "inventory:take-requested": { itemId: ItemId };
-  "inventory:changed": { counts: Readonly<Record<ItemId, number>>; held: ItemId | null };
+  /** `away`: owned items lying in the world (a thrown spear), back in the inventory once picked up. */
+  "inventory:changed": {
+    counts: Readonly<Record<ItemId, number>>;
+    held: ItemId | null;
+    away: Readonly<Record<ItemId, number>>;
+  };
+  /** Whether the player stands close enough to the weapon merchant to trade; emitted only when it changes. */
+  "merchant:changed": { canTrade: boolean };
   /** Whether the carried item fits at its preview spot; emitted only when it changes. */
   "placement:changed": { canPlace: boolean };
   "placement:blocked": { itemId: ItemId };
@@ -35,7 +42,7 @@ export type GameEvents = {
   "sleep:changed": { canSleep: boolean };
   "sleep:started": { reason: SleepReason; duration: number };
   "sleep:finished": { reason: SleepReason };
-  /** The sword struck a wolf; `killed` when it was the final blow. */
+  /** A weapon struck a wolf (sword swing or spear pass); `killed` when it was the final blow. */
   "wolf:hit": { position: THREE.Vector3; killed: boolean };
   /** A slain wolf vanished: it drops `pelts` pelts at `position`. */
   "wolf:killed": { position: THREE.Vector3; pelts: number };

@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
-import type { Strike } from "@/game/combat/moves";
+import type { Pierce, Strike } from "@/game/combat/moves";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { Wolf, type Prey, type WolfTerrain } from "./Wolf";
 import { createWolfParts, type WolfParts } from "./WolfRig";
 
 /**
  * Spawns the wolves away from the prey, keeps them from overlapping and emits `player:hit` on bites.
- * Takes sword strikes (`wolf:hit`), removes slain wolves once their death animation ends
+ * Takes sword strikes and spear passes (`wolf:hit`), removes slain wolves once their death animation ends
  * (`wolf:killed`, with the pelts they drop) and replaces them after `respawnDelay`.
  */
 export class WolfPack implements Updatable, Disposable {
@@ -68,6 +68,20 @@ export class WolfPack implements Updatable, Disposable {
       // The wolf's body widens the sweep: a wolf at the edge of the arc is still grazed.
       if (distance > 1e-6 && this.offset.angleTo(forward) > arc + Math.atan2(colliderRadius, distance)) continue;
       const killed = wolf.strike(damage, origin);
+      this.events.emit("wolf:hit", { position: wolf.position.clone(), killed });
+      hits++;
+    }
+    return hits;
+  }
+
+  /** Applies a thrown weapon's pass to every living wolf it reaches for the first time; returns how many were hit. */
+  pierce({ position, from, radius, damage, struck }: Pierce): number {
+    const reach = radius + this.config.colliderRadius;
+    let hits = 0;
+    for (const wolf of this.wolves) {
+      if (!wolf.alive || struck.has(wolf) || wolf.position.distanceTo(position) > reach) continue;
+      struck.add(wolf);
+      const killed = wolf.strike(damage, from);
       this.events.emit("wolf:hit", { position: wolf.position.clone(), killed });
       hits++;
     }

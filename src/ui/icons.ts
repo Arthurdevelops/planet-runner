@@ -26,6 +26,9 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   sword: svg(
     `<path d="M19.5 3.5 20 4l-.5 3.5L10 17l-3-3 9.5-9.5z" fill="currentColor" fill-opacity=".25"/><path d="M5 12l7 7M8.5 15.5 4 20M3.5 19l1.5 1.5"/>`,
   ),
+  spear: svg(
+    `<path d="M20.5 3.5c-.6 2.6-1.8 4.3-3.6 5.1l-1.5-1.5c.8-1.8 2.5-3 5.1-3.6z" fill="currentColor" fill-opacity=".35"/><path d="M16.1 7.9 3.5 20.5M14.5 8.1l1.4 1.4"/>`,
+  ),
 };
 
 /** Accent color of each item's tile. */
@@ -34,6 +37,7 @@ export const ITEM_ACCENTS: Record<ItemId, string> = {
   tent: "#f4845f",
   chair: "#2ec4b6",
   sword: "#bfe9ff",
+  spear: "#ffe08a",
 };
 
 export const HEART_ICON = svg(

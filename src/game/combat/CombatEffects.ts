@@ -23,8 +23,9 @@ interface Shockwave {
 }
 
 /**
- * Sword feedback: blade trails (in the fighter's frame), impact sparks on `wolf:hit`,
- * a puff of smoke when a slain wolf vanishes (`wolf:killed`) and a shockwave for ground slams.
+ * Weapon feedback: blade trails (in the fighter's frame), impact sparks on `wolf:hit`,
+ * a puff of smoke when a slain wolf vanishes (`wolf:killed`), a shockwave for ground slams
+ * and a puff of dust where a thrown spear lands.
  */
 export class CombatEffects implements Updatable, Disposable {
   /** World-space effects: particles and shockwaves. */
@@ -107,6 +108,17 @@ export class CombatEffects implements Updatable, Disposable {
       this.velocity.addScaledVector(up, 1.2);
       this.origin.copy(position).addScaledVector(up, 0.1);
       this.puffs.emit(this.origin, this.velocity, THREE.MathUtils.randFloat(0.45, 0.7), THREE.MathUtils.randFloat(0.7, 1.2), DUST_COLOR);
+    }
+  }
+
+  /** A thrown weapon planted itself at `position` (on the surface): a small puff of dust. */
+  thud(position: THREE.Vector3): void {
+    const up = this.up.copy(position).normalize();
+    this.origin.copy(position).addScaledVector(up, 0.08);
+    for (let i = 0; i < 7; i++) {
+      this.velocity.randomDirection().addScaledVector(up, -this.velocity.dot(up)).setLength(THREE.MathUtils.randFloat(1, 2));
+      this.velocity.addScaledVector(up, 0.8);
+      this.puffs.emit(this.origin, this.velocity, THREE.MathUtils.randFloat(0.35, 0.55), THREE.MathUtils.randFloat(0.45, 0.8), DUST_COLOR);
     }
   }
 

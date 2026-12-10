@@ -11,11 +11,12 @@ interface InventorySlot {
   readonly key: HTMLElement;
 }
 
-/** Owned items; picking one sends `inventory:take-requested` and closes the panel. */
+/** Owned items; picking one sends `inventory:take-requested` and closes the panel. Items lying in the world are listed, greyed out. */
 export class InventoryPanel extends Panel {
   private readonly slots = new Map<ItemId, InventorySlot>();
   private readonly empty: HTMLElement;
-  private counts = Object.fromEntries(ITEM_IDS.map((id) => [id, 0])) as Readonly<Record<ItemId, number>>;
+  private counts = zeroCounts();
+  private away = zeroCounts();
   private held: ItemId | null = null;
   /** Ids of the listed slots, in number-key order. */
   private shown: ItemId[] = [];
@@ -52,9 +53,10 @@ export class InventoryPanel extends Panel {
     }
 
     this.refresh();
-    this.unsubscribe = events.on("inventory:changed", ({ counts, held }) => {
+    this.unsubscribe = events.on("inventory:changed", ({ counts, held, away }) => {
       this.counts = counts;
       this.held = held;
+      this.away = away;
       this.refresh();
     });
   }
@@ -76,19 +78,28 @@ export class InventoryPanel extends Panel {
   }
 
   private refresh(): void {
-    this.shown = ITEM_IDS.filter((id) => this.counts[id] > 0 || this.held === id);
+    this.shown = ITEM_IDS.filter((id) => this.counts[id] > 0 || this.held === id || this.away[id] > 0);
     this.empty.hidden = this.shown.length > 0;
     for (const [id, { button, detail, key }] of this.slots) {
       const index = this.shown.indexOf(id);
       const isHeld = this.held === id;
       const count = this.counts[id];
       button.hidden = index < 0;
-      button.disabled = isHeld;
+      // Lying in the world only: listed but dimmed, until it is picked back up.
+      button.disabled = isHeld || count === 0;
       button.classList.toggle("slot--held", isHeld);
       key.textContent = String(index + 1);
-      detail.textContent = [isHeld ? "En main" : "", count > 0 ? `×${count} dans le sac` : ""]
+      detail.textContent = [
+        isHeld ? "En main" : "",
+        count > 0 ? `×${count} dans le sac` : "",
+        this.away[id] > 0 ? "Au sol : va la ramasser" : "",
+      ]
         .filter(Boolean)
         .join(" · ");
     }
   }
+}
+
+function zeroCounts(): Readonly<Record<ItemId, number>> {
+  return Object.fromEntries(ITEM_IDS.map((id) => [id, 0])) as Record<ItemId, number>;
 }

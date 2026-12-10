@@ -81,7 +81,7 @@ export class Wolf {
     return this.state === "dying" && this.timer <= 0;
   }
 
-  /** Sword hit from `from`: knock-back, flash, stagger. Returns true on the killing blow. */
+  /** Weapon hit from `from`: knock-back, flash, stagger. Returns true on the killing blow. */
   strike(damage: number, from: THREE.Vector3): boolean {
     if (!this.alive) return false;
     const { config } = this;

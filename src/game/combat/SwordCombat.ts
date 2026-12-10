@@ -5,7 +5,7 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { isWeapon, type ItemId, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
 import { comboMove, SWING_PHASES, type Strike, type SwingMove } from "./moves";
 
@@ -14,7 +14,9 @@ export interface Swordsman {
   readonly position: THREE.Vector3;
   readonly forward: THREE.Vector3;
   readonly asleep: boolean;
-  wield(object: THREE.Object3D | null): void;
+  wield(object: THREE.Object3D): void;
+  /** Empties the hand only if it still holds `object` (another weapon may have replaced it). */
+  unwield(object: THREE.Object3D): void;
   swing(move: SwingMove, duration: number, lunge: number): void;
 }
 
@@ -40,9 +42,9 @@ export interface HeldItemSource {
 }
 
 /**
- * Sword fighting: shows the held weapon in the character's hand and, on attack input
+ * Sword fighting: shows the held melee weapon in the character's hand and, on attack input
  * (key or left click), chains the combo moves. Each move strikes once, at the middle of its sweep.
- * A press during a swing is buffered, so mashing chains the whole combo.
+ * A press during a swing is buffered, so mashing chains the whole combo. Thrown weapons are SpearThrow's.
  */
 export class SwordCombat implements Updatable, Disposable {
   private weaponId: WeaponId | null = null;
@@ -111,10 +113,10 @@ export class SwordCombat implements Updatable, Disposable {
 
   /** Syncs the weapon in the fighter's hand with the inventory's held item. */
   private equip(held: ItemId | null): void {
-    const id = held && isWeapon(held) ? held : null;
+    const id = held && hasAttack(held, "swing") ? held : null;
     if (id === this.weaponId) return;
     if (this.weapon) {
-      this.fighter.wield(null);
+      this.fighter.unwield(this.weapon.object);
       disposeObject3D(this.weapon.object);
       this.weapon = null;
     }

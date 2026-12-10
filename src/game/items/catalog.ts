@@ -4,8 +4,12 @@ type ItemConfigs = typeof GAME_CONFIG.items;
 export type ItemId = keyof ItemConfigs;
 /** Items set down on the planet (campfire, tent...). */
 export type PlaceableId = { [K in ItemId]: ItemConfigs[K]["kind"] extends "placeable" ? K : never }[ItemId];
-/** Items wielded in the hand (sword...). */
+/** Items wielded in the hand (sword, spear...). */
 export type WeaponId = Exclude<ItemId, PlaceableId>;
+/** How a weapon is used: swung in melee (SwordCombat) or thrown (SpearThrow). */
+export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
+/** Who sells an item: the shop (basic necessities) or the wandering weapon merchant (every weapon). */
+export type Vendor = "shop" | "merchant";
 
 interface BaseItem {
   readonly label: string;
@@ -27,6 +31,7 @@ export interface PlaceableItem extends BaseItem {
 export interface WeaponItem extends BaseItem {
   readonly id: WeaponId;
   readonly kind: "weapon";
+  readonly attack: WeaponAttack;
 }
 
 export type ItemDefinition = PlaceableItem | WeaponItem;
@@ -36,6 +41,7 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   tent: { label: "Tente", description: "Un abri douillet pour dormir sous les étoiles." },
   chair: { label: "Chaise de camping", description: "Idéale pour contempler l'horizon." },
   sword: { label: "Épée", description: "Pour tenir tête aux loups… et récolter leur peau." },
+  spear: { label: "Lance", description: "Se lance et transperce tous les loups sur son passage. Va la ramasser ensuite !" },
 };
 
 /** Item ids in display order. */
@@ -53,3 +59,20 @@ export function isPlaceable(id: ItemId): id is PlaceableId {
 export function isWeapon(id: ItemId): id is WeaponId {
   return ITEMS[id].kind === "weapon";
 }
+
+/** Whether `id` is a weapon used with `attack`. */
+export function hasAttack(id: ItemId, attack: WeaponAttack): id is WeaponId {
+  const item = ITEMS[id];
+  return item.kind === "weapon" && item.attack === attack;
+}
+
+/** Every weapon is sold by the merchant; the shop keeps the basic necessities. */
+export function vendorOf(id: ItemId): Vendor {
+  return isWeapon(id) ? "merchant" : "shop";
+}
+
+/** Item ids sold by each vendor, in display order. */
+export const VENDOR_ITEMS: Readonly<Record<Vendor, readonly ItemId[]>> = {
+  shop: ITEM_IDS.filter((id) => vendorOf(id) === "shop"),
+  merchant: ITEM_IDS.filter((id) => vendorOf(id) === "merchant"),
+};
