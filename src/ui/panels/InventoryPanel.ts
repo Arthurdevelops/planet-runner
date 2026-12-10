@@ -1,26 +1,65 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { ITEM_IDS, ITEMS, type ItemId } from "@/game/items/catalog";
+import {
+  COSMETIC_SLOTS,
+  isCosmetic,
+  isPlaceable,
+  isWeapon,
+  ITEM_IDS,
+  ITEMS,
+  WEAPON_SLOTS,
+  type CosmeticSlot,
+  type ItemId,
+  type Loadout,
+  type Outfit,
+  type WeaponId,
+  type WeaponSlot,
+} from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { ITEM_ACCENTS, ITEM_ICONS } from "../icons";
-import { Panel } from "./Panel";
+import { DIGIT_KEYS, Panel } from "./Panel";
 
 interface InventorySlot {
+  readonly root: HTMLElement;
   readonly button: HTMLButtonElement;
   readonly detail: HTMLElement;
+  readonly action: HTMLElement;
   readonly key: HTMLElement;
+  /** Weapons only: buttons that make it the primary or the secondary weapon. */
+  readonly roles: readonly HTMLButtonElement[];
 }
 
-/** Owned items; picking one sends `inventory:take-requested` and closes the panel. Items lying in the world are listed, greyed out. */
+type Section = "weapons" | "outfit" | "bag";
+
+const SECTION_TITLES: Readonly<Record<Section, string>> = { weapons: "Armes", outfit: "Tenue", bag: "Sac" };
+const ROLE_LABELS: Readonly<Record<WeaponSlot, string>> = { 0: "Principale", 1: "Secondaire" };
+const SLOT_LABELS: Readonly<Record<CosmeticSlot, string>> = { head: "Coiffe", torso: "Armure", back: "Cape" };
+
+function sectionOf(id: ItemId): Section {
+  if (isWeapon(id)) return "weapons";
+  return isCosmetic(id) ? "outfit" : "bag";
+}
+
+/**
+ * Owned items, in three sections:
+ * - weapons: picking one draws it (`inventory:take-requested`); its two buttons make it the primary or the
+ *   secondary weapon (`loadout:assign-requested`). A weapon lying in the world is listed, greyed out;
+ * - outfit: picking an item puts it on, or takes it off (`outfit:wear-requested`); the panel stays open;
+ * - bag: picking a placeable takes it in hand (`inventory:take-requested`).
+ * Taking something in hand closes the panel.
+ */
 export class InventoryPanel extends Panel {
   private readonly slots = new Map<ItemId, InventorySlot>();
+  private readonly sections: Readonly<Record<Section, HTMLElement>>;
   private readonly empty: HTMLElement;
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
+  private weapons: Loadout = [null, null];
+  private outfit: Outfit = { head: null, torso: null, back: null };
   /** Ids of the listed slots, in number-key order. */
   private shown: ItemId[] = [];
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribers: (() => void)[];
 
   constructor(
     container: HTMLElement,
@@ -29,75 +68,160 @@ export class InventoryPanel extends Panel {
     controls = GAME_CONFIG.controls,
   ) {
     super(container, { title: "Inventaire", shortcut: controls.inventory, onClose });
-    this.footer.append("Prends un objet en main puis pose-le avec", keycap(controls.place));
+    this.footer.append("Change d'arme avec", keycap(controls.switchWeapon), "\u00a0ou la molette");
 
     this.empty = el("p", "panel__empty");
     this.empty.append("Ton sac est vide. Achète des objets dans la boutique", keycap(controls.shop));
     this.list.append(this.empty);
+    this.sections = {
+      weapons: el("h3", "panel__section", SECTION_TITLES.weapons),
+      outfit: el("h3", "panel__section", SECTION_TITLES.outfit),
+      bag: el("h3", "panel__section", SECTION_TITLES.bag),
+    };
 
-    for (const id of ITEM_IDS) {
-      const button = el("button", "slot");
-      button.type = "button";
-      button.style.setProperty("--accent", ITEM_ACCENTS[id]);
-      const detail = el("span", "slot__desc");
-      const body = el("span", "slot__body");
-      body.append(el("span", "slot__name", ITEMS[id].label), detail);
-      const key = el("kbd", "key");
-      const side = el("span", "slot__side");
-      side.append(el("span", "slot__action", "Prendre"), key);
-
-      button.append(icon(ITEM_ICONS[id], "slot__icon"), body, side);
-      button.addEventListener("click", () => this.take(id));
-      this.list.append(button);
-      this.slots.set(id, { button, detail, key });
+    let section: Section | null = null;
+    for (const id of [...ITEM_IDS].sort((a, b) => sectionRank(a) - sectionRank(b))) {
+      if (sectionOf(id) !== section) {
+        section = sectionOf(id);
+        this.list.append(this.sections[section]);
+      }
+      const slot = this.createSlot(id);
+      this.list.append(slot.root);
+      this.slots.set(id, slot);
     }
 
     this.refresh();
-    this.unsubscribe = events.on("inventory:changed", ({ counts, held, away }) => {
-      this.counts = counts;
-      this.held = held;
-      this.away = away;
-      this.refresh();
-    });
+    this.unsubscribers = [
+      events.on("inventory:changed", ({ counts, held, away, weapons }) => {
+        this.counts = counts;
+        this.held = held;
+        this.away = away;
+        this.weapons = weapons;
+        this.refresh();
+      }),
+      events.on("outfit:changed", ({ outfit }) => {
+        this.outfit = outfit;
+        this.refresh();
+      }),
+    ];
   }
 
   activate(index: number): void {
     const id = this.shown[index];
-    if (id) this.take(id);
+    if (id) this.pick(id);
   }
 
   override dispose(): void {
-    this.unsubscribe();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
     super.dispose();
   }
 
-  private take(id: ItemId): void {
-    if (id === this.held || this.counts[id] === 0) return;
+  private createSlot(id: ItemId): InventorySlot {
+    const button = el("button", "slot");
+    button.type = "button";
+    button.style.setProperty("--accent", ITEM_ACCENTS[id]);
+    const detail = el("span", "slot__desc");
+    const body = el("span", "slot__body");
+    body.append(el("span", "slot__name", ITEMS[id].label), detail);
+    const action = el("span", "slot__action");
+    const key = el("kbd", "key");
+    const side = el("span", "slot__side");
+    side.append(action, key);
+    button.append(icon(ITEM_ICONS[id], "slot__icon"), body, side);
+    button.addEventListener("click", () => this.pick(id));
+
+    const item = ITEMS[id];
+    if (item.kind !== "weapon") return { root: button, button, detail, action, key, roles: [] };
+    // A weapon gets its role buttons under it.
+    const root = el("div", "slot-group");
+    root.style.setProperty("--accent", ITEM_ACCENTS[id]);
+    const chips = el("div", "slot-group__roles");
+    const roles = WEAPON_SLOTS.map((slot) => {
+      const chip = el("button", "chip", ROLE_LABELS[slot]);
+      chip.type = "button";
+      chip.addEventListener("click", () => this.events.emit("loadout:assign-requested", { itemId: item.id, slot }));
+      chips.append(chip);
+      return chip;
+    });
+    root.append(button, chips);
+    return { root, button, detail, action, key, roles };
+  }
+
+  /** Main action of a slot: draws a weapon, takes a placeable in hand (both close the panel), puts on an outfit. */
+  private pick(id: ItemId): void {
+    if (isCosmetic(id)) {
+      if (this.counts[id] > 0) this.events.emit("outfit:wear-requested", { itemId: id });
+      return;
+    }
+    if (id === this.held || this.counts[id] === 0 || this.away[id] > 0) return;
     this.events.emit("inventory:take-requested", { itemId: id });
     this.onClose();
   }
 
   private refresh(): void {
-    this.shown = ITEM_IDS.filter((id) => this.counts[id] > 0 || this.held === id || this.away[id] > 0);
+    this.shown = [...this.slots.keys()].filter((id) => this.counts[id] > 0 || this.held === id);
     this.empty.hidden = this.shown.length > 0;
-    for (const [id, { button, detail, key }] of this.slots) {
+    for (const section of Object.keys(this.sections) as Section[]) {
+      this.sections[section].hidden = !this.shown.some((id) => sectionOf(id) === section);
+    }
+    for (const [id, slot] of this.slots) {
       const index = this.shown.indexOf(id);
-      const isHeld = this.held === id;
-      const count = this.counts[id];
-      button.hidden = index < 0;
-      // Lying in the world only: listed but dimmed, until it is picked back up.
-      button.disabled = isHeld || count === 0;
-      button.classList.toggle("slot--held", isHeld);
-      key.textContent = String(index + 1);
-      detail.textContent = [
-        isHeld ? "En main" : "",
-        count > 0 ? `×${count} dans le sac` : "",
-        this.away[id] > 0 ? "Au sol : va la ramasser" : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
+      slot.root.hidden = index < 0;
+      slot.key.hidden = index < 0 || index >= DIGIT_KEYS;
+      slot.key.textContent = String(index + 1);
+      if (isWeapon(id)) this.refreshWeapon(id, slot);
+      else if (isCosmetic(id)) this.refreshOutfit(id, slot);
+      else this.refreshPlaceable(id, slot);
     }
   }
+
+  private refreshWeapon(id: WeaponId, { button, detail, action, roles }: InventorySlot): void {
+    const isHeld = this.held === id;
+    const isAway = this.away[id] > 0;
+    const role = this.weapons.indexOf(id);
+    button.disabled = isHeld || isAway;
+    button.classList.toggle("slot--held", isHeld);
+    action.textContent = "Prendre";
+    detail.textContent = [
+      role >= 0 ? ROLE_LABELS[role as WeaponSlot] : "Dans le sac",
+      isHeld ? "en main" : isAway ? "au sol : va la ramasser" : role >= 0 ? "dans le dos" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    WEAPON_SLOTS.forEach((slot) => {
+      const chip = roles[slot];
+      const active = role === slot;
+      chip.disabled = active;
+      chip.setAttribute("aria-pressed", String(active));
+      chip.title = active ? `Déjà en arme ${ROLE_LABELS[slot].toLowerCase()}` : `En faire l'arme ${ROLE_LABELS[slot].toLowerCase()}`;
+    });
+  }
+
+  private refreshOutfit(id: ItemId, { button, detail, action }: InventorySlot): void {
+    const item = ITEMS[id];
+    if (item.kind !== "cosmetic") return;
+    const worn = this.outfit[item.slot] === id;
+    button.classList.toggle("slot--worn", worn);
+    action.textContent = worn ? "Retirer" : "Porter";
+    detail.textContent = worn ? `${SLOT_LABELS[item.slot]} · portée` : SLOT_LABELS[item.slot];
+  }
+
+  private refreshPlaceable(id: ItemId, { button, detail, action }: InventorySlot): void {
+    const isHeld = this.held === id;
+    const count = this.counts[id];
+    button.disabled = isHeld || count === 0;
+    button.classList.toggle("slot--held", isHeld);
+    action.textContent = "Prendre";
+    detail.textContent = [isHeld ? "En main" : "", count > 0 ? `×${count} dans le sac` : ""].filter(Boolean).join(" · ");
+  }
+}
+
+/** Display order of the sections: weapons, then outfit (by slot), then the bag. */
+function sectionRank(id: ItemId): number {
+  if (isWeapon(id)) return 0;
+  const item = ITEMS[id];
+  if (item.kind === "cosmetic") return 1 + COSMETIC_SLOTS.indexOf(item.slot) / COSMETIC_SLOTS.length;
+  return isPlaceable(id) ? 2 : 3;
 }
 
 function zeroCounts(): Readonly<Record<ItemId, number>> {

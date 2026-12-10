@@ -8,6 +8,7 @@ import { disposeObject3D } from "@/core/utils/dispose";
 import { SoundDirector } from "@/game/audio/SoundDirector";
 import type { SoundPlayer } from "@/game/audio/SoundEffects";
 import { FollowCamera } from "@/game/camera/FollowCamera";
+import { BowShot } from "@/game/combat/BowShot";
 import { CombatEffects } from "@/game/combat/CombatEffects";
 import { SpearThrow, type ThrownItemStore } from "@/game/combat/SpearThrow";
 import { SwordCombat } from "@/game/combat/SwordCombat";
@@ -19,6 +20,7 @@ import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
 import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
 import type { WorldSave } from "@/game/save/SaveData";
+import { Gear, type GearStore } from "@/game/systems/Gear";
 import { ItemPlacement, type HeldItemStore } from "@/game/systems/ItemPlacement";
 import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Sleep } from "@/game/systems/Sleep";
@@ -32,7 +34,7 @@ export interface PlanetSceneDeps {
   pointer: PointerInput;
   keyboard: KeyboardInput;
   events: GameEventBus;
-  inventory: HeldItemStore & ThrownItemStore;
+  inventory: HeldItemStore & ThrownItemStore & GearStore;
   sounds: SoundPlayer;
   /** Which planet to build (`GAME_CONFIG.worlds`). */
   world: WorldId;
@@ -79,10 +81,12 @@ export class PlanetScene implements GameScene {
     const followCamera = new FollowCamera(this.camera, player, fog, keyboard);
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
+    const gear = new Gear(player, inventory, keyboard, pointer, events);
     const horde = new Horde(planet, player, events, world.enemies);
     const combatEffects = new CombatEffects(player.object, events);
     const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, keyboard, pointer, events);
     const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, keyboard, pointer, events);
+    const bow = new BowShot(player, horde, followCamera, inventory, planet, keyboard, pointer, events);
     // Only on the planets where the weapon merchant roams.
     const merchant = world.merchant ? new Merchant(planet, player, events) : null;
     const sleep = new Sleep(player, keyboard, events);
@@ -106,6 +110,7 @@ export class PlanetScene implements GameScene {
       player.object,
       placement.group,
       spear.group,
+      bow.group,
       horde.group,
       combatEffects.group,
       gems.group,
@@ -121,8 +126,10 @@ export class PlanetScene implements GameScene {
       player,
       gateway,
       placement,
+      gear,
       combat,
       spear,
+      bow,
       horde,
       ...(merchant ? [merchant] : []),
       sleep,
@@ -140,8 +147,10 @@ export class PlanetScene implements GameScene {
       targeting,
       followCamera,
       placement,
+      gear,
       combat,
       spear,
+      bow,
       ...(merchant ? [merchant] : []),
       combatEffects,
       horde,

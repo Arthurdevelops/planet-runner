@@ -1,27 +1,44 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import type { GameEventBus } from "@/game/events/GameEvents";
-import { ITEM_IDS, ITEMS, VENDOR_ITEMS, type ItemId, type Vendor } from "@/game/items/catalog";
+import type { Balances, Currency, GameEventBus } from "@/game/events/GameEvents";
+import {
+  CATEGORY_LABELS,
+  categoryOf,
+  isUnique,
+  ITEM_IDS,
+  ITEMS,
+  VENDOR_ITEMS,
+  type ItemCategory,
+  type ItemId,
+  type Vendor,
+} from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
-import { GEM_ICON, ITEM_ACCENTS, ITEM_ICONS } from "../icons";
-import { Panel } from "./Panel";
+import { CURRENCY_ICONS, ITEM_ACCENTS, ITEM_ICONS } from "../icons";
+import { DIGIT_KEYS, Panel } from "./Panel";
 
 export interface ShopPanelOptions {
-  /** Whose items are listed: the shop's basic necessities or the merchant's weapons. */
+  /** Whose items are listed: the shop's basic necessities or the merchant's weapons and outfits. */
   vendor: Vendor;
   title: string;
   /** Key that toggles the panel, shown next to the title. */
   shortcut: string;
 }
 
+const CURRENCY_NAMES: Readonly<Record<Currency, readonly [string, string]>> = {
+  gems: ["gemme", "gemmes"],
+  pelts: ["peau", "peaux"],
+};
+
 /**
- * Lists a vendor's items; a click (or its number key) sends `shop:purchase-requested`.
- * Owned weapons, even lying in the world, are sold out.
+ * Lists a vendor's items, grouped by category when there are several (weapons, hats, armors, capes);
+ * a click (or its number key, for the first nine) sends `shop:purchase-requested`. Each price is shown in its
+ * currency, and the header shows the balance of every currency the vendor takes.
+ * Owned weapons and outfits, even lying in the world, are sold out.
  */
 export class ShopPanel extends Panel {
   private readonly items: readonly ItemId[];
+  private readonly currencies: readonly Currency[];
   private readonly slots = new Map<ItemId, HTMLButtonElement>();
-  private readonly balance = el("span", "price");
-  private gems = 0;
+  private balances: Balances = { gems: 0, pelts: 0 };
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
@@ -36,11 +53,19 @@ export class ShopPanel extends Panel {
   ) {
     super(container, { title, shortcut, onClose });
     this.items = VENDOR_ITEMS[vendor];
-    this.headerExtra.append(this.balance);
+    this.currencies = (["gems", "pelts"] as const).filter((currency) =>
+      this.items.some((id) => ITEMS[id].currency === currency),
+    );
     this.footer.append("Les achats rejoignent l'inventaire", keycap(controls.inventory));
 
+    const grouped = new Set(this.items.map(categoryOf)).size > 1;
+    let category: ItemCategory | null = null;
     this.items.forEach((id, index) => {
-      const { label, description, price } = ITEMS[id];
+      const { label, description, price, currency } = ITEMS[id];
+      if (grouped && categoryOf(id) !== category) {
+        category = categoryOf(id);
+        this.list.append(el("h3", "panel__section", CATEGORY_LABELS[category]));
+      }
       const slot = el("button", "slot");
       slot.type = "button";
       slot.style.setProperty("--accent", ITEM_ACCENTS[id]);
@@ -48,9 +73,10 @@ export class ShopPanel extends Panel {
       const body = el("span", "slot__body");
       body.append(el("span", "slot__name", label), el("span", "slot__desc", description));
       const cost = el("span", "price");
-      cost.append(icon(GEM_ICON), String(price));
+      cost.append(icon(CURRENCY_ICONS[currency]), String(price));
       const side = el("span", "slot__side");
-      side.append(cost, el("span", "slot__owned", "Possédée"), keycap(`Digit${index + 1}`));
+      side.append(cost, el("span", "slot__owned", "Possédé"));
+      if (index < DIGIT_KEYS) side.append(keycap(`Digit${index + 1}`));
 
       slot.append(icon(ITEM_ICONS[id], "slot__icon"), body, side);
       slot.addEventListener("click", () => this.buy(id));
@@ -60,8 +86,8 @@ export class ShopPanel extends Panel {
 
     this.refresh();
     this.unsubscribers = [
-      events.on("wallet:changed", ({ gems }) => {
-        this.gems = gems;
+      events.on("wallet:changed", (balances) => {
+        this.balances = balances;
         this.refresh();
       }),
       events.on("item:purchased", ({ itemId }) => this.flash(itemId)),
@@ -85,23 +111,38 @@ export class ShopPanel extends Panel {
   }
 
   private buy(id: ItemId): void {
-    if (ITEMS[id].price <= this.gems && !this.isSoldOut(id)) this.events.emit("shop:purchase-requested", { itemId: id });
+    if (this.missing(id) <= 0 && !this.isSoldOut(id)) this.events.emit("shop:purchase-requested", { itemId: id });
   }
 
-  /** Weapons are owned at most once. */
+  /** How much of its currency is still missing to buy `id` (0 or less: affordable). */
+  private missing(id: ItemId): number {
+    const { price, currency } = ITEMS[id];
+    return price - this.balances[currency];
+  }
+
+  /** Weapons and outfits are owned at most once. */
   private isSoldOut(id: ItemId): boolean {
-    return ITEMS[id].kind === "weapon" && (this.counts[id] > 0 || this.held === id || this.away[id] > 0);
+    return isUnique(id) && (this.counts[id] > 0 || this.held === id || this.away[id] > 0);
   }
 
   private refresh(): void {
-    this.balance.replaceChildren(icon(GEM_ICON), String(this.gems));
+    this.headerExtra.replaceChildren(
+      ...this.currencies.map((currency) => {
+        const balance = el("span", "price");
+        balance.append(icon(CURRENCY_ICONS[currency]), String(this.balances[currency]));
+        return balance;
+      }),
+    );
     for (const [id, slot] of this.slots) {
-      const missing = ITEMS[id].price - this.gems;
+      const missing = this.missing(id);
       const soldOut = this.isSoldOut(id);
       slot.disabled = soldOut || missing > 0;
       slot.classList.toggle("slot--owned", soldOut);
       if (soldOut) slot.title = "Déjà à toi";
-      else slot.title = missing > 0 ? `Encore ${missing} gemme${missing > 1 ? "s" : ""}` : "Acheter";
+      else if (missing > 0) {
+        const [singular, plural] = CURRENCY_NAMES[ITEMS[id].currency];
+        slot.title = `Encore ${missing} ${missing > 1 ? plural : singular}`;
+      } else slot.title = "Acheter";
     }
   }
 

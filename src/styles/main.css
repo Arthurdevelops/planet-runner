@@ -572,6 +572,8 @@ body {
 }
 
 .panel__extra {
+  display: flex;
+  gap: 10px;
   margin-left: auto;
 }
 
@@ -595,7 +597,29 @@ body {
 .panel__list {
   display: grid;
   gap: 8px;
+  /* The merchant sells a dozen items: the list scrolls instead of overflowing the screen. */
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-right: -6px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
+
+.panel__section {
+  margin: 6px 0 -2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.panel__section:first-of-type {
+  margin-top: 0;
+}
+
 
 .panel__empty {
   margin: 0;
@@ -734,6 +758,56 @@ body {
 .slot__action {
   color: var(--muted);
   font-size: 12px;
+}
+
+/* Worn outfit item: stays clickable (to take it off), outlined in its accent color. */
+.slot--worn {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, rgba(255, 255, 255, 0.04));
+}
+
+.slot--worn .slot__action {
+  color: var(--accent);
+}
+
+/* A weapon and its role buttons (primary / secondary) under it. */
+.slot-group {
+  display: grid;
+  gap: 6px;
+}
+
+.slot-group__roles {
+  display: flex;
+  gap: 6px;
+  padding-left: 66px;
+}
+
+.chip {
+  all: unset;
+  padding: 3px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--text);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--gem);
+  outline-offset: 2px;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  cursor: default;
 }
 
 /* ---------- Pause menu ---------- */

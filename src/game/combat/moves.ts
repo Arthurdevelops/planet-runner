@@ -4,12 +4,15 @@ import { GAME_CONFIG } from "@/config/game.config";
 /** The sword's moves: forehand slash, backhand slash, then one of two finishers. */
 export type SwingMove = keyof typeof GAME_CONFIG.sword.moves;
 
-/** Every armed move the character can play: the sword's swings plus the spear throw. */
-export type ArmMove = SwingMove | "throw";
+/** Moves held at the end of their windup while the attack input charges them: the spear throw, the bow shot. */
+export type AimMove = "throw" | "shoot";
+
+/** Every armed move the character can play: the sword's swings, the aimed moves, and drawing a weapon from the back. */
+export type ArmMove = SwingMove | AimMove | "draw";
 
 /**
- * Timeline of every swing (and throw), as fractions of its duration: windup until `windupEnd`,
- * the blade sweeps until `strikeEnd` (it connects, or the spear leaves the hand, at `hit`), then the arm recovers.
+ * Timeline of every swing (and throw or shot), as fractions of its duration: windup until `windupEnd`,
+ * the blade sweeps until `strikeEnd` (it connects, or the spear or arrow leaves, at `hit`), then the arm recovers.
  * Shared by the gameplay (hit timing), the character pose and the blade trail.
  */
 export const SWING_PHASES = { windupEnd: 0.28, hit: 0.42, strikeEnd: 0.58 } as const;
@@ -36,7 +39,7 @@ export interface Strike {
 }
 
 /**
- * A thrown weapon passing through: every target within `radius` of `position` (on the surface)
+ * A thrown weapon or an arrow passing through: every target within `radius` of `position` (on the surface)
  * that is not yet in `struck` takes `damage` and is knocked away from `from`, then joins `struck`.
  */
 export interface Pierce {

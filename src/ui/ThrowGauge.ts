@@ -2,7 +2,7 @@ import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { el } from "./dom";
 
-/** Power gauge of the spear throw: shown while the attack input is held, it fills up as the throw charges. */
+/** Power gauge of a spear throw or a bow shot: shown while the attack input is held, it fills up as the attack charges. */
 export class ThrowGauge implements Disposable {
   private readonly root = el("div", "throw-gauge");
   private readonly label = el("span", "throw-gauge__label", "Force");
@@ -14,11 +14,11 @@ export class ThrowGauge implements Disposable {
     track.append(el("div", "throw-gauge__fill"));
     this.root.append(this.label, track);
     this.root.setAttribute("role", "meter");
-    this.root.setAttribute("aria-label", "Force du lancer");
+    this.root.setAttribute("aria-label", "Force du tir");
     this.root.setAttribute("aria-valuemin", "0");
     this.root.setAttribute("aria-valuemax", "100");
     container.appendChild(this.root);
-    this.unsubscribe = events.on("spear:charge-changed", ({ charge }) => this.setCharge(charge));
+    this.unsubscribe = events.on("weapon:charge-changed", ({ charge }) => this.setCharge(charge));
   }
 
   dispose(): void {

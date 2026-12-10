@@ -1,6 +1,9 @@
 import type { Disposable } from "@/core/types";
 import { el, keycap } from "../dom";
 
+/** Number keys bound to the slots of the open panel (1 to 9); slots beyond are click-only. */
+export const DIGIT_KEYS = 9;
+
 export interface PanelOptions {
   title: string;
   /** Key that toggles the panel, shown next to the title. */

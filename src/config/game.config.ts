@@ -299,6 +299,52 @@ export const GAME_CONFIG = {
     pickupDistance: 0.7,
     markerColor: 0xffe08a, // ring pulsing at the foot of a planted spear, so it is easy to find
   },
+  /**
+   * Bow: holding the attack input raises the bow and draws the string; on release an arrow leaves at
+   * SWING_PHASES.hit of the shot, flies fast and nearly straight, and stops in the first enemy it meets
+   * (or sticks into a tree or the ground, then fades). Arrows are endless. `[min, max]` pairs are the values
+   * of a quick tap and of a full draw.
+   */
+  bow: {
+    limbColor: 0x8a5a3b,
+    gripColor: 0x4a3326,
+    tipColor: 0xffc145,
+    stringColor: 0xf3ead8,
+    arrowShaftColor: 0xd9b48a,
+    arrowHeadColor: 0xdfe7f2,
+    fletchingColor: 0xf47c4a,
+    shootDuration: 0.45, // seconds of the shot animation (raise, release, recovery)
+    chargeDuration: 0.9, // seconds of holding the attack input for a full draw
+    releaseHeight: 1.35, // height of the arrow above the ground when it leaves the bow
+    speed: [14, 26] as const, // horizontal speed, world units per second (~17 units of range at min, ~35 at max)
+    lift: [0.8, 1.1] as const, // initial upward speed
+    gravity: 3,
+    damage: [1, 3] as const,
+    hitRadius: 0.35, // half-width of the arrow's path that hits enemies
+    shakePerHit: 0.15,
+    turnSmoothing: 18, // how fast the arrow's axis follows its velocity
+    stuckDuration: 2.5, // seconds a planted arrow stays before fading out
+    fadeDuration: 0.4,
+    maxArrows: 8, // arrows in the air or planted at once; the oldest one is reused beyond
+  },
+  /** Primary and secondary weapons: the one not in hand is slung across the back. */
+  loadout: {
+    wheelThreshold: 40, // accumulated wheel delta (pixels) that switches weapons: one notch of a mouse wheel
+    switchCooldown: 0.3, // seconds after a switch during which the wheel is ignored (a trackpad keeps scrolling)
+    drawDuration: 0.35, // seconds of the arm reaching over the shoulder to draw a weapon
+  },
+  /** Clay colors of the cosmetic items (`items.*.kind === "cosmetic"`), worn on the head, the torso or the back. */
+  cosmetics: {
+    wizardHat: { color: 0x5b3f9e, bandColor: 0xffc145, starColor: 0xffe27a },
+    warriorHelmet: { color: 0xa9b3c1, hornColor: 0xf0e6cf },
+    beanie: { color: 0xd94f4f, rimColor: 0xf6efe4 },
+    crown: { color: 0xffc145, gemColor: 0xff7eb6 },
+    warriorArmor: { color: 0xa9b3c1, beltColor: 0x6b4226, emblemColor: 0xffc145 },
+    mageRobe: { color: 0x5b3f9e, trimColor: 0xffc145 },
+    rangerTunic: { color: 0x5f7a3a, strapColor: 0x6b4226, hoodColor: 0x4c6330 },
+    heroCape: { color: 0xc8323c, claspColor: 0xffc145 },
+    wolfCape: { color: 0x8e8fa3, furColor: 0xd9d4e0 }, // matches the wolves' fur
+  },
   /** Wandering weapon merchant: it stops when the player comes close; at trade range its stall opens. */
   merchant: {
     spawnAngle: 0.45, // radians from the player's spawn point: close enough to be found early
@@ -397,6 +443,7 @@ export const GAME_CONFIG = {
     sleep: "f",
     trade: "t", // opens the weapon merchant's stall when standing next to him
     attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
+    switchWeapon: "q", // swaps the primary and secondary weapons, like the mouse wheel
     anchor: "x", // held down, the character stays where it stands and only turns toward the cursor (aiming)
     view: "v", // switches between the camera views
     music: "m", // mutes or unmutes the music
@@ -461,7 +508,12 @@ export const GAME_CONFIG = {
       slash: { volume: 0.7, spread: 0.1, cooldown: 0.04 }, // a spin hitting three wolves: not three cracks at once
       pierce: { volume: 0.7, spread: 0.1, cooldown: 0.04 },
       spearDraw: { volume: 0.35, spread: 0.08 },
-      spearReady: { volume: 0.3, spread: 0.02 },
+      chargeReady: { volume: 0.3, spread: 0.02 }, // a throw or a shot fully charged
+      bowDraw: { volume: 0.35, spread: 0.06 },
+      bowShot: { volume: 0.55, spread: 0.06 },
+      arrowLand: { volume: 0.5, spread: 0.12, cooldown: 0.05, reach: 10 },
+      weaponDraw: { volume: 0.45, spread: 0.05, cooldown: 0.1 }, // a weapon taken from the back
+      dress: { volume: 0.4, spread: 0.08, cooldown: 0.1 }, // a cosmetic item put on or taken off
       spearThrow: { volume: 0.6, spread: 0.04 },
       spearLand: { volume: 0.65, spread: 0.1, reach: 12 },
       spearBlocked: { volume: 0.7, spread: 0.1, reach: 12 },
@@ -503,7 +555,9 @@ export const GAME_CONFIG = {
    * Buyable items; key order is the display order in the shop and at the merchant's stall.
    * "placeable" items (basic necessities) are sold by the shop, carried in both arms and set down on the planet;
    * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
-   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat) or "throw" (SpearThrow).
+   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat), "throw" (SpearThrow) or "shoot" (BowShot).
+   * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot` (purely visual).
+   * Prices are in gems unless a `currency` says otherwise.
    */
   items: {
     campfire: { kind: "placeable", price: 3, footprint: 0.55, carryScale: 0.5 },
@@ -511,6 +565,16 @@ export const GAME_CONFIG = {
     chair: { kind: "placeable", price: 1, footprint: 0.4, carryScale: 0.6 },
     sword: { kind: "weapon", attack: "swing", price: 10 },
     spear: { kind: "weapon", attack: "throw", price: 15 },
+    bow: { kind: "weapon", attack: "shoot", price: 12 },
+    wizardHat: { kind: "cosmetic", slot: "head", price: 8 },
+    warriorHelmet: { kind: "cosmetic", slot: "head", price: 12 },
+    beanie: { kind: "cosmetic", slot: "head", price: 3 },
+    crown: { kind: "cosmetic", slot: "head", price: 30 },
+    warriorArmor: { kind: "cosmetic", slot: "torso", price: 20 },
+    mageRobe: { kind: "cosmetic", slot: "torso", price: 12 },
+    rangerTunic: { kind: "cosmetic", slot: "torso", price: 8 },
+    heroCape: { kind: "cosmetic", slot: "back", price: 10 },
+    wolfCape: { kind: "cosmetic", slot: "back", price: 6, currency: "pelts" },
   },
   save: {
     storageKey: "planet-runner:save", // localStorage key of the single saved game

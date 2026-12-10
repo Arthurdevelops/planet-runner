@@ -1,13 +1,13 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, isPlaceable, ITEMS, type ItemId } from "@/game/items/catalog";
+import { isPlaceable, isWeapon, ITEMS, type ItemId, type WeaponAttack } from "@/game/items/catalog";
 import { el, icon, keycap } from "./dom";
 import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
 /**
- * Discreet bottom bar listing the actions available right now (contextual key hints: attack or throw, sleep, trade).
- * The anchor hint is also a button: holding it down does the same as holding its key.
+ * Discreet bottom bar listing the actions available right now (contextual key hints: attack, throw or shoot,
+ * switch weapons, sleep, trade). The anchor hint is also a button: holding it down does the same as holding its key.
  */
 export class ActionBar implements Disposable {
   private readonly root = el("div", "action-bar");
@@ -17,6 +17,7 @@ export class ActionBar implements Disposable {
   private readonly placeLabel = el("span", undefined, "Poser");
   private readonly attack: HTMLElement;
   private readonly attackLabel = el("span", undefined, "Frapper");
+  private readonly switchWeapon: HTMLElement;
   private readonly sleep: HTMLElement;
   private readonly trade: HTMLElement;
   private readonly moveLabel = el("span", undefined, "Se déplacer");
@@ -38,6 +39,11 @@ export class ActionBar implements Disposable {
       action(controls.stow, "Ranger"),
       el("span", "action-bar__sep"),
     );
+
+    // The wheel switches weapons too.
+    this.switchWeapon = action(controls.switchWeapon, "Changer d'arme");
+    this.switchWeapon.prepend(icon(MOUSE_ICON, "action__icon"), "/");
+    this.switchWeapon.hidden = true;
 
     this.sleep = action(controls.sleep, "Dormir");
     this.sleep.classList.add("action--highlight");
@@ -70,6 +76,7 @@ export class ActionBar implements Disposable {
     this.anchor.addEventListener("lostpointercapture", release);
     this.root.append(
       this.carryGroup,
+      this.switchWeapon,
       this.sleep,
       this.trade,
       move,
@@ -85,7 +92,10 @@ export class ActionBar implements Disposable {
     this.setPanelOpen(false);
     this.setAnchored(false);
     this.unsubscribers = [
-      events.on("inventory:changed", ({ held }) => this.setHeld(held)),
+      events.on("inventory:changed", ({ held, weapons }) => {
+        this.setHeld(held);
+        this.switchWeapon.hidden = !weapons[0] || !weapons[1];
+      }),
       events.on("placement:changed", ({ canPlace }) => {
         this.place.classList.toggle("action--disabled", !canPlace);
         this.placeLabel.textContent = canPlace ? "Poser" : "Pas de place ici";
@@ -119,11 +129,17 @@ export class ActionBar implements Disposable {
     if (!id) return;
     this.place.hidden = !isPlaceable(id);
     this.attack.hidden = isPlaceable(id);
-    this.attackLabel.textContent = hasAttack(id, "throw") ? "Maintenir pour lancer" : "Frapper";
+    this.attackLabel.textContent = ATTACK_LABELS[isWeapon(id) ? ITEMS[id].attack : "swing"];
     this.held.style.setProperty("--accent", ITEM_ACCENTS[id]);
     this.held.replaceChildren(icon(ITEM_ICONS[id], "action__icon"), ITEMS[id].label);
   }
 }
+
+const ATTACK_LABELS: Readonly<Record<WeaponAttack, string>> = {
+  swing: "Frapper",
+  throw: "Maintenir pour lancer",
+  shoot: "Maintenir pour tirer",
+};
 
 function action(key: string, label: string | HTMLElement): HTMLElement {
   const item = el("span", "action");

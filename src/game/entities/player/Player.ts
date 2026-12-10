@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, pushOutOfCircles, turnTowards, walkOnSphere } from "@/math/sphere";
-import type { SwingMove } from "@/game/combat/moves";
+import type { AimMove, SwingMove } from "@/game/combat/moves";
+import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
 import type { Planet } from "@/game/world/planet/Planet";
 import { CharacterRig } from "./CharacterRig";
 
@@ -111,23 +112,38 @@ export class Player implements Updatable {
     this.rig.unwield(object);
   }
 
+  /** Puts on a cosmetic item in `slot` (null takes it off). */
+  dress(slot: CosmeticSlot, object: THREE.Object3D | null): void {
+    this.rig.dress(slot, object);
+  }
+
+  /** Slings a weapon across the back in `slot` (null empties it). */
+  sheathe(slot: WeaponSlot, object: THREE.Object3D | null): void {
+    this.rig.sheathe(slot, object);
+  }
+
+  /** Reaches over the shoulder for the weapon now in hand, over `duration` seconds. */
+  drawWeapon(duration: number): void {
+    if (!this.asleep) this.rig.swing("draw", duration);
+  }
+
   /** Plays a sword move and lunges forward at `lunge` world units per second (not when anchored). */
   swing(move: SwingMove, duration: number, lunge: number): void {
     this.rig.swing(move, duration);
     if (lunge > 0 && !this.anchored) this.impulse.copy(this.forward).multiplyScalar(lunge);
   }
 
-  /** Cocks the arm with the windup of a `duration`-second throw and holds it there while the throw charges. */
-  aim(duration: number): void {
-    this.rig.windUp("throw", duration);
+  /** Starts `move` (a throw, a bow shot) over `duration` seconds and holds the end of its windup while it charges. */
+  aim(move: AimMove, duration: number): void {
+    this.rig.windUp(move, duration);
   }
 
-  /** Plays the rest of the throw started by `aim`; the thrower releases the weapon at SWING_PHASES.hit. */
+  /** Plays the rest of the move started by `aim`; the weapon releases its projectile at SWING_PHASES.hit. */
   hurl(): void {
     this.rig.followThrough();
   }
 
-  /** Lowers the arm cocked by `aim` without throwing. */
+  /** Lowers the arm cocked by `aim` without throwing or shooting. */
   lower(): void {
     this.rig.lower();
   }

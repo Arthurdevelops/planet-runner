@@ -3,12 +3,11 @@ import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PerformanceSource } from "@/core/PerformanceMonitor";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus, PanelId } from "@/game/events/GameEvents";
-import { ITEM_IDS } from "@/game/items/catalog";
 import { ActionBar } from "./ActionBar";
 import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
 import { InventoryPanel } from "./panels/InventoryPanel";
-import type { Panel } from "./panels/Panel";
+import { DIGIT_KEYS, type Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
 import { PerformancePanel } from "./PerformancePanel";
@@ -78,7 +77,7 @@ export class Overlay implements Disposable {
       keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
-      ...ITEM_IDS.map((_, index) =>
+      ...Array.from({ length: DIGIT_KEYS }, (_, index) =>
         keyboard.onPress(`Digit${index + 1}`, () => {
           if (this.active) this.panels[this.active].activate(index);
         }),

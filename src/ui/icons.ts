@@ -1,3 +1,4 @@
+import type { Currency } from "@/game/events/GameEvents";
 import type { ItemId } from "@/game/items/catalog";
 
 /** Inline SVG icons (24×24, stroke = currentColor) so the UI needs no asset loading. */
@@ -12,6 +13,8 @@ export const GEM_ICON = svg(
 export const PELT_ICON = svg(
   `<path d="M8.5 5.5c1-1.2 6-1.2 7 0l2.3-1.3-.6 3.1c.7 1.5.8 3.3.6 4.9l2.2 1.6-2.6.9c-.4 1.9-1.4 3.6-2.6 4.6l.4 2.6-2-1.4h-3.4l-2 1.4.4-2.6c-1.2-1-2.2-2.7-2.6-4.6l-2.6-.9 2.2-1.6c-.2-1.6-.1-3.4.6-4.9l-.6-3.1z" fill="currentColor" fill-opacity=".35"/><path d="M12 7.5v9"/>`,
 );
+
+export const CURRENCY_ICONS: Readonly<Record<Currency, string>> = { gems: GEM_ICON, pelts: PELT_ICON };
 
 export const MOUSE_ICON = svg(`<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>`);
 
@@ -29,6 +32,34 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   spear: svg(
     `<path d="M20.5 3.5c-.6 2.6-1.8 4.3-3.6 5.1l-1.5-1.5c.8-1.8 2.5-3 5.1-3.6z" fill="currentColor" fill-opacity=".35"/><path d="M16.1 7.9 3.5 20.5M14.5 8.1l1.4 1.4"/>`,
   ),
+  bow: svg(`<path d="M6 3c7 2 11 7.5 13 15" fill="none"/><path d="M6 3l13 15M4 20l13-13M17 7l.5-3M17 7l3-.5"/>`),
+  wizardHat: svg(
+    `<path d="M12 2.5c2.5 3 3.2 8 3.8 13.5H8.2C9 11 10 6.5 12 2.5z" fill="currentColor" fill-opacity=".3"/><path d="M3 18.5c3-2 15-2 18 0-3 1.6-15 1.6-18 0zM11 9.5l.6 1.2 1.3.2-1 .9.3 1.3-1.2-.7"/>`,
+  ),
+  warriorHelmet: svg(
+    `<path d="M5.5 15a6.5 6.5 0 0 1 13 0z" fill="currentColor" fill-opacity=".3"/><path d="M5.5 15h13M12 15v4M5.8 11.5C3.5 11 2.5 8.5 3 6c1 2 2.5 2.8 4 3M18.2 11.5c2.3-.5 3.3-3 2.8-5.5-1 2-2.5 2.8-4 3"/>`,
+  ),
+  beanie: svg(
+    `<path d="M5 16a7 7 0 0 1 14 0z" fill="currentColor" fill-opacity=".3"/><rect x="4" y="16" width="16" height="3.5" rx="1.7"/><circle cx="12" cy="5.5" r="2"/>`,
+  ),
+  crown: svg(
+    `<path d="M4 18 3 7.5l5 4 4-6.5 4 6.5 5-4L20 18z" fill="currentColor" fill-opacity=".3"/><path d="M4 18h16M4 21h16"/>`,
+  ),
+  warriorArmor: svg(
+    `<path d="M8 4h8l1 4v11.5H7V8z" fill="currentColor" fill-opacity=".3"/><path d="M8 4c-2 0-4 1.2-4.5 3.5L7 8M16 4c2 0 4 1.2 4.5 3.5L17 8M7 14h10M12 9v2.5"/>`,
+  ),
+  mageRobe: svg(
+    `<path d="M9 3.5h6l1.5 5L20 20.5H4L7.5 8.5z" fill="currentColor" fill-opacity=".3"/><path d="M9 3.5c.8 1.4 5.2 1.4 6 0M7 12h10M12 15.5l.5 1 1 .2-.8.7.2 1-.9-.5-.9.5.2-1-.8-.7 1-.2z"/>`,
+  ),
+  rangerTunic: svg(
+    `<path d="M8 4h8l2 4-1.5 1v11H7.5V9L6 8z" fill="currentColor" fill-opacity=".3"/><path d="M8 4c.8 2 7.2 2 8 0M8.5 6.5l8 8.5M7.5 14.5h9"/>`,
+  ),
+  heroCape: svg(
+    `<path d="M8.5 4h7l4 16.5c-2.5 1-12.5 1-15 0z" fill="currentColor" fill-opacity=".3"/><path d="M8.5 4c1 1.5 6 1.5 7 0"/><circle cx="8.5" cy="5" r="1.2"/><circle cx="15.5" cy="5" r="1.2"/>`,
+  ),
+  wolfCape: svg(
+    `<path d="M8.5 5.5h7l4 15c-2.5 1-12.5 1-15 0z" fill="currentColor" fill-opacity=".3"/><path d="M7 7c2 1.5 8 1.5 10 0M9 5.5 8 2.5l2.5 2M15 5.5l1-3-2.5 2M9 13l1.5 2M14 11.5l1.5 2M10 18l1.5 1.5"/>`,
+  ),
 };
 
 /** Accent color of each item's tile. */
@@ -38,6 +69,16 @@ export const ITEM_ACCENTS: Record<ItemId, string> = {
   chair: "#2ec4b6",
   sword: "#bfe9ff",
   spear: "#ffe08a",
+  bow: "#e0b483",
+  wizardHat: "#b48cff",
+  warriorHelmet: "#c8d2df",
+  beanie: "#ff8a8a",
+  crown: "#ffc145",
+  warriorArmor: "#c8d2df",
+  mageRobe: "#b48cff",
+  rangerTunic: "#9bc46a",
+  heroCape: "#ff6b6b",
+  wolfCape: "#c9c6d6",
 };
 
 export const HEART_ICON = svg(

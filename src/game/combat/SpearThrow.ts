@@ -8,10 +8,10 @@ import { projectOnTangent, pushOutOfCircle, walkOnSphere, type Circle } from "@/
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, SPEAR_TIP, type ItemModel } from "@/game/items/models";
-import { SWING_PHASES, type Pierce } from "./moves";
+import { SWING_PHASES, type AimMove, type Pierce } from "./moves";
 import type { Shaker } from "./SwordCombat";
 
-/** Character able to throw the weapon it wields. */
+/** Character able to throw (or shoot) the weapon it wields. */
 export interface Thrower {
   readonly position: THREE.Vector3;
   readonly forward: THREE.Vector3;
@@ -20,11 +20,11 @@ export interface Thrower {
   wield(object: THREE.Object3D): void;
   /** Empties the hand only if it still holds `object` (another weapon may have replaced it). */
   unwield(object: THREE.Object3D): void;
-  /** Cocks the arm with the windup of a `duration`-second throw and holds it there while the throw charges. */
-  aim(duration: number): void;
-  /** Plays the rest of the throw started by `aim`. */
+  /** Starts `move` over `duration` seconds and holds the end of its windup while it charges. */
+  aim(move: AimMove, duration: number): void;
+  /** Plays the rest of the move started by `aim`. */
   hurl(): void;
-  /** Lowers the arm cocked by `aim` without throwing. */
+  /** Lowers the arm cocked by `aim` without throwing or shooting. */
   lower(): void;
 }
 
@@ -41,9 +41,9 @@ export interface LandingFeedback {
 /** The inventory, seen from a weapon that leaves the hand and comes back. */
 export interface ThrownItemStore {
   readonly held: ItemId | null;
-  /** The held item left the hand but stays owned until `retrieve`. */
+  /** The weapon in hand left it but stays owned until `retrieve`. */
   releaseHeld(): void;
-  /** Picked back up: into the hand if it is empty, otherwise into the bag. */
+  /** Picked back up: back in hand if it is the active weapon and the hands are free, otherwise on the back. */
   retrieve(id: ItemId): void;
 }
 
@@ -62,11 +62,11 @@ const RELEASE_AHEAD = 0.5;
 /**
  * Spear throwing: shows the held thrown weapon in the character's hand. Pressing the attack input
  * (key or left click) cocks the arm and charges the throw; the longer it is held (up to `chargeDuration`),
- * the farther and harder the spear flies. The charge is reported by "spear:charge-changed" (the UI gauge).
+ * the farther and harder the spear flies. The charge is reported by "weapon:charge-changed" (the UI gauge).
  * On release the throw plays on, and at SWING_PHASES.hit the spear leaves the hand (the inventory
  * keeps it as "away"), flies in a low arc along the character's heading and pierces every enemy
  * on its way, each one once. An obstacle stops it; it then plants itself into the ground.
- * Walking over the planted spear picks it back up.
+ * Walking over the planted spear picks it back up (in hand, or back on the back if another weapon was drawn meanwhile).
  */
 export class SpearThrow implements Updatable, Disposable {
   /** The spear in flight or planted, and the ring marking it. */
@@ -96,7 +96,7 @@ export class SpearThrow implements Updatable, Disposable {
   private readonly axis = new THREE.Vector3();
   private readonly pass: { -readonly [K in keyof Pierce]: Pierce[K] };
   /** Reused payload: the charge is emitted every frame while it grows. */
-  private readonly chargeEvent: { charge: number | null } = { charge: null };
+  private readonly chargeEvent: { weapon: WeaponId; charge: number | null } = { weapon: "spear", charge: null };
   /** Reused payloads of the landing and the pick-up: their position is the point under the tip. */
   private readonly landEvent: { position: THREE.Vector3; blocked: boolean };
   private readonly retrieveEvent: { position: THREE.Vector3 };
@@ -182,7 +182,7 @@ export class SpearThrow implements Updatable, Disposable {
   private aim(): void {
     if (!this.weapon || this.chargeTime >= 0 || this.throwTime >= 0 || this.thrower.asleep) return;
     this.chargeTime = 0;
-    this.thrower.aim(this.config.throwDuration);
+    this.thrower.aim("throw", this.config.throwDuration);
     this.emitCharge(0);
   }
 
@@ -220,8 +220,9 @@ export class SpearThrow implements Updatable, Disposable {
   }
 
   private emitCharge(charge: number | null): void {
+    if (this.weaponId) this.chargeEvent.weapon = this.weaponId;
     this.chargeEvent.charge = charge;
-    this.events.emit("spear:charge-changed", this.chargeEvent);
+    this.events.emit("weapon:charge-changed", this.chargeEvent);
   }
 
   private updateThrow(dt: number): void {
@@ -340,7 +341,7 @@ export class SpearThrow implements Updatable, Disposable {
     this.thrownId = null;
     this.marker.visible = false;
     this.events.emit("spear:retrieved", this.retrieveEvent);
-    // Back in the hand (a fresh model is built by equip) or in the bag if the hands are busy.
+    // Back in the hand (a fresh model is built by equip), or slung across the back if the hands are busy.
     this.store.retrieve(thrownId);
   }
 

@@ -100,7 +100,8 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
     noise(voice, { filter: "bandpass", q: 2, frequency: [[0, 700], [0.27, 1500]], attack: 0.15, decay: 0.12, gain: 0.5 });
     tone(voice, { type: "triangle", frequency: [[0, 110], [0.3, 140]], rough: [30, 0.8], attack: 0.1, decay: 0.2, gain: 0.12 });
   },
-  spearReady: (voice) => {
+  // A throw or a shot fully charged: a bright ring.
+  chargeReady: (voice) => {
     tone(voice, { frequency: 1568, attack: 0.003, decay: 0.35, gain: 0.5 });
     tone(voice, { frequency: 2349, start: 0.05, attack: 0.003, decay: 0.3, gain: 0.3 });
   },
@@ -118,6 +119,29 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
     tone(voice, { frequency: [[0, 330], [0.12, 180]], decay: 0.12, gain: 0.9 });
     noise(voice, { filter: "bandpass", q: 4, frequency: 900, decay: 0.06, gain: 0.7 });
     tone(voice, { frequency: [[0, 100], [0.18, 50]], start: 0.18, decay: 0.18, gain: 0.5 });
+  },
+  // Bow: the string creaks as it is drawn, twangs on release, the arrow whistles off and thuds into wood or earth.
+  bowDraw: (voice) => {
+    tone(voice, { type: "triangle", frequency: [[0, 180], [0.35, 260]], rough: [45, 0.7], attack: 0.08, decay: 0.3, gain: 0.14 });
+    noise(voice, { filter: "bandpass", q: 3, frequency: [[0, 1800], [0.3, 2600]], attack: 0.1, decay: 0.2, gain: 0.25 });
+  },
+  bowShot: (voice) => {
+    tone(voice, { type: "triangle", frequency: [[0, 190], [0.2, 150]], vibrato: [28, 60], attack: 0.002, decay: 0.25, gain: 0.6 });
+    noise(voice, { filter: "bandpass", q: 1.6, frequency: [[0, 900], [0.25, 3000]], attack: 0.02, decay: 0.22, gain: 0.5 });
+  },
+  arrowLand: (voice) => {
+    tone(voice, { frequency: [[0, 240], [0.1, 120]], attack: 0.002, decay: 0.1, gain: 0.7 });
+    noise(voice, { filter: "bandpass", q: 3, frequency: 1300, decay: 0.05, gain: 0.5 });
+    tone(voice, { type: "triangle", frequency: [[0, 700], [0.2, 640]], vibrato: [30, 50], decay: 0.2, gain: 0.05 });
+  },
+  // Gear: a weapon pulled from the back (a scrape and a ring), an outfit put on or off (a rustle of cloth).
+  weaponDraw: (voice) => {
+    noise(voice, { filter: "bandpass", q: 2.5, frequency: [[0, 2200], [0.22, 4200]], attack: 0.03, decay: 0.2, gain: 0.45 });
+    tone(voice, { frequency: [[0, 1850], [0.4, 1800]], start: 0.15, attack: 0.003, decay: 0.4, gain: 0.08 });
+  },
+  dress: (voice) => {
+    noise(voice, { filter: "bandpass", q: 0.9, frequency: [[0, 700], [0.2, 1600]], attack: 0.05, decay: 0.16, gain: 0.5 });
+    noise(voice, { filter: "bandpass", q: 0.9, frequency: [[0, 1200], [0.15, 600]], start: 0.16, attack: 0.04, decay: 0.14, gain: 0.35 });
   },
   spearPickup: (voice) => {
     noise(voice, { filter: "bandpass", frequency: 1500, decay: 0.08, gain: 0.2 });
