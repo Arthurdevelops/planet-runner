@@ -19,6 +19,11 @@ export class EventBus<Events extends Record<string, unknown>> {
     this.handlers.get(type)?.delete(handler as Handler<never>);
   }
 
+  /** Whether at least one handler listens to `type`. */
+  has<K extends keyof Events>(type: K): boolean {
+    return (this.handlers.get(type)?.size ?? 0) > 0;
+  }
+
   emit<K extends keyof Events>(type: K, payload: Events[K]): void {
     const set = this.handlers.get(type);
     if (!set) return;

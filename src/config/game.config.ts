@@ -166,6 +166,13 @@ export const GAME_CONFIG = {
     minDistance: 150,
     maxDistance: 300,
   },
+  /** Debug panel listing live performance numbers. */
+  performancePanel: {
+    refreshInterval: 0.25, // seconds between two readings: fast enough to follow, slow enough to read
+    goodFps: 55, // at or above: green
+    poorFps: 30, // below: red; amber in between
+    graphMaxMs: 50, // frame time at the top of the graph; longer frames are clipped
+  },
   /** KeyboardEvent.key values (letters are case-insensitive). */
   controls: {
     shop: "s",
@@ -175,6 +182,7 @@ export const GAME_CONFIG = {
     sleep: "f",
     attack: "Space", // physical code, like the digits; a left click attacks too
     close: "Escape",
+    performance: "i", // with Cmd (macOS) or Ctrl: performance panel
   },
   /**
    * Buyable items; key order is the display order in the shop.
