@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, pushOutOfCircles, turnTowards, walkOnSphere } from "@/math/sphere";
+import type { SwingMove } from "@/game/combat/moves";
 import type { Planet } from "@/game/world/planet/Planet";
 import { CharacterRig } from "./CharacterRig";
 
@@ -21,8 +22,8 @@ export class Player implements Updatable {
   private destination: THREE.Vector3 | null = null;
   private speed = 0;
   private sleeping = false;
-  /** Tangent push received when bitten, fading over time. */
-  private readonly knockback = new THREE.Vector3();
+  /** Tangent push (bite knock-back, sword lunge), fading over time. */
+  private readonly impulse = new THREE.Vector3();
   private readonly rig = new CharacterRig();
 
   private readonly up = new THREE.Vector3();
@@ -60,7 +61,7 @@ export class Player implements Updatable {
   /** Stops moving and lies down; `hidden` hides the character (asleep inside a tent). */
   sleep(hidden: boolean): void {
     this.sleeping = true;
-    this.knockback.set(0, 0, 0);
+    this.impulse.set(0, 0, 0);
     this.object.visible = !hidden;
     this.rig.setSleeping(true);
   }
@@ -71,12 +72,23 @@ export class Player implements Updatable {
     this.rig.setSleeping(false);
   }
 
+  /** Puts a weapon in the right hand (null empties it). */
+  wield(object: THREE.Object3D | null): void {
+    this.rig.wield(object);
+  }
+
+  /** Plays a sword move and lunges forward at `lunge` world units per second. */
+  swing(move: SwingMove, duration: number, lunge: number): void {
+    this.rig.swing(move, duration);
+    if (lunge > 0) this.impulse.copy(this.forward).multiplyScalar(lunge);
+  }
+
   /** Bite reaction: pushed away from `from` and a flinch. Health is handled through events. */
   takeHit(from: THREE.Vector3): void {
     const up = this.up.copy(this.position).normalize();
-    projectOnTangent(this.knockback.copy(this.position).sub(from), up);
-    if (this.knockback.lengthSq() < 1e-8) this.knockback.copy(this.forward).negate();
-    this.knockback.setLength(this.config.knockbackSpeed);
+    projectOnTangent(this.impulse.copy(this.position).sub(from), up);
+    if (this.impulse.lengthSq() < 1e-8) this.impulse.copy(this.forward).negate();
+    this.impulse.setLength(this.config.knockbackSpeed);
     this.rig.flinch();
   }
 
@@ -97,9 +109,9 @@ export class Player implements Updatable {
     this.speed = THREE.MathUtils.damp(this.speed, desiredSpeed, acceleration, dt);
 
     walkOnSphere(this.position, this.forward, this.speed * dt, radius, this.lastMove);
-    if (this.knockback.lengthSq() > 1e-4) {
-      this.position.addScaledVector(this.knockback, dt);
-      this.knockback.multiplyScalar(Math.exp(-this.config.knockbackDamping * dt));
+    if (this.impulse.lengthSq() > 1e-4) {
+      this.position.addScaledVector(this.impulse, dt);
+      this.impulse.multiplyScalar(Math.exp(-this.config.knockbackDamping * dt));
     }
 
     pushOutOfCircles(this.position, this.config.colliderRadius, this.planet.obstacles);
@@ -107,7 +119,7 @@ export class Player implements Updatable {
     this.position.setLength(radius);
     up.copy(this.position).normalize();
     projectOnTangent(this.forward, up).normalize();
-    projectOnTangent(this.knockback, up);
+    projectOnTangent(this.impulse, up);
 
     this.rig.animate(dt, this.speed / maxSpeed, this.speed);
     this.syncObject();

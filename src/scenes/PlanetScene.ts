@@ -6,7 +6,10 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { FollowCamera } from "@/game/camera/FollowCamera";
+import { CombatEffects } from "@/game/combat/CombatEffects";
+import { SwordCombat } from "@/game/combat/SwordCombat";
 import { GemField } from "@/game/entities/collectibles/GemField";
+import { PeltDrops } from "@/game/entities/collectibles/PeltDrops";
 import { Player } from "@/game/entities/player/Player";
 import { WolfPack } from "@/game/entities/wolves/WolfPack";
 import type { GameEventBus } from "@/game/events/GameEvents";
@@ -48,8 +51,11 @@ export class PlanetScene implements GameScene {
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const wolves = new WolfPack(planet, player, events);
+    const combatEffects = new CombatEffects(player.object, events);
+    const combat = new SwordCombat(player, wolves, combatEffects, followCamera, inventory, keyboard, pointer, events);
     const sleep = new Sleep(player, keyboard, events);
     const gems = new GemField(planet.radius, player, events);
+    const pelts = new PeltDrops(planet.radius, player, events);
     const lighting = new Lighting(player, followCamera);
 
     this.scene.add(
@@ -57,17 +63,31 @@ export class PlanetScene implements GameScene {
       player.object,
       placement.group,
       wolves.group,
+      combatEffects.group,
       gems.group,
+      pelts.group,
       targeting.marker,
       lighting.group,
       createStarfield(),
     );
 
-    this.systems = [targeting, player, placement, wolves, sleep, followCamera, gems, lighting];
+    this.systems = [
+      targeting,
+      player,
+      placement,
+      combat,
+      wolves,
+      sleep,
+      followCamera,
+      gems,
+      pelts,
+      combatEffects,
+      lighting,
+    ];
 
     const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
     this.effects = [ambientOcclusion];
-    this.disposables = [placement, sleep, ambientOcclusion];
+    this.disposables = [placement, combat, combatEffects, wolves, sleep, pelts, ambientOcclusion];
   }
 
   update(frame: FrameContext): void {

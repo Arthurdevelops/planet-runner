@@ -4,6 +4,8 @@ Jeu three.js : un personnage court sur une petite planète sphérique et se pilo
 
 Le personnage a 100 points de vie. Des loups errent sur la planète et attaquent s'il s'approche trop : ils s'accroupissent puis bondissent (s'éloigner pendant l'accroupissement esquive la morsure). Dormir dans une tente posée rend toute la santé ; à 0 PV, le personnage s'évanouit sur place et se réveille avec une partie de sa santé.
 
+L'épée (10 gemmes, achetable une seule fois) se prend en main depuis l'inventaire et permet de combattre les loups. Les coups s'enchaînent en combo : taille, revers, puis un coup final tiré au hasard (coup vertical sauté avec onde de choc, ou attaque tournoyante à 360°), chacun avec sa traînée lumineuse, ses étincelles et une secousse de caméra. Un loup touché recule et interrompt son attaque ; vaincu, il bascule sur le flanc, disparaît dans un nuage de fumée et lâche des peaux de loup à ramasser. Les peaux sont une seconde monnaie, destinée à de futurs achats. Un nouveau loup réapparaît ailleurs après quelques secondes.
+
 ## Commandes
 
 | Touche | Action |
@@ -11,10 +13,11 @@ Le personnage a 100 points de vie. Des loups errent sur la planète et attaquent
 | Souris | Le personnage court vers le curseur, y compris quand il porte un objet |
 | `S` | Ouvrir ou fermer la boutique |
 | `I` | Ouvrir ou fermer l'inventaire |
-| `1` `2` `3` | Acheter ou prendre en main l'objet correspondant dans le panneau ouvert |
+| `1` `2` `3` `4` | Acheter ou prendre en main l'objet correspondant dans le panneau ouvert |
 | `E` | Poser l'objet tenu devant le personnage (anneau rouge si la place est prise) |
 | `R` | Ranger l'objet tenu dans l'inventaire |
 | `F` | Dormir dans une tente toute proche (santé au maximum) |
+| Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) |
 | `Échap` | Fermer le panneau ouvert |
 
 Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
@@ -96,34 +99,36 @@ src/
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
-│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif
+│   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress)
 │   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
-│   └── sphere.ts                   # placeOnSphere, projectOnTangent, randomDirectionAwayFrom, walkOnSphere, turnTowards, pushOutOfCircle(s)
+│   ├── sphere.ts                   # placeOnSphere, projectOnTangent, randomDirectionAwayFrom, walkOnSphere, turnTowards, pushOutOfCircle(s)
+│   └── easing.ts                   # courbes d'animation (easeOutCubic, easeInOutCubic, easeOutBack, easeOutBounce)
 ├── game/                           # domaine du jeu
 │   ├── events/
 │   │   └── GameEvents.ts           # catalogue des événements (nom → payload)
 │   ├── state/
-│   │   ├── WalletState.ts          # solde de gemmes : gagnées au ramassage, dépensées en boutique
+│   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux) : gagnés au ramassage, dépensés en boutique
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet tenu en main
 │   │   └── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" → soin, "player:fainted" à 0
 │   ├── items/
-│   │   ├── catalog.ts              # ItemId, ITEMS, ITEM_IDS : textes + réglages (prix, emprise, échelle portée)
-│   │   └── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise)
+│   │   ├── catalog.ts              # ItemId, ITEMS, ITEM_IDS, isPlaceable / isWeapon : objets « placeable » ou « weapon »
+│   │   └── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée)
 │   ├── shop/
-│   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory)
+│   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois
 │   ├── entities/
 │   │   ├── player/
-│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry(), sleep()/wake(), takeHit() (recul)
-│   │   │   └── CharacterRig.ts     # figurine en pâte à modeler procédurale + course / portage / allongé / sursaut
+│   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry(), wield()/swing(), sleep()/wake(), takeHit() (recul)
+│   │   │   └── CharacterRig.ts     # figurine en pâte à modeler + course / portage / allongé / sursaut / garde et coups d'épée
 │   │   ├── wolves/
-│   │   │   ├── WolfPack.ts         # apparition loin du joueur, séparation, morsure → "player:hit"
-│   │   │   ├── Wolf.ts             # IA : errance → poursuite → accroupi → bond → récupération
-│   │   │   └── WolfRig.ts          # loup en pâte à modeler (pièces partagées par la meute) + trot et poses d'attaque
+│   │   │   ├── WolfPack.ts         # apparition, séparation, morsure → "player:hit", strike() → "wolf:hit", mort → "wolf:killed", réapparition
+│   │   │   ├── Wolf.ts             # IA : errance → poursuite → accroupi → bond → récupération ; touché → recul ; mort
+│   │   │   └── WolfRig.ts          # loup en pâte à modeler (pièces partagées) + trot, poses d'attaque, flash blanc, chute sur le flanc
 │   │   └── collectibles/
-│   │       └── GemField.ts         # gemmes, ramassage → "gem:collected"
+│   │       ├── GemField.ts         # gemmes, ramassage → "gem:collected"
+│   │       └── PeltDrops.ts        # peaux lâchées sur "wolf:killed" : vol, atterrissage, aimant, ramassage → "pelt:collected"
 │   ├── world/
 │   │   ├── planet/
 │   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle)
@@ -133,9 +138,15 @@ src/
 │   │       └── Starfield.ts        # ciel étoilé (Points)
 │   ├── rendering/                  # direction artistique « pâte à modeler »
 │   │   ├── clayMaterial.ts         # createClayMaterial : MeshPhysicalMaterial (sheen) + relief procédural (bosses, empreintes)
-│   │   └── ambientOcclusion.ts     # createAmbientOcclusion : GTAOPass configuré
+│   │   ├── ambientOcclusion.ts     # createAmbientOcclusion : GTAOPass configuré
+│   │   └── Particles.ts            # pool de particules sur un InstancedMesh (gravité vers le centre de la planète)
+│   ├── combat/
+│   │   ├── moves.ts                # SwingMove, SWING_PHASES (préparation / frappe / retour), comboMove, type Strike
+│   │   ├── SwordCombat.ts          # arme en main, entrée d'attaque (clic / Espace), combo, impact → StrikeTarget.strike()
+│   │   ├── SwordTrail.ts           # traînée de lame (anneau + shader qui révèle l'arc balayé)
+│   │   └── CombatEffects.ts        # traînées, étincelles ("wolf:hit"), fumée ("wolf:killed"), onde de choc
 │   ├── camera/
-│   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère
+│   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma)
 │   └── systems/
 │       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur
 │       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
@@ -143,17 +154,17 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/1-3, un panneau à la fois
-│   ├── Hud.ts                      # compteur de gemmes, abonné à "wallet:changed"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/chiffres, un panneau à la fois
+│   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
 │   ├── ScreenEffects.ts            # flash rouge des morsures + écran de nuit pendant le sommeil
-│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles)
-│   ├── Toast.ts                    # message de retour bref (achat, pose impossible)
+│   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper » avec l'épée)
+│   ├── Toast.ts                    # message de retour bref (achat, pose impossible, loup vaincu)
 │   ├── dom.ts                      # helpers DOM : el, icon, keycap
 │   ├── icons.ts                    # icônes SVG inline + couleurs d'accent des objets
 │   └── panels/
 │       ├── Panel.ts                # panneau latéral de base (en-tête, liste, pied, ouverture)
-│       ├── ShopPanel.ts            # boutique → "shop:purchase-requested"
+│       ├── ShopPanel.ts            # boutique → "shop:purchase-requested" (armes possédées affichées « Possédée »)
 │       └── InventoryPanel.ts       # inventaire → "inventory:take-requested"
 └── styles/
     └── main.css                    # #viewport (canvas), #ui (overlay click-through), HUD, barre d'actions, panneaux
@@ -168,35 +179,49 @@ sequenceDiagram
   participant T as PointerTargeting
   participant P as Player
   participant I as ItemPlacement
+  participant K as SwordCombat
   participant W as WolfPack
   participant Z as Sleep
   participant C as FollowCamera
   participant G as GemField
+  participant R as PeltDrops
+  participant X as CombatEffects
   participant L as Lighting
   E->>E: timer.update(), dt clampé (config.engine.maxDelta)
   E->>S: update(frame)
   S->>T: update → raycast pointeur → player.setDestination()
   S->>P: update → rotation + déplacement sur grand cercle, collisions, animation
   S->>I: update → animation des objets, aperçu d'emprise devant le joueur → emit("placement:changed") si besoin
-  S->>W: update → séparation, IA de chaque loup, morsure → player.takeHit() + emit("player:hit")
+  S->>K: update → avancée du coup en cours, impact → wolves.strike() + secousse caméra
+  S->>W: update → séparation, IA de chaque loup, morsure → player.takeHit() + emit("player:hit"), retrait des loups morts → emit("wolf:killed"), réapparitions
   S->>Z: update → fin du sommeil en cours, ou proximité d'une tente → emit("sleep:changed") si besoin
   S->>C: update → suit position + lastMove du joueur
   S->>G: update → bobbing, ramassage → emit("gem:collected")
+  S->>R: update → vol / aimant des peaux, ramassage → emit("pelt:collected")
+  S->>X: update → traînées, particules, ondes de choc
   S->>L: update → recentre le soleil et son frustum d'ombre
   E->>E: renderer.render(scene, camera) → effets de la scène (GTAO) → tone mapping
 ```
 
-L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `WolfPack` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements.
+L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` vient ensuite, avant `WolfPack` : un coup touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame.
 
-Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`).
+Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`.
 
 ### Flux d'événements
 
 ```mermaid
 graph LR
   GemField -- "gem:collected" --> WalletState
+  PeltDrops -- "pelt:collected" --> WalletState
   WalletState -- "wallet:changed" --> Hud
   WalletState -- "wallet:changed" --> ShopPanel
+  InventoryState -- "inventory:changed" --> ShopPanel
+  InventoryState -- "inventory:changed" --> SwordCombat
+  SwordCombat -- "strike()" --> WolfPack
+  WolfPack -- "wolf:hit" --> CombatEffects
+  WolfPack -- "wolf:hit" --> Toast
+  WolfPack -- "wolf:killed" --> PeltDrops
+  WolfPack -- "wolf:killed" --> CombatEffects
   ShopPanel -- "shop:purchase-requested" --> Shop
   Shop -- "trySpend()" --> WalletState
   Shop -- "add()" --> InventoryState
@@ -221,11 +246,15 @@ graph LR
   Sleep -- "sleep:finished" --> Toast
 ```
 
-`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()` et `consumeHeld()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`), pas des événements.
+`item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()` et `strike()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `StrikeTarget`), pas des événements.
 
 Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents.ts). `EventBus<GameEvents>` vérifie au type-check le nom de chaque événement et le type de son payload. Les événements `*-requested` sont des intentions émises par l'UI ; les autres décrivent un état ou un fait accompli.
 
 **Santé et sommeil** : `HealthState` (dans `Game`) est la source de vérité des PV et applique les règles de soin (tente : santé au maximum ; évanouissement : `GAME_CONFIG.health.faintRecovery`). `Sleep` décide quand le joueur dort et le signale par événements ; il endort le personnage via la petite interface `Sleeper` (`sleep(hidden)` / `wake()`). Les loups dépendent de l'interface `Prey` : ils ignorent une proie endormie, puis la laissent tranquille `calmDuration` secondes après son réveil. Le recul à la morsure est un appel direct (`Prey.takeHit`), les dégâts passent par `player:hit`.
+
+**Combat à l'épée** : les objets du catalogue sont de type `placeable` (portés à deux bras puis posés, gérés par `ItemPlacement`) ou `weapon` (tenus dans la main droite, gérés par `SwordCombat` ; ils ne s'achètent qu'une fois). `SwordCombat` construit le modèle d'arme et le confie au joueur (`Swordsman.wield`). À chaque attaque, il lance le coup suivant du combo (`comboMove`) côté personnage (`Swordsman.swing`, qui anime la pose et donne un élan vers l'avant) et côté effets (`SwingFeedback.swing`, qui dessine la traînée). À l'instant d'impact (`SWING_PHASES.hit`), il appelle `StrikeTarget.strike` (`WolfPack`), qui applique les dégâts et émet `wolf:hit`. Pose du personnage, traînée et gameplay partagent la même chronologie `SWING_PHASES` : la tête de la traînée suit la lame. Un loup vaincu joue son animation de mort, puis `WolfPack` le retire et émet `wolf:killed { position, pelts }`.
+
+**Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`) ; `wallet:changed` transporte tous les soldes. Les prix de la boutique sont aujourd'hui en gemmes (`Shop` dépense `"gems"`).
 
 **Objet en main** : `InventoryState.held` est la source de vérité. `ItemPlacement` s'y synchronise via `inventory:changed` et construit le modèle porté (`Player.carry`). À la pose, ce même modèle est transféré dans le monde (pas de reconstruction), enregistré comme obstacle (`Planet.addObstacle`), puis `consumeHeld()` est appelé.
 
@@ -235,7 +264,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - Une scène peut exposer des passes de post-processing dans `effects`. `Engine.setScene` les installe via `renderer.setEffects()` (le renderer les redimensionne lui-même) et les retire avant de disposer la scène ; la scène appelle `dispose()` sur ses passes.
 - Une scène libère **tout son graphe** d'un coup avec `disposeObject3D(scene)`. Chaque ressource partagée n'est libérée qu'une fois. Les entités n'ont donc pas à disposer elles-mêmes leurs géométries ou matériaux.
 - Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement` et `Sleep`).
-- Un modèle retiré du graphe en cours de partie (objet tenu puis rangé) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
+- Les loups morts et les peaux ramassées sont retirés du graphe sans être libérés : leurs géométries et matériaux sont partagés. `WolfPack` et `PeltDrops` libèrent ces ressources partagées dans leur `dispose()`, car aucune instance n'est peut-être dans le graphe à ce moment-là.
+- Un modèle retiré du graphe en cours de partie (objet tenu puis rangé, épée rangée) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
 - L'inventaire, le portefeuille et la santé vivent dans `Game` et survivent donc à un changement de scène. Une nouvelle scène relit `inventory.held` à sa construction.
 - `Game.dispose()` détruit tout (renderer, contexte WebGL, listeners, états, Overlay). En dev, il est appelé à chaque HMR via `import.meta.hot.dispose`, ce qui évite d'empiler des canvas.
 
@@ -243,6 +273,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 - Imports : utiliser l'alias `@/` (`@/core/...`, `@/game/...`) entre couches, et des chemins relatifs à l'intérieur d'un même module.
 - Pas d'allocation dans `update()` : réutiliser des vecteurs ou quaternions stockés en champs `private readonly`.
+- Animations procédurales : courbes d'easing dans `math/easing.ts` ; les effets ponctuels nombreux (étincelles, fumée) passent par un pool `Particles` (un seul `InstancedMesh`), jamais par des meshes créés à la volée.
 - Déplacement sur la sphère : passer par les helpers de `math/sphere.ts` (`walkOnSphere`, `turnTowards`, `pushOutOfCircles`) plutôt que de réécrire la logique dans chaque entité.
 - Entités répétées composées de plusieurs meshes (loups) : géométries et matériaux créés une fois et partagés entre les instances (`createWolfParts`).
 - three.js r186 : `THREE.Timer` (et non `Clock`), `renderer.setAnimationLoop`, `PCFShadowMap`, imports `three/addons/...`.
@@ -250,7 +281,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - `InstancedMesh` pour les objets répétés, avec `computeBoundingSphere()` après le placement des instances.
 - Une classe par fichier, nommée comme le fichier (`PascalCase.ts`). Les modules de fonctions utilisent le `camelCase.ts`.
 - Intentions de l'UI : événement nommé `<domaine>:<action>-requested` (ex. `shop:purchase-requested`), traité par un service ou un état de `game/`, jamais par l'UI elle-même.
-- Touches : jamais codées en dur, toujours lues depuis `GAME_CONFIG.controls` (affichage compris, via `keycap`). Les touches de lettre utilisent `KeyboardEvent.key`, qui suit la disposition du clavier ; les chiffres utilisent `KeyboardEvent.code` (`Digit1`…) pour fonctionner sans Maj en AZERTY.
+- Touches : jamais codées en dur, toujours lues depuis `GAME_CONFIG.controls` (affichage compris, via `keycap`). Les touches de lettre utilisent `KeyboardEvent.key`, qui suit la disposition du clavier ; les chiffres et `Space` utilisent `KeyboardEvent.code` (`Digit1`…) pour fonctionner sans Maj en AZERTY.
 - UI : icônes en SVG inline dans `ui/icons.ts` (pas d'asset à charger). Un panneau étend `Panel` et c'est `Overlay` qui gère son ouverture.
 
 ### Recettes d'extension
@@ -262,7 +293,10 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouveau système (IA, physique, spawner…) | `game/systems/` : implémente `Updatable` et reçoit ses dépendances par le constructeur sous forme d'interfaces. L'insérer dans `systems` au bon endroit, et dans `disposables` s'il s'abonne à quelque chose. |
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
 | Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. |
-| Nouvel objet achetable | Ajouter son prix, son emprise et son échelle portée dans `GAME_CONFIG.items`, ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts`, ainsi que son icône et sa couleur dans `ui/icons.ts`. Le type `ItemId` impose de compléter chaque table. |
+| Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, ou `kind: "weapon"` avec son prix), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts`, ainsi que son icône et sa couleur dans `ui/icons.ts`. Le type `ItemId` impose de compléter chaque table. |
+| Nouveau coup d'épée | Ajouter ses réglages dans `GAME_CONFIG.sword.moves` (durée, dégâts, portée, arc, élan, couleur), sa pose dans `SWINGS` de `CharacterRig.ts`, sa traînée dans `SHAPES` de `combat/SwordTrail.ts`, et sa place dans le combo (`combat/moves.ts`). Le type `SwingMove` impose de compléter chaque table. |
+| Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet, puis son compteur dans `COUNTERS` de `ui/Hud.ts`. Pour payer en peaux, faire porter la monnaie au prix de l'objet et la passer à `Wallet.trySpend` dans `Shop`. |
+| Nouvel ennemi frappable | Exposer `strike(strike: Strike): number` (voir `WolfPack`) et le passer à `SwordCombat` comme `StrikeTarget` (ou composer plusieurs cibles derrière cette interface). |
 | Nouvel écran ou niveau (menu, game over…) | `scenes/` : implémenter `GameScene`, puis `engine.setScene(new MaScene(deps))` depuis `Game`. |
 | Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
@@ -280,6 +314,17 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Épée, combat et peaux de loup
+- Nouveau dossier `game/combat/` : `SwordCombat` (système), `CombatEffects` (système d'effets), `SwordTrail`, `moves.ts` (`SwingMove`, `SWING_PHASES`, `comboMove`, `Strike`).
+- Nouveaux modules : `game/rendering/Particles.ts` (pool instancié), `game/entities/collectibles/PeltDrops.ts`, `math/easing.ts` (`easeOutBack` y est déplacé depuis `ItemPlacement`).
+- Ordre des systèmes : `SwordCombat` entre `ItemPlacement` et `WolfPack` ; `PeltDrops` et `CombatEffects` entre `GemField` et `Lighting`. `SwordCombat`, `CombatEffects`, `WolfPack` et `PeltDrops` rejoignent les `disposables` de `PlanetScene`.
+- Catalogue : les objets ont un `kind` (`placeable` | `weapon`) ; `ItemDefinition` devient une union discriminée (`PlaceableItem`, `WeaponItem`), avec `isPlaceable` / `isWeapon`. `ItemPlacement` ignore les armes ; `Shop` refuse d'acheter une arme déjà possédée (`ItemReceiver.owns`).
+- `WalletState` devient multi-monnaie (`Currency` = `gems` | `pelts`) : `earn(currency, n)`, `trySpend(currency, n)`, et `wallet:changed` transporte `{ gems, pelts }`.
+- Nouveaux événements : `wolf:hit`, `wolf:killed`, `pelt:collected`. `inventory:changed` a deux nouveaux abonnés (`ShopPanel`, `SwordCombat`).
+- `PointerInput.onPress` (clic gauche) ; `FollowCamera.addTrauma` (secousses) ; `Player.wield` / `swing` ; `Wolf.strike` ; `WolfPack.strike` et réapparition des loups.
+- `CharacterRig` : les membres sont nommés du point de vue du personnage (sa droite est en -X) ; main droite porte-arme et poses de combat.
+- Nouveaux réglages dans `GAME_CONFIG` : `sword`, `pelts`, `controls.attack`, `items.*.kind`, `wolves.health` / `hurtDuration` / `knockback*` / `flashDuration` / `dyingDuration` / `respawnDelay` / `peltDrop`, `camera.shake*`.
 
 ### 2026-12-10 — Santé, loups et sommeil
 - Nouveau service global dans `Game` : `HealthState` (PV, soins, évanouissement).

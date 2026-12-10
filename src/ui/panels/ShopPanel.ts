@@ -5,11 +5,13 @@ import { el, icon, keycap } from "../dom";
 import { GEM_ICON, ITEM_ACCENTS, ITEM_ICONS } from "../icons";
 import { Panel } from "./Panel";
 
-/** Lists the catalog; a click (or its number key) sends `shop:purchase-requested`. */
+/** Lists the catalog; a click (or its number key) sends `shop:purchase-requested`. Owned weapons are sold out. */
 export class ShopPanel extends Panel {
   private readonly slots = new Map<ItemId, HTMLButtonElement>();
   private readonly balance = el("span", "price");
   private gems = 0;
+  private counts = Object.fromEntries(ITEM_IDS.map((id) => [id, 0])) as Readonly<Record<ItemId, number>>;
+  private held: ItemId | null = null;
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -33,7 +35,7 @@ export class ShopPanel extends Panel {
       const cost = el("span", "price");
       cost.append(icon(GEM_ICON), String(price));
       const side = el("span", "slot__side");
-      side.append(cost, keycap(`Digit${index + 1}`));
+      side.append(cost, el("span", "slot__owned", "Possédée"), keycap(`Digit${index + 1}`));
 
       slot.append(icon(ITEM_ICONS[id], "slot__icon"), body, side);
       slot.addEventListener("click", () => this.buy(id));
@@ -48,6 +50,11 @@ export class ShopPanel extends Panel {
         this.refresh();
       }),
       events.on("item:purchased", ({ itemId }) => this.flash(itemId)),
+      events.on("inventory:changed", ({ counts, held }) => {
+        this.counts = counts;
+        this.held = held;
+        this.refresh();
+      }),
     ];
   }
 
@@ -62,15 +69,23 @@ export class ShopPanel extends Panel {
   }
 
   private buy(id: ItemId): void {
-    if (ITEMS[id].price <= this.gems) this.events.emit("shop:purchase-requested", { itemId: id });
+    if (ITEMS[id].price <= this.gems && !this.isSoldOut(id)) this.events.emit("shop:purchase-requested", { itemId: id });
+  }
+
+  /** Weapons are owned at most once. */
+  private isSoldOut(id: ItemId): boolean {
+    return ITEMS[id].kind === "weapon" && (this.counts[id] > 0 || this.held === id);
   }
 
   private refresh(): void {
     this.balance.replaceChildren(icon(GEM_ICON), String(this.gems));
     for (const [id, slot] of this.slots) {
       const missing = ITEMS[id].price - this.gems;
-      slot.disabled = missing > 0;
-      slot.title = missing > 0 ? `Encore ${missing} gemme${missing > 1 ? "s" : ""}` : "Acheter";
+      const soldOut = this.isSoldOut(id);
+      slot.disabled = soldOut || missing > 0;
+      slot.classList.toggle("slot--owned", soldOut);
+      if (soldOut) slot.title = "Déjà dans ton inventaire";
+      else slot.title = missing > 0 ? `Encore ${missing} gemme${missing > 1 ? "s" : ""}` : "Acheter";
     }
   }
 

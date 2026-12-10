@@ -5,6 +5,10 @@ import type { ItemId } from "../items/catalog";
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
 export type SleepReason = "tent" | "faint";
 
+/** Every currency of the wallet: gems (shop) and wolf pelts. */
+export type Currency = "gems" | "pelts";
+export type Balances = Readonly<Record<Currency, number>>;
+
 /**
  * Catalog of every gameplay event: name → payload. Add new events here.
  * `*-requested` events are intentions (usually sent by the UI); the game validates them
@@ -12,7 +16,8 @@ export type SleepReason = "tent" | "faint";
  */
 export type GameEvents = {
   "gem:collected": { position: THREE.Vector3 };
-  "wallet:changed": { gems: number };
+  "pelt:collected": { position: THREE.Vector3 };
+  "wallet:changed": Balances;
   "shop:purchase-requested": { itemId: ItemId };
   "item:purchased": { itemId: ItemId };
   "inventory:take-requested": { itemId: ItemId };
@@ -30,6 +35,10 @@ export type GameEvents = {
   "sleep:changed": { canSleep: boolean };
   "sleep:started": { reason: SleepReason; duration: number };
   "sleep:finished": { reason: SleepReason };
+  /** The sword struck a wolf; `killed` when it was the final blow. */
+  "wolf:hit": { position: THREE.Vector3; killed: boolean };
+  /** A slain wolf vanished: it drops `pelts` pelts at `position`. */
+  "wolf:killed": { position: THREE.Vector3; pelts: number };
 };
 
 export type GameEventBus = EventBus<GameEvents>;

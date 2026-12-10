@@ -1,37 +1,43 @@
 import type { Disposable } from "@/core/types";
-import type { GameEventBus } from "../events/GameEvents";
+import type { Currency, GameEventBus } from "../events/GameEvents";
 
-/** Gem balance: earned by collecting gems, spent in the shop. Publishes `wallet:changed`. */
+/**
+ * Balance of every currency: gems are collected on the planet and spent in the shop,
+ * pelts are dropped by slain wolves. Publishes `wallet:changed`.
+ */
 export class WalletState implements Disposable {
-  private gems = 0;
-  private readonly unsubscribe: () => void;
+  private readonly balances: Record<Currency, number> = { gems: 0, pelts: 0 };
+  private readonly unsubscribers: (() => void)[];
 
   constructor(private readonly events: GameEventBus) {
-    this.unsubscribe = events.on("gem:collected", () => this.earn(1));
+    this.unsubscribers = [
+      events.on("gem:collected", () => this.earn("gems", 1)),
+      events.on("pelt:collected", () => this.earn("pelts", 1)),
+    ];
   }
 
-  get balance(): number {
-    return this.gems;
+  balance(currency: Currency): number {
+    return this.balances[currency];
   }
 
-  earn(amount: number): void {
-    this.gems += amount;
+  earn(currency: Currency, amount: number): void {
+    this.balances[currency] += amount;
     this.publish();
   }
 
-  /** Spends `amount` gems if the balance allows it. */
-  trySpend(amount: number): boolean {
-    if (amount > this.gems) return false;
-    this.gems -= amount;
+  /** Spends `amount` of `currency` if the balance allows it. */
+  trySpend(currency: Currency, amount: number): boolean {
+    if (amount > this.balances[currency]) return false;
+    this.balances[currency] -= amount;
     this.publish();
     return true;
   }
 
   dispose(): void {
-    this.unsubscribe();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
   private publish(): void {
-    this.events.emit("wallet:changed", { gems: this.gems });
+    this.events.emit("wallet:changed", { ...this.balances });
   }
 }

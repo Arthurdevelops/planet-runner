@@ -25,6 +25,7 @@ export function keycap(key: string): HTMLElement {
 /** Human label of a `KeyboardEvent.key` / `code` value. */
 export function keyLabel(key: string): string {
   if (key === "Escape") return "Échap";
+  if (key === "Space") return "Espace";
   if (key.startsWith("Digit")) return key.slice("Digit".length);
   return key.toUpperCase();
 }

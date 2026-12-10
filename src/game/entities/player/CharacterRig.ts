@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
+import { SWING_PHASES, type SwingMove } from "@/game/combat/moves";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { easeInOutCubic, easeOutCubic } from "@/math/easing";
 
 /** Arm pitch (radians) of the carrying pose: forearms held out in front of the chest. */
 const CARRY_ARM_PITCH = -1.15;
@@ -8,8 +10,58 @@ const CARRY_ARM_PITCH = -1.15;
 const FLINCH_DURATION = 0.3;
 /** Lift of the lying body so the torso rests on the ground instead of sinking into it. */
 const LYING_LIFT = 0.3;
+const TAU = Math.PI * 2;
 
-/** Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later. */
+/**
+ * Sword-arm pose. `x`, `y`, `z`: shoulder Euler angles (the arm hangs along -Y; negative x raises it
+ * forward, negative z raises it outward). `grip`: blade angle from the forearm axis toward the front
+ * (0 = blade extends the arm). `twist`, `lean`, `lift`: body yaw, pitch and hop.
+ */
+interface SwordPose {
+  x: number;
+  y: number;
+  z: number;
+  grip: number;
+  twist: number;
+  lean: number;
+  lift: number;
+}
+
+/** Relaxed guard: blade held forward, slightly up. */
+const GUARD: Readonly<SwordPose> = { x: -0.35, y: 0, z: -0.25, grip: 1.3, twist: 0, lean: 0, lift: 0 };
+
+/** Each move goes guard → windup → strike → guard. `hop` lifts the body mid-strike. */
+const SWINGS: Record<SwingMove, { windup: SwordPose; strike: SwordPose; hop: number }> = {
+  // Forehand: high on the right, down across to the left.
+  slash: {
+    windup: { x: 0, y: 0, z: -2.1, grip: 0.35, twist: -0.6, lean: -0.05, lift: 0 },
+    strike: { x: 0, y: 2.5, z: -1.2, grip: 0.15, twist: 0.6, lean: 0.2, lift: 0 },
+    hop: 0,
+  },
+  // Backhand: low on the left, rising across to the right.
+  backslash: {
+    windup: { x: 0, y: 2.5, z: -1.15, grip: 0.35, twist: 0.7, lean: 0.1, lift: 0 },
+    strike: { x: 0, y: -0.3, z: -2.05, grip: 0.15, twist: -0.6, lean: -0.05, lift: 0 },
+    hop: 0.08,
+  },
+  // Jump, sword raised behind the head, then slammed into the ground.
+  overhead: {
+    windup: { x: -3.3, y: 0, z: -0.15, grip: 0.5, twist: 0, lean: -0.2, lift: 0.22 },
+    strike: { x: -0.7, y: 0, z: -0.1, grip: 0.2, twist: 0, lean: 0.38, lift: -0.05 },
+    hop: 0.25,
+  },
+  // Coils back, then a full turn with the blade held out.
+  spin: {
+    windup: { x: 0, y: 0.2, z: -1.45, grip: 0.15, twist: -0.8, lean: 0.05, lift: -0.05 },
+    strike: { x: 0, y: 0.2, z: -1.5, grip: 0.15, twist: TAU + 0.2, lean: 0.1, lift: 0 },
+    hop: 0.2,
+  },
+};
+
+/**
+ * Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later.
+ * Local +X is the character's left (+Z is its front), so its right hand, holding the sword, is at -X.
+ */
 export class CharacterRig {
   readonly root = new THREE.Group();
 
@@ -20,10 +72,20 @@ export class CharacterRig {
   private readonly rightArm: THREE.Group;
   /** Attachment point of carried objects, in front of the chest; follows the body's bob and lean. */
   private readonly carrySocket = new THREE.Group();
+  /** Right fist: the wielded weapon is attached here, blade along the socket's +Y. */
+  private readonly handSocket = new THREE.Group();
   private runPhase = 0;
   private carrying = false;
   /** 0 = arms swinging, 1 = carrying pose; eased so the pose change is smooth. */
   private carryBlend = 0;
+  private wielding = false;
+  /** 0 = arm swinging freely, 1 = sword guard; eased like the carry pose. */
+  private wieldBlend = 0;
+  private swingMove: SwingMove | null = null;
+  /** Progress of the current swing, 0 to 1. */
+  private swingTime = 0;
+  private swingDuration = 1;
+  private readonly pose: SwordPose = { ...GUARD };
   private sleeping = false;
   /** 0 = standing, 1 = lying on the back; eased like the carry pose. */
   private sleepBlend = 0;
@@ -52,10 +114,10 @@ export class CharacterRig {
       this.body.add(eye);
     }
 
-    this.leftLeg = this.addLimb(0.12, 0.5, pants, -0.14, 0.75);
-    this.rightLeg = this.addLimb(0.12, 0.5, pants, 0.14, 0.75);
-    this.leftArm = this.addLimb(0.09, 0.42, skin, -0.42, 1.36);
-    this.rightArm = this.addLimb(0.09, 0.42, skin, 0.42, 1.36);
+    this.leftLeg = this.addLimb(0.12, 0.5, pants, 0.14, 0.75);
+    this.rightLeg = this.addLimb(0.12, 0.5, pants, -0.14, 0.75);
+    this.leftArm = this.addLimb(0.09, 0.42, skin, 0.42, 1.36);
+    this.rightArm = this.addLimb(0.09, 0.42, skin, -0.42, 1.36);
     for (const leg of [this.leftLeg, this.rightLeg]) {
       const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 10).scale(1, 0.6, 1.4), shoes);
       shoe.position.set(0, -0.72, 0.05);
@@ -67,6 +129,8 @@ export class CharacterRig {
     });
     this.carrySocket.position.set(0, 0.98, 0.5);
     this.body.add(this.carrySocket);
+    this.handSocket.position.y = -0.56;
+    this.rightArm.add(this.handSocket);
     this.root.add(this.body);
   }
 
@@ -77,8 +141,24 @@ export class CharacterRig {
     this.carrying = object !== null;
   }
 
+  /** Puts a weapon (origin on the grip, blade along +Y) in the right hand; null empties it. */
+  wield(object: THREE.Object3D | null): void {
+    this.handSocket.clear();
+    if (object) this.handSocket.add(object);
+    this.wielding = object !== null;
+    if (!object) this.swingMove = null;
+  }
+
+  /** Plays `move` over `duration` seconds, interrupting the current swing if any. */
+  swing(move: SwingMove, duration: number): void {
+    this.swingMove = move;
+    this.swingDuration = duration;
+    this.swingTime = 0;
+  }
+
   setSleeping(sleeping: boolean): void {
     this.sleeping = sleeping;
+    if (sleeping) this.swingMove = null;
   }
 
   /** Short backward jolt (bitten). */
@@ -88,26 +168,76 @@ export class CharacterRig {
 
   /** @param run normalized running intensity, 0 (idle) to 1 (full speed) */
   animate(dt: number, run: number, speed: number): void {
+    const { damp, lerp } = THREE.MathUtils;
     this.runPhase += dt * (4 + speed * 1.6);
     const swing = Math.sin(this.runPhase) * 0.9 * run;
-    this.carryBlend = THREE.MathUtils.damp(this.carryBlend, this.carrying ? 1 : 0, 10, dt);
+    this.carryBlend = damp(this.carryBlend, this.carrying ? 1 : 0, 10, dt);
     const carry = this.carryBlend;
-    this.sleepBlend = THREE.MathUtils.damp(this.sleepBlend, this.sleeping ? 1 : 0, 6, dt);
+    this.wieldBlend = damp(this.wieldBlend, this.wielding ? 1 : 0, 10, dt);
+    const wield = this.wieldBlend;
+    this.sleepBlend = damp(this.sleepBlend, this.sleeping ? 1 : 0, 6, dt);
     this.flinchTime = Math.max(0, this.flinchTime - dt);
     const flinch = Math.sin((this.flinchTime / FLINCH_DURATION) * Math.PI) * 0.4;
 
-    this.leftLeg.rotation.x = swing;
-    this.rightLeg.rotation.x = -swing;
-    this.leftArm.rotation.x = THREE.MathUtils.lerp(-swing * 0.8, CARRY_ARM_PITCH + swing * 0.08, carry);
-    this.rightArm.rotation.x = THREE.MathUtils.lerp(swing * 0.8, CARRY_ARM_PITCH - swing * 0.08, carry);
-    // Hands come together around the carried object.
-    this.leftArm.rotation.z = 0.25 * carry;
-    this.rightArm.rotation.z = -0.25 * carry;
+    const attack = this.updateSwordPose(dt);
+    const pose = this.pose;
+    // Legs keep running but take a wider stance while attacking.
+    this.leftLeg.rotation.x = swing * (1 - 0.5 * attack);
+    this.rightLeg.rotation.x = -swing * (1 - 0.5 * attack);
+    this.leftLeg.rotation.z = 0.15 * attack;
+    this.rightLeg.rotation.z = -0.15 * attack;
+
+    this.leftArm.rotation.x = lerp(-swing * 0.8, CARRY_ARM_PITCH + swing * 0.08, carry);
+    // Hands come together around the carried object; the free hand swings out for balance.
+    this.leftArm.rotation.z = -0.25 * carry + 0.7 * attack;
+    const freeSwing = lerp(swing * 0.8, CARRY_ARM_PITCH - swing * 0.08, carry);
+    const guardSway = swing * 0.25 * (1 - attack);
+    this.rightArm.rotation.set(
+      lerp(freeSwing, pose.x + guardSway, wield),
+      pose.y * wield,
+      lerp(0.25 * carry, pose.z, wield),
+    );
+    this.handSocket.rotation.x = Math.PI - pose.grip;
+
     const bob = Math.abs(Math.sin(this.runPhase)) * 0.12 * run;
-    const lean = 0.18 * run * (1 - 0.5 * carry) - flinch;
+    const lean = 0.18 * run * (1 - 0.5 * carry) - flinch + pose.lean * wield;
     // Lying down = tipping backward around the feet, onto the back.
-    this.body.position.y = THREE.MathUtils.lerp(bob, LYING_LIFT, this.sleepBlend);
-    this.body.rotation.x = THREE.MathUtils.lerp(lean, -Math.PI / 2, this.sleepBlend);
+    const awake = 1 - this.sleepBlend;
+    this.body.position.y = lerp(bob + pose.lift * wield, LYING_LIFT, this.sleepBlend);
+    this.body.rotation.x = lerp(lean, -Math.PI / 2, this.sleepBlend);
+    this.body.rotation.y = pose.twist * wield * awake;
+  }
+
+  /** Samples the sword pose of the current swing (or the guard); returns the attack intensity, 0 to 1. */
+  private updateSwordPose(dt: number): number {
+    const move = this.swingMove;
+    if (!move) {
+      Object.assign(this.pose, GUARD);
+      return 0;
+    }
+    this.swingTime += dt / this.swingDuration;
+    if (this.swingTime >= 1) {
+      this.swingMove = null;
+      Object.assign(this.pose, GUARD);
+      return 0;
+    }
+
+    const t = this.swingTime;
+    const { windupEnd, strikeEnd } = SWING_PHASES;
+    const { windup, strike, hop } = SWINGS[move];
+    if (t < windupEnd) {
+      lerpPose(this.pose, GUARD, windup, easeOutCubic(t / windupEnd));
+    } else if (t < strikeEnd) {
+      const k = (t - windupEnd) / (strikeEnd - windupEnd);
+      lerpPose(this.pose, windup, strike, easeInOutCubic(k));
+      this.pose.lift += hop * Math.sin(Math.PI * k);
+    } else {
+      const k = easeInOutCubic((t - strikeEnd) / (1 - strikeEnd));
+      lerpPose(this.pose, strike, GUARD, k);
+      // Unwind to the nearest full turn so a spin ends facing forward instead of spinning back.
+      this.pose.twist = THREE.MathUtils.lerp(strike.twist, Math.round(strike.twist / TAU) * TAU, k);
+    }
+    return Math.sin(Math.PI * t);
   }
 
   private addLimb(radius: number, length: number, material: THREE.Material, x: number, y: number): THREE.Group {
@@ -119,4 +249,15 @@ export class CharacterRig {
     this.body.add(pivot);
     return pivot;
   }
+}
+
+function lerpPose(out: SwordPose, a: Readonly<SwordPose>, b: Readonly<SwordPose>, t: number): void {
+  const { lerp } = THREE.MathUtils;
+  out.x = lerp(a.x, b.x, t);
+  out.y = lerp(a.y, b.y, t);
+  out.z = lerp(a.z, b.z, t);
+  out.grip = lerp(a.grip, b.grip, t);
+  out.twist = lerp(a.twist, b.twist, t);
+  out.lean = lerp(a.lean, b.lean, t);
+  out.lift = lerp(a.lift, b.lift, t);
 }
