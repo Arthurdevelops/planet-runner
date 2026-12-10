@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { createRandom } from "@/math/random";
 import { createRocks, createTrees, type Obstacle } from "./props";
 
 export type { Obstacle };
@@ -8,6 +9,10 @@ export type { Obstacle };
 /** Spawn point of the player: the planet's north pole. */
 export const SPAWN_DIRECTION = new THREE.Vector3(0, 1, 0);
 
+/**
+ * The planet: ground, trees and rocks. Trees and rocks are scattered from `seed`,
+ * so the same seed always rebuilds the same planet (a saved game keeps its seed).
+ */
 export class Planet {
   readonly group = new THREE.Group();
   /** The walkable surface, used for raycasting. */
@@ -15,7 +20,11 @@ export class Planet {
   readonly radius: number;
   private readonly obstacleList: Obstacle[];
 
-  constructor(config = GAME_CONFIG.planet) {
+  constructor(
+    readonly seed: number,
+    config = GAME_CONFIG.planet,
+  ) {
+    const random = createRandom(seed);
     this.radius = config.radius;
     this.ground = createGround(config.radius, config.detail, config.colors);
     this.group.add(this.ground);
@@ -25,6 +34,7 @@ export class Planet {
       count: config.treeCount,
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance,
+      random,
       colliderRadius: config.treeColliderRadius,
       trunkColor: config.trunkColor,
       foliageColors: config.foliageColors,
@@ -37,6 +47,7 @@ export class Planet {
       count: config.rockCount,
       avoid: SPAWN_DIRECTION,
       clearance: config.spawnClearance * 0.6,
+      random,
       colors: config.rockColors,
     });
     this.group.add(rocks);

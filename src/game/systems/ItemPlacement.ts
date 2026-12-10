@@ -8,6 +8,7 @@ import { projectOnTangent } from "@/math/sphere";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { isPlaceable, ITEMS, type ItemId, type PlaceableId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
+import type { PlacedItemSave } from "@/game/save/SaveData";
 import type { Obstacle } from "@/game/world/planet/Planet";
 
 /** Character able to hold an object while it keeps moving. */
@@ -34,6 +35,7 @@ export interface BuildableGround {
 }
 
 interface PlacedItem {
+  readonly id: PlaceableId;
   readonly model: ItemModel;
   age: number;
 }
@@ -110,6 +112,25 @@ export class ItemPlacement implements Updatable, Disposable {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
+  snapshot(): PlacedItemSave[] {
+    return this.placed.map(({ id, model: { object } }) => {
+      const { position: p, quaternion: q } = object;
+      return { itemId: id, position: [p.x, p.y, p.z], quaternion: [q.x, q.y, q.z, q.w] };
+    });
+  }
+
+  /** Sets down the items of a saved game, already settled: no pop and no `item:placed`. */
+  restore(items: readonly PlacedItemSave[]): void {
+    for (const { itemId, position, quaternion } of items) {
+      const model = createItemModel(itemId);
+      model.object.position.fromArray(position);
+      model.object.quaternion.fromArray(quaternion);
+      this.group.add(model.object);
+      this.placed.push({ id: itemId, model, age: this.config.popDuration });
+      this.ground.addObstacle({ position: model.object.position.clone(), radius: ITEMS[itemId].footprint });
+    }
+  }
+
   /** Syncs the model in the carrier's arms with the inventory's held item (weapons are wielded elsewhere). */
   private hold(held: ItemId | null): void {
     const id = held && isPlaceable(held) ? held : null;
@@ -156,7 +177,7 @@ export class ItemPlacement implements Updatable, Disposable {
     model.object.position.copy(this.spot);
     model.object.scale.setScalar(0);
     this.group.add(model.object);
-    this.placed.push({ model, age: 0 });
+    this.placed.push({ id, model, age: 0 });
 
     const position = this.spot.clone();
     this.ground.addObstacle({ position, radius: footprint });

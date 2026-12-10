@@ -43,6 +43,12 @@ export class HealthState implements Disposable {
     this.publish();
   }
 
+  /** Puts back the health of a saved game; saved while fainted (0), the player wakes up as after fainting. */
+  restore(health: number): void {
+    this.health = health > 0 ? Math.min(health, this.config.max) : this.config.faintRecovery;
+    this.publish();
+  }
+
   dispose(): void {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }

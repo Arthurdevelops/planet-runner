@@ -1,5 +1,5 @@
 import type { Disposable } from "@/core/types";
-import type { Currency, GameEventBus } from "../events/GameEvents";
+import type { Balances, Currency, GameEventBus } from "../events/GameEvents";
 
 /**
  * Balance of every currency: gems are collected on the planet and spent in the shop,
@@ -31,6 +31,16 @@ export class WalletState implements Disposable {
     this.balances[currency] -= amount;
     this.publish();
     return true;
+  }
+
+  snapshot(): Balances {
+    return { ...this.balances };
+  }
+
+  /** Puts back the balances of a saved game. */
+  restore(balances: Balances): void {
+    Object.assign(this.balances, balances);
+    this.publish();
   }
 
   dispose(): void {

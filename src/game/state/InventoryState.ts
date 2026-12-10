@@ -1,6 +1,7 @@
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "../events/GameEvents";
 import { ITEM_IDS, type ItemId } from "../items/catalog";
+import type { InventorySave } from "../save/SaveData";
 
 /**
  * Owned items: a bag of counts plus the single item held in the player's hand.
@@ -75,6 +76,20 @@ export class InventoryState implements Disposable {
     this.away[id]--;
     if (this.heldItem) this.counts[id]++;
     else this.heldItem = id;
+    this.publish();
+  }
+
+  /** Items lying in the world (a thrown spear) are saved in the bag: the world they lie in is not saved. */
+  snapshot(): InventorySave {
+    const counts = Object.fromEntries(ITEM_IDS.map((id) => [id, this.counts[id] + this.away[id]]));
+    return { counts: counts as Record<ItemId, number>, held: this.heldItem };
+  }
+
+  /** Puts back the items of a saved game. */
+  restore({ counts, held }: InventorySave): void {
+    Object.assign(this.counts, counts);
+    Object.assign(this.away, zeroCounts());
+    this.heldItem = held;
     this.publish();
   }
 

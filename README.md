@@ -10,6 +10,8 @@ La lance (15 gemmes) se lance en maintenant le clic gauche ou `Espace` : le pers
 
 L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre les loups. Les coups s'enchaînent en combo : taille, revers, puis un coup final tiré au hasard (coup vertical sauté avec onde de choc, ou attaque tournoyante à 360°), chacun avec sa traînée lumineuse, ses étincelles et une secousse de caméra. Un loup touché recule et interrompt son attaque ; vaincu, il bascule sur le flanc, disparaît dans un nuage de fumée et lâche des peaux de loup à ramasser. Les peaux sont une seconde monnaie, destinée à de futurs achats. Un nouveau loup réapparaît ailleurs après quelques secondes.
 
+La partie se sauvegarde depuis le menu pause (`Échap`, « Sauvegarder la partie ») dans un emplacement unique du navigateur (`localStorage`), écrasé à chaque sauvegarde. Au lancement, le jeu reprend directement la dernière sauvegarde : gemmes, peaux, objets possédés et objet en main, santé, position du personnage, objets posés, et la planète elle-même. Les arbres et les rochers sont tirés au hasard à partir d'une graine enregistrée avec la partie, donc la même graine redonne exactement la même planète. Une lance plantée dans le sol revient dans le sac. Les loups, les gemmes, les peaux au sol et le marchand ne sont pas sauvegardés : ils réapparaissent ailleurs. Sans sauvegarde, une nouvelle planète est tirée à chaque lancement.
+
 ## Commandes
 
 | Touche | Action |
@@ -26,7 +28,7 @@ L'épée (10 gemmes) se prend en main depuis l'inventaire et permet de combattre
 | Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) ; avec la lance, maintenir pour charger le lancer, relâcher pour lancer |
 | `V` | Changer de vue : rapprochée (par défaut) ou éloignée (toute la planète) |
 | `M` | Couper ou remettre la musique (aussi depuis le menu pause) |
-| `Échap` | Fermer le panneau ouvert ; sans panneau ouvert, mettre en pause ou reprendre |
+| `Échap` | Fermer le panneau ouvert ; sans panneau ouvert, mettre en pause ou reprendre (le menu pause permet aussi de sauvegarder la partie) |
 | `⌘ I` (macOS) / `Ctrl I` | Afficher ou masquer le panneau de performances (IPS, temps par image, CPU, rendu, mémoire) |
 
 Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
@@ -103,7 +105,8 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, SoundEffects, Overlay ; pause ("pause:requested") ; déblocage audio au premier geste
+│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, SoundEffects, Overlay ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
+│   └── SaveSlot.ts                 # emplacement unique de sauvegarde dans le localStorage : load() (validé par parseSave, null si absent ou illisible) / save()
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
@@ -118,7 +121,8 @@ src/
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
-│   ├── sphere.ts                   # placeOnSphere, projectOnTangent, randomDirectionAwayFrom, walkOnSphere, turnTowards, pushOutOfCircle(s)
+│   ├── sphere.ts                   # placeOnSphere, projectOnTangent, randomDirection, randomDirectionAwayFrom, walkOnSphere, turnTowards, pushOutOfCircle(s)
+│   ├── random.ts                   # Random, createRandom(seed) (générateur reproductible mulberry32), randomSeed, randFloat
 │   └── easing.ts                   # courbes d'animation (easeOutCubic, easeInOutCubic, easeOutBack, easeOutBounce)
 ├── game/                           # domaine du jeu
 │   ├── events/
@@ -127,6 +131,8 @@ src/
 │   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux) : gagnés au ramassage, dépensés en boutique
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet tenu en main + objets « au sol » (lance lancée) : releaseHeld() / retrieve()
 │   │   └── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" → soin, "player:fainted" à 0
+│   ├── save/
+│   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData, WorldSave, InventorySave, PlacedItemSave, SAVE_VERSION) + parseSave (validation)
 │   ├── items/
 │   │   ├── catalog.ts              # ItemId, ITEMS, ITEM_IDS, isPlaceable / isWeapon / hasAttack ; vendorOf / VENDOR_ITEMS (boutique ou marchand)
 │   │   └── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée, lance + SPEAR_TIP)
@@ -152,8 +158,8 @@ src/
 │   │       └── PeltDrops.ts        # peaux lâchées sur "wolf:killed" : vol, atterrissage, aimant, ramassage → "pelt:collected"
 │   ├── world/
 │   │   ├── planet/
-│   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle)
-│   │   │   └── props.ts            # arbres en boules et galets (InstancedMesh + couleurs par instance)
+│   │   │   ├── Planet.ts           # sol, rayon, obstacles (dont ceux ajoutés en jeu : addObstacle) ; arbres et rochers tirés de la graine `seed`
+│   │   │   └── props.ts            # arbres en boules et galets (InstancedMesh + couleurs par instance), placés avec la source de hasard reçue
 │   │   └── environment/
 │   │       ├── Lighting.ts         # ciel + soleil qui suit le joueur (ombres douces)
 │   │       └── Starfield.ts        # ciel étoilé (Points)
@@ -171,13 +177,13 @@ src/
 │   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma) ; vues rapprochée / éloignée (V) avec portée du brouillard
 │   └── systems/
 │       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur ; ancrage tant que X est maintenu ("anchor:requested" → "anchor:changed"), immobile pendant qu'un panneau est ouvert ("panel:changed")
-│       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
-│       └── Sleep.ts                # sommeil : tente proche (F) ou évanouissement → "sleep:started" / "sleep:finished"
+│       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R) ; snapshot() / restore() des objets posés
+│       └── Sleep.ts                # sommeil : tente proche (F) ou évanouissement → "sleep:started" / "sleep:finished" ; tentes apprises par "item:placed" ou addTent()
 ├── scenes/
-│   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
+│   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes ; reprend un WorldSave (graine, joueur, objets posés) et en produit un (snapshot)
 ├── ui/
 │   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/T/X (maintenu)/M/Échap/chiffres/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
-│   ├── PauseMenu.ts                # écran de pause (« Reprendre », bascule de la musique), abonné à "pause:changed" et "music:changed"
+│   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", bascule de la musique), abonné à "pause:changed", "music:changed" et "save:finished" (heure ou échec de la sauvegarde)
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
@@ -291,6 +297,8 @@ graph LR
   Overlay -- "music:toggle-requested" --> AmbientMusic
   PauseMenu -- "music:toggle-requested" --> AmbientMusic
   AmbientMusic -- "music:changed" --> PauseMenu
+  PauseMenu -- "save:requested" --> Game
+  Game -- "save:finished" --> PauseMenu
   SpearThrow -- "spear:charge-changed" --> ThrowGauge
   SpearThrow -- "spear:charge-changed / spear:thrown / spear:landed / spear:retrieved" --> SoundDirector
   SwordCombat -- "sword:swung / sword:slammed" --> SoundDirector
@@ -370,7 +378,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouvelle source de dégâts ou de soin | Émettre `player:hit { damage, from }` (dégâts) ; pour un soin, ajouter un événement traité par `HealthState`. Ne jamais modifier les PV ailleurs. |
 | Nouveau système (IA, physique, spawner…) | `game/systems/` : implémente `Updatable` et reçoit ses dépendances par le constructeur sous forme d'interfaces. L'insérer dans `systems` au bon endroit, et dans `disposables` s'il s'abonne à quelque chose. |
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
-| Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. |
+| Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. S'il doit survivre à un rechargement, voir « Nouvelle donnée sauvegardée ». |
+| Nouvelle donnée sauvegardée | Ajouter le champ dans `SaveData` (ou `WorldSave` pour ce qui vit dans la scène) et sa validation dans `parseSave`, l'écrire dans `Game.save` (ou `PlanetScene.snapshot`) et le relire dans `Game.restore` (ou le constructeur de `PlanetScene`). Si les anciennes sauvegardes ne peuvent plus être lues, incrémenter `SAVE_VERSION` : elles seront ignorées. Tout tirage au hasard qui façonne la planète passe par le `Random` issu de la graine, sinon elle change au rechargement. |
 | Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la boutique ; ou `kind: "weapon"` avec son prix et son `attack`, vendu par le marchand), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts`, ainsi que son icône et sa couleur dans `ui/icons.ts`. Le type `ItemId` impose de compléter chaque table. |
 | Nouveau coup d'épée | Ajouter ses réglages dans `GAME_CONFIG.sword.moves` (durée, dégâts, portée, arc, élan, couleur), sa pose dans `SWINGS` de `CharacterRig.ts`, sa traînée dans `SHAPES` de `combat/SwordTrail.ts`, et sa place dans le combo (`combat/moves.ts`). Le type `SwingMove` impose de compléter chaque table. |
 | Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet, puis son compteur dans `COUNTERS` de `ui/Hud.ts`. Pour payer en peaux, faire porter la monnaie au prix de l'objet et la passer à `Wallet.trySpend` dans `Shop`. |
@@ -398,6 +407,13 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Sauvegarde de la partie
+- Nouveau dossier `game/save/` (`SaveData.ts` : format versionné et `parseSave`) et nouveau service `app/SaveSlot.ts` (emplacement unique dans le `localStorage`, clé `GAME_CONFIG.save.storageKey`). Le stockage reste dans `app/` : `game/` ne touche pas au navigateur.
+- `Game.start()` charge la sauvegarde, restaure les états (`WalletState`, `InventoryState`, `HealthState` : nouvelles méthodes `snapshot()` / `restore()`) **avant** de créer la scène, puis passe `PlanetSceneDeps.saved` (`WorldSave | null`). L'UI existe déjà à ce moment-là et reçoit les événements `*:changed` de la restauration.
+- La planète devient reproductible : `Planet` reçoit une graine (`seed`) et `createTrees` / `createRocks` une source `Random` (`math/random.ts`). `randomDirectionAwayFrom` accepte une source de hasard (par défaut `Math.random`).
+- `PlanetScene` replace le joueur (`Player.placeAt`) avant de construire la caméra, les loups et le marchand, puis repose les objets sans animation ni `item:placed` (`ItemPlacement.restore`, `Sleep.addTent`). `PlanetScene.snapshot()` produit le `WorldSave`.
+- Nouveaux événements : `save:requested` (émis par `PauseMenu`), `save:finished { saved }` (écouté par `PauseMenu`).
 
 ### 2026-12-10 — Bruitages dynamiques, rester sur place en maintenant X
 - Nouveau service global dans `Game` : `SoundEffects` (`game/audio/SoundEffects.ts`, son propre `AudioContext`, débloqué au premier geste comme la musique, suspendu en pause et après un silence), passé à `PlanetScene` (`PlanetSceneDeps.sounds`, interface `SoundPlayer`). Recettes procédurales dans `game/audio/sounds.ts` (`SoundId`, `SOUNDS`).
