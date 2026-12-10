@@ -10,6 +10,7 @@ import { Hud } from "./Hud";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import type { Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
+import { PauseMenu } from "./PauseMenu";
 import { PerformancePanel } from "./PerformancePanel";
 import { ScreenEffects } from "./ScreenEffects";
 import { Toast } from "./Toast";
@@ -24,12 +25,15 @@ export class Overlay implements Disposable {
   private readonly shop: ShopPanel;
   private readonly inventory: InventoryPanel;
   private readonly performance: PerformancePanel;
+  private readonly pauseMenu: PauseMenu;
   private active: Panel | null = null;
+  private paused = false;
   private readonly unbindKeys: (() => void)[];
+  private readonly unsubscribe: () => void;
 
   constructor(
     container: HTMLElement,
-    events: GameEventBus,
+    private readonly events: GameEventBus,
     keyboard: KeyboardInput,
     performance: PerformanceSource,
     controls = GAME_CONFIG.controls,
@@ -44,19 +48,24 @@ export class Overlay implements Disposable {
     this.toast = new Toast(container, events);
     this.actionBar = new ActionBar(container, events, controls);
     this.performance = new PerformancePanel(container, performance, controls.performance);
+    // Mounted last so it covers everything, HUD included.
+    this.pauseMenu = new PauseMenu(container, events, controls);
 
     this.unbindKeys = [
       keyboard.onPress(controls.shop, () => this.toggle(this.shop)),
       keyboard.onPress(controls.inventory, () => this.toggle(this.inventory)),
-      keyboard.onPress(controls.close, close),
+      keyboard.onPress(controls.close, () => this.back()),
+      keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
       ...ITEM_IDS.map((_, index) => keyboard.onPress(`Digit${index + 1}`, () => this.active?.activate(index))),
     ];
+    this.unsubscribe = events.on("pause:changed", ({ paused }) => (this.paused = paused));
   }
 
   dispose(): void {
     for (const unbind of this.unbindKeys) unbind();
+    this.unsubscribe();
     this.screenEffects.dispose();
     this.health.dispose();
     this.hud.dispose();
@@ -65,6 +74,13 @@ export class Overlay implements Disposable {
     this.shop.dispose();
     this.inventory.dispose();
     this.performance.dispose();
+    this.pauseMenu.dispose();
+  }
+
+  /** Escape: closes the open panel first, otherwise pauses or resumes the game. */
+  private back(): void {
+    if (this.active) this.show(null);
+    else this.events.emit("pause:requested", { paused: !this.paused });
   }
 
   private toggle(panel: Panel): void {

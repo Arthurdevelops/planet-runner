@@ -623,6 +623,109 @@ body {
   font-size: 12px;
 }
 
+/* ---------- Pause menu ---------- */
+
+/* Hidden with visibility (not just opacity) so its backdrop blur costs nothing during play. */
+.pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 8, 22, 0.45);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s 0.2s;
+}
+
+.pause--open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.pause__card {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 28px 40px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  transform: scale(0.96);
+  transition: transform 0.3s var(--ease-out);
+}
+
+.pause--open .pause__card {
+  transform: none;
+}
+
+.pause__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.pause__resume {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: var(--gem);
+  color: #0b1026;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s, filter 0.15s;
+}
+
+.pause__resume:hover {
+  filter: brightness(1.1);
+}
+
+.pause__resume:active {
+  transform: scale(0.97);
+}
+
+.pause__resume:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.pause__resume .key {
+  border-color: rgba(11, 16, 38, 0.35);
+  background: rgba(255, 255, 255, 0.25);
+  color: #0b1026;
+}
+
+.pause__option {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.pause__option:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.pause__option:focus-visible {
+  outline: 2px solid var(--gem);
+  outline-offset: 2px;
+}
+
 /* ---------- Performance panel (Cmd/Ctrl+I) ---------- */
 
 .perf {

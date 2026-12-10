@@ -14,7 +14,7 @@ export class ActionBar implements Disposable {
   private readonly placeLabel = el("span", undefined, "Poser");
   private readonly attack: HTMLElement;
   private readonly sleep: HTMLElement;
-  private readonly close: HTMLElement;
+  private readonly closeLabel = el("span");
   private readonly unsubscribers: (() => void)[];
 
   constructor(container: HTMLElement, events: GameEventBus, controls = GAME_CONFIG.controls) {
@@ -36,14 +36,14 @@ export class ActionBar implements Disposable {
 
     const move = el("span", "action");
     move.append(icon(MOUSE_ICON, "action__icon"), "Se déplacer");
-    this.close = action(controls.close, "Fermer");
     this.root.append(
       this.carryGroup,
       this.sleep,
       move,
       action(controls.shop, "Boutique"),
       action(controls.inventory, "Inventaire"),
-      this.close,
+      action(controls.view, "Vue"),
+      action(controls.close, this.closeLabel),
     );
     container.appendChild(this.root);
 
@@ -60,7 +60,7 @@ export class ActionBar implements Disposable {
   }
 
   setPanelOpen(open: boolean): void {
-    this.close.hidden = !open;
+    this.closeLabel.textContent = open ? "Fermer" : "Pause";
   }
 
   dispose(): void {

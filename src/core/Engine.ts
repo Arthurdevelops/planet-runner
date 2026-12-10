@@ -25,6 +25,7 @@ export class Engine implements Disposable, PerformanceSource {
   private readonly timer = new THREE.Timer();
   private readonly frame = { dt: 0, elapsed: 0 } satisfies FrameContext;
   private activeScene: GameScene | null = null;
+  private running = false;
   private pixelRatio: number;
   private sampleTime = 0;
   private sampleFrames = 0;
@@ -66,12 +67,17 @@ export class Engine implements Disposable, PerformanceSource {
     next.resize(this.options.container.clientWidth, this.options.container.clientHeight);
   }
 
+  /** Starts or resumes the frame loop. The time spent stopped is skipped, not simulated. */
   start(): void {
+    if (this.running) return;
+    this.running = true;
     this.timer.reset();
     this.renderer.setAnimationLoop(this.tick);
   }
 
+  /** Stops the frame loop: no update, no render, so no CPU or GPU work. The canvas keeps the last frame. */
   stop(): void {
+    this.running = false;
     this.renderer.setAnimationLoop(null);
   }
 
@@ -99,10 +105,16 @@ export class Engine implements Disposable, PerformanceSource {
     const start = performance.now();
     scene.update(this.frame);
     const updated = performance.now();
-    this.renderer.info.reset();
-    this.renderer.render(scene.scene, scene.camera);
+    this.render();
     this.monitor.record(delta, updated - start, performance.now() - updated);
   };
+
+  private render(): void {
+    const scene = this.activeScene;
+    if (!scene) return;
+    this.renderer.info.reset();
+    this.renderer.render(scene.scene, scene.camera);
+  }
 
   /** Fills `report` with live numbers; meant for debug overlays polling a few times per second. */
   readPerformance(report: PerformanceReport): void {
@@ -152,6 +164,8 @@ export class Engine implements Disposable, PerformanceSource {
     const { clientWidth: width, clientHeight: height } = this.options.container;
     this.renderer.setSize(width, height);
     this.activeScene?.resize(width, height);
+    // Resizing clears the canvas: redraw the frozen frame while the loop is stopped.
+    if (!this.running) this.render();
   };
 }
 

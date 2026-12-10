@@ -18,10 +18,14 @@ L'épée (10 gemmes, achetable une seule fois) se prend en main depuis l'inventa
 | `R` | Ranger l'objet tenu dans l'inventaire |
 | `F` | Dormir dans une tente toute proche (santé au maximum) |
 | Clic gauche / `Espace` | Frapper avec l'épée tenue en main (appuis répétés = combo) |
-| `Échap` | Fermer le panneau ouvert |
+| `V` | Changer de vue : rapprochée (par défaut) ou éloignée (toute la planète) |
+| `M` | Couper ou remettre la musique (aussi depuis le menu pause) |
+| `Échap` | Fermer le panneau ouvert ; sans panneau ouvert, mettre en pause ou reprendre |
 | `⌘ I` (macOS) / `Ctrl I` | Afficher ou masquer le panneau de performances (IPS, temps par image, CPU, rendu, mémoire) |
 
 Les touches se règlent dans `GAME_CONFIG.controls`. Une barre discrète en bas de l'écran rappelle les actions disponibles selon le contexte.
+
+Une musique d'ambiance douce démarre au premier clic ou à la première touche (les navigateurs interdisent le son avant une interaction). Elle est composée en direct (accords et notes de piano tirées au hasard), sans fichier audio.
 
 ## Démarrage
 
@@ -77,7 +81,7 @@ graph TD
 | Couche | Peut importer | Responsabilité |
 |---|---|---|
 | `main.ts` | `app` | Monte le jeu dans le DOM et gère le cleanup HMR. Rien d'autre. |
-| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, Overlay) et choisit la scène active. |
+| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, Overlay), choisit la scène active et applique la pause. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
 | `ui/` | `game/events`, `game/items/catalog` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
@@ -91,18 +95,18 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, Overlay
+│   └── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, Shop, AmbientMusic, Overlay ; pause ("pause:requested") ; déblocage audio au premier geste
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
 ├── core/                           # moteur générique (indépendant du jeu)
-│   ├── Engine.ts                   # WebGLRenderer (sortie half-float), Timer, setAnimationLoop, resize, scène active + ses effets, mesures de perf (PerformanceSource)
+│   ├── Engine.ts                   # WebGLRenderer (sortie half-float), Timer, setAnimationLoop (start / stop), resize, scène active + ses effets, mesures de perf (PerformanceSource)
 │   ├── EventBus.ts                 # pub/sub typé : on / off / has / emit / clear
 │   ├── PerformanceMonitor.ts       # PerformanceMonitor (historique des temps de frame, sans allocation), PerformanceReport, PerformanceSource
 │   ├── GameScene.ts                # interface d'une scène (scene, camera, effects?, update, resize, dispose)
 │   ├── types.ts                    # FrameContext, Updatable, Disposable
 │   ├── input/
 │   │   ├── PointerInput.ts         # pointeur en coordonnées NDC + état actif + clics (onPress)
-│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code ; raccourcis Cmd/Ctrl+touche (onShortcut)
+│   │   └── KeyboardInput.ts        # appuis de touches discrets → handlers (onPress), par key ou code ; raccourcis Cmd/Ctrl+touche (onShortcut) ; lock(touches) / unlock()
 │   └── utils/
 │       └── dispose.ts              # disposeObject3D : libère géométries/matériaux/textures d'un sous-arbre
 ├── math/
@@ -120,6 +124,8 @@ src/
 │   │   └── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée)
 │   ├── shop/
 │   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois
+│   ├── audio/
+│   │   └── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords + mélodie clairsemée + échos ; muette → contexte audio suspendu
 │   ├── entities/
 │   │   ├── player/
 │   │   │   ├── Player.ts           # déplacement sur la sphère, collisions, carry(), wield()/swing(), sleep()/wake(), takeHit() (recul)
@@ -148,7 +154,7 @@ src/
 │   │   ├── SwordTrail.ts           # traînée de lame (anneau + shader qui révèle l'arc balayé)
 │   │   └── CombatEffects.ts        # traînées, étincelles ("wolf:hit"), fumée ("wolf:killed"), onde de choc
 │   ├── camera/
-│   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma)
+│   │   └── FollowCamera.ts         # caméra 3ᵉ personne stable sur sphère + secousses (addTrauma) ; vues rapprochée / éloignée (V) avec portée du brouillard
 │   └── systems/
 │       ├── PointerTargeting.ts     # contrôleur souris : raycast → Player.setDestination + marqueur
 │       ├── ItemPlacement.ts        # objet en main, aperçu d'emprise au sol, pose (E) / rangement (R)
@@ -156,7 +162,8 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » : composition + ordre des systèmes
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/Échap/chiffres/⌘I, un panneau à la fois
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets, raccourcis S/I/M/Échap/chiffres/⌘I, un panneau à la fois, Échap sans panneau → "pause:requested"
+│   ├── PauseMenu.ts                # écran de pause (« Reprendre », bascule de la musique), abonné à "pause:changed" et "music:changed"
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes et de peaux, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
@@ -198,7 +205,7 @@ sequenceDiagram
   S->>K: update → avancée du coup en cours, impact → wolves.strike() + secousse caméra
   S->>W: update → séparation, IA de chaque loup, morsure → player.takeHit() + emit("player:hit"), retrait des loups morts → emit("wolf:killed"), réapparitions
   S->>Z: update → fin du sommeil en cours, ou proximité d'une tente → emit("sleep:changed") si besoin
-  S->>C: update → suit position + lastMove du joueur
+  S->>C: update → vue active (cadrage + brouillard amortis), suit position + lastMove du joueur
   S->>G: update → bobbing, ramassage → emit("gem:collected")
   S->>R: update → vol / aimant des peaux, ramassage → emit("pelt:collected")
   S->>X: update → traînées, particules, ondes de choc
@@ -208,7 +215,7 @@ sequenceDiagram
 
 L'ordre est défini en un seul endroit, le tableau `systems` de [PlanetScene.ts](src/scenes/PlanetScene.ts). Il suit toujours la séquence **input → simulation → caméra → effets**. `ItemPlacement` vient juste après `Player` : l'aperçu de pose utilise la position de la frame courante. `SwordCombat` vient ensuite, avant `WolfPack` : un coup touche les loups à leur position de la frame précédente et les loups réagissent (recul, mort) dans la même frame. `WolfPack` et `Sleep` suivent : les loups chassent la position à jour du joueur, et `Sleep` teste la proximité des tentes après tous les déplacements. `CombatEffects` passe après la caméra et les ramassages, pour animer les effets émis pendant la frame.
 
-Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`.
+Les appuis clavier ne passent pas par la boucle : `KeyboardInput` appelle directement les handlers enregistrés avec `onPress` (raccourcis UI dans `Overlay`, pose/rangement dans `ItemPlacement`, sommeil dans `Sleep`, attaque dans `SwordCombat`, changement de vue dans `FollowCamera`). De même, `PointerInput.onPress` signale les clics gauches à `SwordCombat`.
 
 **Mesures de performance** : `Engine` chronomètre chaque frame (`scene.update` d'un côté, `renderer.render` de l'autre) et les range dans le `PerformanceMonitor`, qui garde un historique circulaire des dernières frames sans allocation. `renderer.info.autoReset` est désactivé et remis à zéro une fois par frame avant le rendu, pour que les compteurs (appels de dessin, triangles) couvrent toute la frame, passes GTAO comprises. `Engine` implémente `PerformanceSource` : `PerformancePanel` l'interroge via `readPerformance(report)`, uniquement quand il est ouvert et à intervalle régulier (`performancePanel.refreshInterval`). C'est la seule exception à la règle « l'UI lit l'état par événements » : un outil de debug n'a pas à faire passer un flux continu de mesures par le bus.
 
@@ -249,6 +256,14 @@ graph LR
   Sleep -- "sleep:finished" --> HealthState
   Sleep -- "sleep:finished" --> ScreenEffects
   Sleep -- "sleep:finished" --> Toast
+  Overlay -- "pause:requested" --> Game
+  PauseMenu -- "pause:requested" --> Game
+  Game -- "pause:changed" --> Overlay
+  Game -- "pause:changed" --> PauseMenu
+  Game -- "pause:changed" --> AmbientMusic
+  Overlay -- "music:toggle-requested" --> AmbientMusic
+  PauseMenu -- "music:toggle-requested" --> AmbientMusic
+  AmbientMusic -- "music:changed" --> PauseMenu
 ```
 
 `item:placed` sert à `Sleep` pour connaître les tentes posées. Les flèches `trySpend()`, `add()`, `stow()`, `consumeHeld()` et `strike()` sont des appels directs à travers de petites interfaces (`Wallet`, `ItemReceiver`, `HeldItemStore`, `StrikeTarget`), pas des événements.
@@ -261,6 +276,12 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 **Monnaies** : `WalletState` tient un solde par `Currency` (`gems`, `pelts`) ; `wallet:changed` transporte tous les soldes. Les prix de la boutique sont aujourd'hui en gemmes (`Shop` dépense `"gems"`).
 
+**Pause** : `Échap` ferme d'abord le panneau ouvert ; sans panneau, `Overlay` émet `pause:requested`. `Game` arrête alors la boucle (`Engine.stop()` : ni update ni rendu, donc ni CPU ni GPU consommés, la dernière image reste affichée) et verrouille le clavier sur les seules touches de pause et de musique (`KeyboardInput.lock`), pour qu'aucune action de jeu ne s'exécute hors de la boucle. Le fond de `PauseMenu` intercepte les clics destinés au canvas. À la reprise, `Engine.start()` réinitialise le `Timer` : le temps passé en pause n'est pas simulé. Pendant la pause, un redimensionnement redessine l'image figée, et la musique continue à volume réduit (`music.pausedVolume`).
+
+**Musique** : `AmbientMusic` vit dans `Game` (elle survit aux changements de scène). Elle compose en continu avec la Web Audio API : un ordonnanceur sur minuterie (pas un `Updatable`, pour continuer pendant la pause) programme les notes environ 1,5 s à l'avance sur l'horloge audio. Les navigateurs exigent un geste avant de jouer du son : `Game` appelle `music.unlock()` à chaque `pointerdown` / `keydown` (sans effet une fois la musique lancée). Coupée, elle s'éteint en fondu puis suspend le contexte audio : plus aucun calcul audio.
+
+**Vues de caméra** : `FollowCamera` parcourt `GAME_CONFIG.camera.views` (`close`, `far`) avec `controls.view`. Chaque vue fixe hauteur, recul, anticipation et portée du brouillard ; ces valeurs sont amorties (`viewSmoothing`) puis appliquées à la caméra et au `THREE.Fog` de la scène (interface `ViewFog`). Les ombres restent centrées sur le joueur dans les deux vues.
+
 **Objet en main** : `InventoryState.held` est la source de vérité. `ItemPlacement` s'y synchronise via `inventory:changed` et construit le modèle porté (`Player.carry`). À la pose, ce même modèle est transféré dans le monde (pas de reconstruction), enregistré comme obstacle (`Planet.addObstacle`), puis `consumeHeld()` est appelé.
 
 ### Cycle de vie et mémoire
@@ -268,7 +289,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 - `Engine.setScene(next)` appelle `dispose()` sur la scène précédente avant d'activer la suivante.
 - Une scène peut exposer des passes de post-processing dans `effects`. `Engine.setScene` les installe via `renderer.setEffects()` (le renderer les redimensionne lui-même) et les retire avant de disposer la scène ; la scène appelle `dispose()` sur ses passes.
 - Une scène libère **tout son graphe** d'un coup avec `disposeObject3D(scene)`. Chaque ressource partagée n'est libérée qu'une fois. Les entités n'ont donc pas à disposer elles-mêmes leurs géométries ou matériaux.
-- Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement` et `Sleep`).
+- Les entités qui créent des ressources **hors du graphe** (listeners, abonnements, workers, audio) implémentent `Disposable`, et leur scène les libère dans son `dispose()` (tableau `disposables` de `PlanetScene`, par exemple `ItemPlacement`, `Sleep` et `FollowCamera`).
+- `AmbientMusic` (dans `Game`) ferme son `AudioContext` et arrête ses minuteries dans `dispose()`. Chaque voix se déconnecte du graphe audio à la fin de sa note (`onended`).
 - Les loups morts et les peaux ramassées sont retirés du graphe sans être libérés : leurs géométries et matériaux sont partagés. `WolfPack` et `PeltDrops` libèrent ces ressources partagées dans leur `dispose()`, car aucune instance n'est peut-être dans le graphe à ce moment-là.
 - Un modèle retiré du graphe en cours de partie (objet tenu puis rangé, épée rangée) est libéré tout de suite avec `disposeObject3D` par son propriétaire. Pour cela, chaque appel à `createItemModel` crée ses propres géométries et matériaux.
 - L'inventaire, le portefeuille et la santé vivent dans `Game` et survivent donc à un changement de scène. Une nouvelle scène relit `inventory.held` à sa construction.
@@ -305,6 +327,8 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 | Nouvel écran ou niveau (menu, game over…) | `scenes/` : implémenter `GameScene`, puis `engine.setScene(new MaScene(deps))` depuis `Game`. |
 | Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
+| Nouvelle vue de caméra | Ajouter une entrée dans `GAME_CONFIG.camera.views` (hauteur, recul, anticipation, brouillard) : `V` la parcourt dans l'ordre des clés. |
+| Nouveau morceau d'ambiance | Changer `GAME_CONFIG.music.chords` (accords en notes MIDI), le tempo (`step`) ou la densité (`noteChance`, `restChance`). Pour jouer un fichier audio à la place, le lire en streaming avec un `<audio loop>` plutôt que de le décoder en entier dans un `AudioBuffer`. |
 | Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
 | Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. Pour un raccourci Cmd/Ctrl+touche (outils, debug), utiliser `keyboard.onShortcut` : il bloque l'action du navigateur uniquement pour les raccourcis liés. |
 | Nouvelle mesure de performance | Ajouter le champ dans `PerformanceReport` (et `createPerformanceReport`), le remplir dans `Engine.readPerformance` ou `PerformanceMonitor`, puis ajouter sa ligne dans une section de `PerformancePanel`. |
@@ -320,6 +344,19 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-10 — Musique d'ambiance et vue éloignée
+- Nouveau dossier `game/audio/` : `AmbientMusic`, nouveau service global dans `Game` (Web Audio, sans fichier). `Game` débloque l'audio sur `pointerdown` / `keydown`.
+- Nouveaux événements : `music:toggle-requested` (émis par `Overlay` sur `M` et par `PauseMenu`), `music:changed` (écouté par `PauseMenu`). `pause:changed` a un nouvel abonné (`AmbientMusic`, qui baisse le volume).
+- `FollowCamera` devient `Disposable` (touche `V`) et reçoit le brouillard de la scène (`ViewFog`) ; elle rejoint les `disposables` de `PlanetScene`.
+- `GAME_CONFIG` : `camera.height` / `distance` / `lookAhead` et `world.fogNear` / `fogFar` sont remplacés par `camera.views` (+ `camera.viewSmoothing`) ; nouveaux `music`, `controls.view`, `controls.music`. Pendant la pause, le clavier laisse passer `M` en plus d'`Échap`.
+
+### 2026-12-10 — Pause (Échap)
+- `Game` gère la pause : il s'abonne à `pause:requested`, arrête ou relance la boucle et émet `pause:changed`.
+- `Engine.start()` / `stop()` deviennent idempotents et servent à la pause ; `start()` réinitialise le `Timer`. À l'arrêt, un resize redessine l'image figée.
+- `KeyboardInput.lock(touches)` / `unlock()` : seules les touches autorisées sont distribuées pendant le verrouillage (les raccourcis `onShortcut`, comme ⌘I, restent actifs).
+- Nouveaux événements : `pause:requested` (émis par `Overlay` et `PauseMenu`), `pause:changed` (écouté par `Overlay` et `PauseMenu`).
+- Nouveau widget `ui/PauseMenu.ts`, monté en dernier par `Overlay`. `controls.close` (`Échap`) ferme le panneau ouvert, sinon bascule la pause ; `ActionBar` l'affiche toujours (« Pause » ou « Fermer »).
 
 ### 2026-12-10 — Panneau de performances
 - Nouveau module `core/PerformanceMonitor.ts` : `PerformanceMonitor` (historique circulaire des temps de frame, de logique et de rendu, compteur de gels), `PerformanceReport` (rempli sur place) et l'interface `PerformanceSource`.

@@ -41,13 +41,14 @@ export class PlanetScene implements GameScene {
 
   constructor({ pointer, keyboard, events, inventory }: PlanetSceneDeps) {
     const { world, camera: cameraConfig } = GAME_CONFIG;
+    const fog = new THREE.Fog(world.background);
     this.scene.background = new THREE.Color(world.background);
-    this.scene.fog = new THREE.Fog(world.background, world.fogNear, world.fogFar);
+    this.scene.fog = fog;
     this.camera = new THREE.PerspectiveCamera(cameraConfig.fov, 1, cameraConfig.near, cameraConfig.far);
 
     const planet = new Planet();
     const player = new Player(planet);
-    const followCamera = new FollowCamera(this.camera, player);
+    const followCamera = new FollowCamera(this.camera, player, fog, keyboard);
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const wolves = new WolfPack(planet, player, events);
@@ -87,7 +88,7 @@ export class PlanetScene implements GameScene {
 
     const ambientOcclusion = createAmbientOcclusion(this.scene, this.camera);
     this.effects = [ambientOcclusion];
-    this.disposables = [placement, combat, combatEffects, wolves, sleep, pelts, ambientOcclusion];
+    this.disposables = [followCamera, placement, combat, combatEffects, wolves, sleep, pelts, ambientOcclusion];
   }
 
   update(frame: FrameContext): void {

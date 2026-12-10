@@ -10,6 +10,7 @@ import type { Disposable } from "../types";
 export class KeyboardInput implements Disposable {
   private readonly presses = new EventBus<Record<string, undefined>>();
   private readonly shortcuts = new EventBus<Record<string, undefined>>();
+  private allowed: ReadonlySet<string> | null = null;
 
   constructor(private readonly target: Window = window) {
     target.addEventListener("keydown", this.handleKeyDown);
@@ -23,6 +24,18 @@ export class KeyboardInput implements Disposable {
   /** Binds Cmd+key or Ctrl+key and overrides the browser's own action for it. Returns the unsubscribe function. */
   onShortcut(key: string, handler: () => void): () => void {
     return this.shortcuts.on(normalize(key), handler);
+  }
+
+  /**
+   * Until `unlock()`, only presses of the `allowed` keys are dispatched (e.g. the resume key of a pause menu).
+   * Cmd/Ctrl shortcuts (debug tools) are not affected.
+   */
+  lock(allowed: readonly string[]): void {
+    this.allowed = new Set(allowed.map(normalize));
+  }
+
+  unlock(): void {
+    this.allowed = null;
   }
 
   dispose(): void {
@@ -40,9 +53,14 @@ export class KeyboardInput implements Disposable {
       return;
     }
     if (event.repeat) return;
-    this.presses.emit(normalize(event.key), undefined);
-    if (event.code !== event.key) this.presses.emit(event.code, undefined);
+    this.dispatch(normalize(event.key));
+    if (event.code !== event.key) this.dispatch(event.code);
   };
+
+  private dispatch(key: string): void {
+    if (this.allowed && !this.allowed.has(key)) return;
+    this.presses.emit(key, undefined);
+  }
 
   private dispatchShortcut(event: KeyboardEvent): void {
     const key = normalize(event.key);

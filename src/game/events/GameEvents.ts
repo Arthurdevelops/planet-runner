@@ -39,6 +39,13 @@ export type GameEvents = {
   "wolf:hit": { position: THREE.Vector3; killed: boolean };
   /** A slain wolf vanished: it drops `pelts` pelts at `position`. */
   "wolf:killed": { position: THREE.Vector3; pelts: number };
+  /** The UI asks to pause or resume the game. */
+  "pause:requested": { paused: boolean };
+  /** The game loop stopped or resumed. */
+  "pause:changed": { paused: boolean };
+  /** The UI asks to mute or unmute the music. */
+  "music:toggle-requested": Record<string, never>;
+  "music:changed": { muted: boolean };
 };
 
 export type GameEventBus = EventBus<GameEvents>;

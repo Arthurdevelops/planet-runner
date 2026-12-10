@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
-import type { FrameContext, Updatable } from "@/core/types";
+import type { KeyboardInput } from "@/core/input/KeyboardInput";
+import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent } from "@/math/sphere";
 
 /** Anything the camera can follow across a sphere. */
@@ -10,12 +11,29 @@ export interface SurfaceFollowTarget {
   readonly lastMove: THREE.Quaternion;
 }
 
+/** Distance fog whose range follows the active view (THREE.Fog fits). */
+export interface ViewFog {
+  near: number;
+  far: number;
+}
+
+interface ViewSettings {
+  height: number;
+  distance: number;
+  lookAhead: number;
+  fogNear: number;
+  fogFar: number;
+}
+
+const VIEW_KEYS = ["height", "distance", "lookAhead", "fogNear", "fogFar"] as const;
+
 /**
  * Third-person camera that does not yaw with the character: its reference
  * direction is carried along the sphere with the target's movement, so
  * "up on screen" stays stable and mouse steering never feeds back on itself.
+ * A key cycles through the views of `config.views` (close, far…); framing and fog ease into the new one.
  */
-export class FollowCamera implements Updatable {
+export class FollowCamera implements Updatable, Disposable {
   /** Smoothed position, before the shake offset. */
   private readonly smoothed = new THREE.Vector3();
   /** 0..1; the shake amplitude grows with its square, so small hits stay subtle. */
@@ -26,12 +44,26 @@ export class FollowCamera implements Updatable {
   private readonly up = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
   private readonly lookAt = new THREE.Vector3();
+  private readonly views: readonly ViewSettings[];
+  private viewIndex = 0;
+  /** Current framing, eased toward the active view. */
+  private readonly view: ViewSettings;
+  private readonly unbindKey: () => void;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
     private readonly target: SurfaceFollowTarget,
+    private readonly fog: ViewFog,
+    keyboard: KeyboardInput,
     private readonly config = GAME_CONFIG.camera,
+    controls = GAME_CONFIG.controls,
   ) {
+    this.views = Object.values(config.views);
+    this.view = { ...this.views[0] };
+    this.unbindKey = keyboard.onPress(controls.view, () => {
+      this.viewIndex = (this.viewIndex + 1) % this.views.length;
+    });
+    this.applyFog();
     this.follow(0, true);
   }
 
@@ -46,8 +78,25 @@ export class FollowCamera implements Updatable {
   }
 
   update({ dt }: FrameContext): void {
+    this.easeView(dt);
     this.follow(dt, false);
     this.applyShake(dt);
+  }
+
+  dispose(): void {
+    this.unbindKey();
+  }
+
+  private easeView(dt: number): void {
+    const target = this.views[this.viewIndex];
+    const t = 1 - Math.exp(-this.config.viewSmoothing * dt);
+    for (const key of VIEW_KEYS) this.view[key] += (target[key] - this.view[key]) * t;
+    this.applyFog();
+  }
+
+  private applyFog(): void {
+    this.fog.near = this.view.fogNear;
+    this.fog.far = this.view.fogFar;
   }
 
   private follow(dt: number, snap: boolean): void {
@@ -58,9 +107,9 @@ export class FollowCamera implements Updatable {
 
     this.desired
       .copy(position)
-      .addScaledVector(up, this.config.height)
-      .addScaledVector(this.reference, -this.config.distance);
-    this.lookAt.copy(position).addScaledVector(this.reference, this.config.lookAhead);
+      .addScaledVector(up, this.view.height)
+      .addScaledVector(this.reference, -this.view.distance);
+    this.lookAt.copy(position).addScaledVector(this.reference, this.view.lookAhead);
 
     if (snap) {
       this.smoothed.copy(this.desired);
