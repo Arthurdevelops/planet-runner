@@ -7,7 +7,7 @@ import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
 /**
  * Discreet bottom bar listing the actions available right now (contextual key hints: attack or throw, sleep, trade).
- * The anchor hint is also a button: clicking it does the same as its key.
+ * The anchor hint is also a button: holding it down does the same as holding its key.
  */
 export class ActionBar implements Disposable {
   private readonly root = el("div", "action-bar");
@@ -21,7 +21,8 @@ export class ActionBar implements Disposable {
   private readonly trade: HTMLElement;
   private readonly moveLabel = el("span", undefined, "Se déplacer");
   private readonly anchor = el("button", "action action--button");
-  private readonly anchorLabel = el("span", undefined, "Rester sur place");
+  private readonly anchorLabel = el("span");
+  private anchorHeld = false;
   private readonly closeLabel = el("span");
   private readonly unsubscribers: (() => void)[];
 
@@ -50,9 +51,23 @@ export class ActionBar implements Disposable {
     this.anchor.type = "button";
     // Never focused: Space (attack) would otherwise click it again.
     this.anchor.tabIndex = -1;
-    this.anchor.addEventListener("mousedown", (event) => event.preventDefault());
     this.anchor.append(keycap(controls.anchor), this.anchorLabel);
-    this.anchor.addEventListener("click", () => events.emit("anchor:toggle-requested", {}));
+    // Held down like its key: captured, so the release is heard wherever the pointer goes.
+    this.anchor.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      this.anchor.setPointerCapture(event.pointerId);
+      this.anchorHeld = true;
+      events.emit("anchor:requested", { anchored: true });
+    });
+    const release = () => {
+      if (!this.anchorHeld) return;
+      this.anchorHeld = false;
+      events.emit("anchor:requested", { anchored: false });
+    };
+    this.anchor.addEventListener("pointerup", release);
+    this.anchor.addEventListener("pointercancel", release);
+    this.anchor.addEventListener("lostpointercapture", release);
     this.root.append(
       this.carryGroup,
       this.sleep,
@@ -90,11 +105,11 @@ export class ActionBar implements Disposable {
     this.root.remove();
   }
 
-  /** Anchored, the mouse only turns the character: the hints say so, and the button offers to walk again. */
+  /** Anchored, the mouse only turns the character: the hints say so until the anchor is released. */
   private setAnchored(anchored: boolean): void {
     this.anchor.classList.toggle("action--highlight", anchored);
     this.anchor.setAttribute("aria-pressed", String(anchored));
-    this.anchorLabel.textContent = anchored ? "Se remettre à marcher" : "Rester sur place";
+    this.anchorLabel.textContent = anchored ? "Sur place" : "Maintenir pour rester sur place";
     this.moveLabel.textContent = anchored ? "Viser" : "Se déplacer";
   }
 

@@ -97,6 +97,9 @@ export class SpearThrow implements Updatable, Disposable {
   private readonly pass: { -readonly [K in keyof Pierce]: Pierce[K] };
   /** Reused payload: the charge is emitted every frame while it grows. */
   private readonly chargeEvent: { charge: number | null } = { charge: null };
+  /** Reused payloads of the landing and the pick-up: their position is the point under the tip. */
+  private readonly landEvent: { position: THREE.Vector3; blocked: boolean };
+  private readonly retrieveEvent: { position: THREE.Vector3 };
   private readonly marker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly unsubscribers: (() => void)[];
 
@@ -124,6 +127,8 @@ export class SpearThrow implements Updatable, Disposable {
       damage: config.damage[0],
       struck: new Set(),
     };
+    this.landEvent = { position: this.pass.position, blocked: false };
+    this.retrieveEvent = { position: this.pass.position };
     this.marker = new THREE.Mesh(
       new THREE.RingGeometry(0.3, 0.42, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: config.markerColor, transparent: true, opacity: 0.7, depthWrite: false }),
@@ -261,6 +266,7 @@ export class SpearThrow implements Updatable, Disposable {
     this.group.add(weapon.object);
     this.placeSpear();
     this.store.releaseHeld();
+    this.events.emit("spear:thrown", { power });
   }
 
   private fly(dt: number): void {
@@ -305,6 +311,9 @@ export class SpearThrow implements Updatable, Disposable {
     this.flying = false;
     this.altitude = -this.config.burial;
     this.feedback.thud(this.pass.position);
+    // Only an obstacle stops the spear's horizontal flight.
+    this.landEvent.blocked = this.speed === 0;
+    this.events.emit("spear:landed", this.landEvent);
     this.marker.position.copy(this.pass.position).addScaledVector(this.direction, 0.04);
     this.marker.quaternion.setFromUnitVectors(Y_AXIS, this.direction);
     this.marker.visible = true;
@@ -330,6 +339,7 @@ export class SpearThrow implements Updatable, Disposable {
     this.thrown = null;
     this.thrownId = null;
     this.marker.visible = false;
+    this.events.emit("spear:retrieved", this.retrieveEvent);
     // Back in the hand (a fresh model is built by equip) or in the bag if the hands are busy.
     this.store.retrieve(thrownId);
   }
