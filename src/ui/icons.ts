@@ -1,6 +1,7 @@
 import type { StatId } from "@/game/character/stats";
 import type { Currency } from "@/game/events/GameEvents";
-import type { ItemId } from "@/game/items/catalog";
+import { ITEM_IDS, ITEMS, type CosmeticId, type ItemId } from "@/game/items/catalog";
+import { RARITY_COLORS, RESOURCES, type ResourceShape, type WalletEntry } from "@/game/items/resources";
 import type { SpellId } from "@/game/magic/spells";
 
 /** Inline SVG icons (24×24, stroke = currentColor) so the UI needs no asset loading. */
@@ -21,7 +22,59 @@ export const ORB_ICON = svg(
   `<circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity=".35"/><path d="M3.5 13.5c1.5 3 13.5 1.5 17-3.5M20.5 10.5c-1.5-3-13.5-1.5-17 3.5"/><circle cx="13.5" cy="10.5" r="1.3" fill="currentColor"/>`,
 );
 
-export const CURRENCY_ICONS: Readonly<Record<Currency, string>> = { gems: GEM_ICON, pelts: PELT_ICON, orbs: ORB_ICON };
+export const CURRENCY_ICONS: Readonly<Record<Currency, string>> = { gems: GEM_ICON, orbs: ORB_ICON };
+
+/** The look of each kind of resource. */
+const SHAPE_ICONS: Readonly<Record<ResourceShape, string>> = {
+  pelt: PELT_ICON,
+  ear: svg(
+    `<path d="M17.5 20.5C12 19 6.5 13 3 4c7 2.5 13 6.5 15.5 11 .8 1.7.6 4.2-1 5.5z" fill="currentColor" fill-opacity=".35"/><path d="M15.5 17C12 15 9 11.5 7 8"/>`,
+  ),
+  fang: svg(`<path d="M7 3.5c5 0 9 1.5 9.5 5-1.5 5-4.5 9-9.5 12 2-5 2.5-9.5 0-13.5z" fill="currentColor" fill-opacity=".35"/><path d="M6 3.5h3"/>`),
+  horn: svg(
+    `<path d="M5 20.5c-.5-6 2-12 9-15.5 2.5-1.3 5-1.5 6.5-1-3 1.5-5.5 4-7 7.5-1.3 3-1.8 6-1.8 9z" fill="currentColor" fill-opacity=".35"/><path d="M5 20.5h6.7M7.5 14l3.5 1M10 9.5l3.5 1.5"/>`,
+  ),
+  tuft: svg(
+    `<path d="M12 21c-.5-5-3-9-7.5-13M12 21c0-6-1-11-2.5-17.5M12 21c.5-6 2-11 4-17M12 21c1-5 3.5-8.5 7.5-11.5"/><rect x="9.5" y="17" width="5" height="3" rx="1" fill="currentColor"/>`,
+  ),
+  tusk: svg(
+    `<path d="M4 20c2-7 7.5-13 16.5-16.5C16 8 12.5 14 10.5 21z" fill="currentColor" fill-opacity=".35"/><path d="M4 20l6.5 1M8 14.5l4.5 1.5M12.5 9.5l3.5 1.5"/>`,
+  ),
+  eye: svg(
+    `<path d="M2.5 12C5 7.5 8.5 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-6 6.5-9.5 6.5S5 16.5 2.5 12z"/><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity=".45"/><path d="M12 9.5v5" stroke-width="2.2"/>`,
+  ),
+  banner: svg(
+    `<path d="M5.5 4.5h13v15l-3-3-3 3.5-2.5-3.5-4.5 3z" fill="currentColor" fill-opacity=".35"/><path d="M3.5 4.5h17"/><circle cx="12" cy="10" r="2.2"/>`,
+  ),
+  moss: svg(
+    `<path d="M3.5 18c0-3 2-4.5 4-4.5.5-3 3-4.5 5-4 1.5-2 5-2 6 1 2 .5 2.5 3 2 5 1 1 .5 2.5-.5 2.5z" fill="currentColor" fill-opacity=".35"/><path d="M8 18v-2M12 18v-3.5M16 18v-2.5"/>`,
+  ),
+  shard: svg(
+    `<path d="M12 2.5 15.5 11 12 21.5 8.5 11z" fill="currentColor" fill-opacity=".4"/><path d="M12 2.5v19M8.5 11h7M6 13.5l-2.5 3 2 3M18 13.5l2.5 3-2 3"/>`,
+  ),
+  sigil: svg(
+    `<circle cx="12" cy="12" r="6" fill="currentColor" fill-opacity=".35"/><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M18.7 5.3l-2.5 2.5M7.8 16.2l-2.5 2.5"/><path d="M12 9.5 14 12l-2 2.5-2-2.5z" fill="currentColor"/>`,
+  ),
+  heart: svg(
+    `<path d="M12 21s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 8.1a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor" fill-opacity=".35"/><path d="M12 8.1V4.5c0-1 .8-2 2-2M9 7.5 7.5 4"/>`,
+  ),
+  core: svg(
+    `<path d="M12 3 19.5 8v8L12 21l-7.5-5V8z" fill="currentColor" fill-opacity=".3"/><ellipse cx="12" cy="12" rx="9.5" ry="3.5"/><path d="M12 7.5v9"/>`,
+  ),
+};
+
+/** Icon of every wallet entry: the currencies, and each resource by its shape. */
+export const WALLET_ICONS = {
+  ...CURRENCY_ICONS,
+  ...Object.fromEntries(Object.values(RESOURCES).map(({ id, shape }) => [id, SHAPE_ICONS[shape]])),
+} as Readonly<Record<WalletEntry, string>>;
+
+/** Color of every wallet entry: the currencies their own, the resources their rarity's. */
+export const WALLET_COLORS = {
+  gems: "var(--gem)",
+  orbs: "var(--orb)",
+  ...Object.fromEntries(Object.values(RESOURCES).map(({ id, rarity }) => [id, RARITY_COLORS[rarity]])),
+} as Readonly<Record<WalletEntry, string>>;
 
 export const MOUSE_ICON = svg(`<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>`);
 
@@ -108,10 +161,46 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   wolfCape: svg(
     `<path d="M8.5 5.5h7l4 15c-2.5 1-12.5 1-15 0z" fill="currentColor" fill-opacity=".3"/><path d="M7 7c2 1.5 8 1.5 10 0M9 5.5 8 2.5l2.5 2M15 5.5l1-3-2.5 2M9 13l1.5 2M14 11.5l1.5 2M10 18l1.5 1.5"/>`,
   ),
+  wolfHood: svg(
+    `<path d="M4.5 19a7.5 7.5 0 0 1 15 0z" fill="currentColor" fill-opacity=".3"/><path d="M6 13 5 4.5l4.5 4M18 13l1-8.5-4.5 4M9 12.5h6l-3 3.5zM9 11l1 .5M15 11l-1 .5M4.5 19h15"/>`,
+  ),
+  goblinHornHelm: svg(
+    `<path d="M6 16a6 6 0 0 1 12 0z" fill="currentColor" fill-opacity=".3"/><path d="M6 16h12M9 10.5C8 7 8.5 4.5 10.5 2.5M15 10.5c1-3.5.5-6-1.5-8M6 15l-4-3 1.5 4.5M18 15l4-3-1.5 4.5"/>`,
+  ),
+  tuskHelm: svg(
+    `<path d="M5.5 14a6.5 6.5 0 0 1 13 0z" fill="currentColor" fill-opacity=".3"/><path d="M5.5 14h13M6.5 14v4M17.5 14v4M6.5 18c-2 0-3-2-2.5-4.5M17.5 18c2 0 3-2 2.5-4.5M9 7.5 10 3M12 7V2.5M15 7.5 14 3"/>`,
+  ),
+  runeCrown: svg(
+    `<path d="M4.5 19 4 11l3 2 2-6.5 3 4 3-4 2 6.5 3-2-.5 8z" fill="currentColor" fill-opacity=".3"/><path d="M4.5 19h15M12 13.5l1.5 2-1.5 2-1.5-2z"/>`,
+  ),
+  furVest: svg(
+    `<path d="M8 4h8l1.5 4.5v11h-11v-11z" fill="currentColor" fill-opacity=".3"/><path d="M7 5.5c1.5 2 8.5 2 10 0M12 7.5v12M10.5 11h3M10.5 14h3M6.5 15.5h11"/>`,
+  ),
+  orcBrigandine: svg(
+    `<path d="M8 4h8l1 4v11.5H7V8z" fill="currentColor" fill-opacity=".3"/><path d="M8.5 6.5c1 2.5 6 2.5 7 0M10 9.5l.5 1.5M12 10v1.5M14 9.5l-.5 1.5"/><circle cx="9.5" cy="14" r=".7" fill="currentColor"/><circle cx="12" cy="14" r=".7" fill="currentColor"/><circle cx="14.5" cy="14" r=".7" fill="currentColor"/><circle cx="10.8" cy="16.8" r=".7" fill="currentColor"/><circle cx="13.2" cy="16.8" r=".7" fill="currentColor"/>`,
+  ),
+  mossCuirass: svg(
+    `<path d="M8 4h8l1 4v11.5H7V8z" fill="currentColor" fill-opacity=".3"/><path d="M7.5 8l9 11M16.5 8l-9 11M5 6.5c.5-1.5 2-2 3-1.5M19 6.5c-.5-1.5-2-2-3-1.5"/>`,
+  ),
+  warlordArmor: svg(
+    `<path d="M8 5h8l1 4v7.5H7V9z" fill="currentColor" fill-opacity=".3"/><path d="M7 16.5l-1 4h12l-1-4M8 5c-2 0-4 1-4.5 3.5L7 9M16 5c2 0 4 1 4.5 3.5L17 9M4 6 2.5 2.5M20 6l1.5-3.5"/><circle cx="12" cy="11" r="1.8"/>`,
+  ),
+  wargCape: svg(
+    `<path d="M8.5 5h7l4 14-2 1.5-1.5-1-2 1.5-2-1.5-2 1.5-1.5-1-2 1-1.5-1.5z" fill="currentColor" fill-opacity=".3"/><path d="M6.5 6.5c2.5 2 8.5 2 11 0M9 11l1 2M14 10l1 2.5M11.5 15l1 2"/>`,
+  ),
+  warBanner: svg(
+    `<path d="M8 6h9v11l-4.5-3L8 17z" fill="currentColor" fill-opacity=".3"/><path d="M6.5 21.5V3M5 6h13.5M6.5 3 5 1.5M6.5 3 8 1.5"/><circle cx="12.5" cy="10.5" r="1.8"/>`,
+  ),
+  wargEyeCape: svg(
+    `<path d="M8.5 4h7l4 16.5c-2.5 1-12.5 1-15 0z" fill="currentColor" fill-opacity=".3"/><path d="M8.5 4c1 1.5 6 1.5 7 0M8 12.5c2.3-3 5.7-3 8 0-2.3 3-5.7 3-8 0z"/><circle cx="12" cy="12.5" r="1.2" fill="currentColor"/>`,
+  ),
+  runeWings: svg(
+    `<path d="M10.5 10c-3-4-6.5-5-8-4.5 0 4 2.5 8 7 9.5zM13.5 10c3-4 6.5-5 8-4.5 0 4-2.5 8-7 9.5z" fill="currentColor" fill-opacity=".3"/><circle cx="12" cy="12" r="2.2"/><path d="M4.5 8.5l3 2.5M19.5 8.5l-3 2.5"/>`,
+  ),
 };
 
-/** Accent color of each item's tile. */
-export const ITEM_ACCENTS: Record<ItemId, string> = {
+/** Accent color of the tile of each item but the outfits, which wear their rarity's color. */
+const ACCENTS: Record<Exclude<ItemId, CosmeticId>, string> = {
   campfire: "#ffb347",
   tent: "#f4845f",
   chair: "#2ec4b6",
@@ -125,16 +214,15 @@ export const ITEM_ACCENTS: Record<ItemId, string> = {
   mageStaff: "#b48cff",
   crossbow: "#c8d2df",
   chakram: "#dfe7f2",
-  wizardHat: "#b48cff",
-  warriorHelmet: "#c8d2df",
-  beanie: "#ff8a8a",
-  crown: "#ffc145",
-  warriorArmor: "#c8d2df",
-  mageRobe: "#b48cff",
-  rangerTunic: "#9bc46a",
-  heroCape: "#ff6b6b",
-  wolfCape: "#c9c6d6",
 };
+
+/** Accent color of each item's tile: outfits wear their rarity's color. */
+export const ITEM_ACCENTS = Object.fromEntries(
+  ITEM_IDS.map((id) => {
+    const item = ITEMS[id];
+    return [id, item.kind === "cosmetic" ? RARITY_COLORS[item.rarity] : ACCENTS[item.id]];
+  }),
+) as Readonly<Record<ItemId, string>>;
 
 export const HEART_ICON = svg(
   `<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>`,

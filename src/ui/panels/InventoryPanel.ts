@@ -15,8 +15,9 @@ import {
   type WeaponId,
   type WeaponSlot,
 } from "@/game/items/catalog";
+import { RARITY_COLORS, RARITY_LABELS, RESOURCE_IDS, RESOURCES, type ResourceId } from "@/game/items/resources";
 import { el, icon, keycap } from "../dom";
-import { ITEM_ACCENTS, ITEM_ICONS } from "../icons";
+import { ITEM_ACCENTS, ITEM_ICONS, WALLET_ICONS } from "../icons";
 import { itemBonus } from "../statTexts";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -47,12 +48,15 @@ function sectionOf(id: ItemId): Section {
  *   secondary weapon (`loadout:assign-requested`). A weapon lying in the world is listed, greyed out;
  * - outfit: picking an item puts it on, or takes it off (`outfit:wear-requested`); the panel stays open;
  * - bag: picking a placeable takes it in hand (`inventory:take-requested`).
- * Taking something in hand closes the panel.
+ * Taking something in hand closes the panel. Below, the resources dropped by enemies, in their rarity's color.
  */
 export class InventoryPanel extends Panel {
   private readonly slots = new Map<ItemId, InventorySlot>();
   private readonly sections: Readonly<Record<Section, HTMLElement>>;
   private readonly empty: HTMLElement;
+  private readonly resourcesTitle = el("h3", "panel__section", "Ressources");
+  private readonly resourceGrid = el("div", "resources");
+  private readonly resourceTiles = new Map<ResourceId, { root: HTMLElement; count: HTMLElement }>();
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
@@ -91,8 +95,22 @@ export class InventoryPanel extends Panel {
       this.slots.set(id, slot);
     }
 
+    this.list.append(this.resourcesTitle, this.resourceGrid);
+    for (const id of RESOURCE_IDS) {
+      const { label, rarity, source } = RESOURCES[id];
+      const root = el("div", "resource");
+      root.style.setProperty("--accent", RARITY_COLORS[rarity]);
+      root.title = `${label} · ${RARITY_LABELS[rarity]} · ${source}`;
+      const count = el("span", "resource__count", "0");
+      root.append(icon(WALLET_ICONS[id], "resource__icon"), count, el("span", "resource__name", label));
+      this.resourceGrid.append(root);
+      this.resourceTiles.set(id, { root, count });
+    }
+    this.showResources(Object.fromEntries(RESOURCE_IDS.map((id) => [id, 0])) as Record<ResourceId, number>);
+
     this.refresh();
     this.unsubscribers = [
+      events.on("wallet:changed", (balances) => this.showResources(balances)),
       events.on("inventory:changed", ({ counts, held, away, weapons }) => {
         this.counts = counts;
         this.held = held;
@@ -122,6 +140,7 @@ export class InventoryPanel extends Panel {
     button.type = "button";
     button.style.setProperty("--accent", ITEM_ACCENTS[id]);
     const detail = el("span", "slot__desc");
+    if (isCosmetic(id)) button.classList.add("slot--rarity");
     const body = el("span", "slot__body");
     body.append(el("span", "slot__name", ITEMS[id].label), detail);
     const action = el("span", "slot__action");
@@ -146,6 +165,19 @@ export class InventoryPanel extends Panel {
     });
     root.append(button, chips);
     return { root, button, detail, action, key, roles };
+  }
+
+  /** The resources owned, from the most common; the section is hidden while there are none. */
+  private showResources(balances: Readonly<Record<ResourceId, number>>): void {
+    let any = false;
+    for (const [id, { root, count }] of this.resourceTiles) {
+      const amount = balances[id];
+      root.hidden = amount === 0;
+      count.textContent = String(amount);
+      any ||= amount > 0;
+    }
+    this.resourcesTitle.hidden = !any;
+    this.resourceGrid.hidden = !any;
   }
 
   /** Main action of a slot: draws a weapon, takes a placeable in hand (both close the panel), puts on an outfit. */
@@ -204,7 +236,9 @@ export class InventoryPanel extends Panel {
     const worn = this.outfit[item.slot] === id;
     button.classList.toggle("slot--worn", worn);
     action.textContent = worn ? "Retirer" : "Porter";
-    detail.textContent = [SLOT_LABELS[item.slot], worn ? "portée" : "", itemBonus(item)].filter(Boolean).join(" · ");
+    detail.textContent = [RARITY_LABELS[item.rarity], SLOT_LABELS[item.slot], worn ? "portée" : "", itemBonus(item)]
+      .filter(Boolean)
+      .join(" · ");
   }
 
   private refreshPlaceable(id: ItemId, { button, detail, action }: InventorySlot): void {

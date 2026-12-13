@@ -1,5 +1,6 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import type { Currency, EnemyKind } from "@/game/events/GameEvents";
+import type { EnemyKind } from "@/game/events/GameEvents";
+import type { ResourceId, WalletEntry } from "@/game/items/resources";
 import type { EnemyRig, EnemySettings } from "./Enemy";
 import { createGolemParts, GolemRig } from "./GolemRig";
 import { createGreenskinParts, GreenskinRig, type GreenskinKind } from "./GreenskinRig";
@@ -9,8 +10,10 @@ import { createWolfParts, WolfRig, type WolfKind } from "./WolfRig";
 export interface Species {
   readonly kind: EnemyKind;
   readonly config: EnemySettings;
-  /** [min, max] of each currency dropped when slain. */
-  readonly loot: Readonly<Partial<Record<Currency, readonly [number, number]>>>;
+  /** [min, max] of each currency or resource always dropped when slain. */
+  readonly loot: Readonly<Partial<Record<WalletEntry, readonly [number, number]>>>;
+  /** Chance that each resource drops too (one at most), before the player's luck. */
+  readonly drops: Readonly<Partial<Record<ResourceId, number>>>;
   createRig(): EnemyRig;
   /** Releases the shared parts: they may be out of the graph if every enemy of the kind is waiting to respawn. */
   dispose(): void;
@@ -31,6 +34,7 @@ const FACTORIES: Readonly<Record<EnemyKind, () => Species>> = {
       kind: "golem",
       config,
       loot: config.loot,
+      drops: config.drops,
       createRig: () => new GolemRig(parts),
       dispose: () => disposeParts(parts),
     };
@@ -48,6 +52,7 @@ function createWolfSpecies(kind: WolfKind): Species {
     kind,
     config,
     loot: config.loot,
+    drops: config.drops,
     createRig: () => new WolfRig(parts),
     dispose: () => disposeParts(parts),
   };
@@ -60,6 +65,7 @@ function createGreenskinSpecies(kind: GreenskinKind): Species {
     kind,
     config,
     loot: config.loot,
+    drops: config.drops,
     createRig: () => new GreenskinRig(parts),
     dispose: () => disposeParts(parts),
   };

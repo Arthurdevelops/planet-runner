@@ -1,9 +1,11 @@
 import type { Disposable } from "@/core/types";
-import type { Currency, GameEventBus } from "../events/GameEvents";
+import type { GameEventBus } from "../events/GameEvents";
 import { isUnique, ITEMS, vendorOf, type ItemId } from "../items/catalog";
+import type { Cost } from "../items/resources";
 
 export interface Wallet {
-  trySpend(currency: Currency, amount: number): boolean;
+  /** Spends the whole `cost`, or nothing. */
+  trySpend(cost: Cost): boolean;
 }
 
 export interface ItemReceiver {
@@ -13,7 +15,8 @@ export interface ItemReceiver {
 }
 
 /**
- * Handles `shop:purchase-requested`: pays with the wallet (in the item's currency), delivers to the inventory.
+ * Handles `shop:purchase-requested`: pays the item's cost with the wallet (a price in a currency, or the resources
+ * of an outfit item's recipe), delivers to the inventory.
  * Weapons and outfits sell once. Merchant items only sell while the player stands at the merchant (`merchant:changed`).
  */
 export class Shop implements Disposable {
@@ -35,7 +38,7 @@ export class Shop implements Disposable {
     const item = ITEMS[id];
     if (vendorOf(id) === "merchant" && !this.canTrade) return false;
     if (isUnique(id) && this.inventory.owns(id)) return false;
-    if (!this.wallet.trySpend(item.currency, item.price)) return false;
+    if (!this.wallet.trySpend(item.cost)) return false;
     this.inventory.add(id);
     this.events.emit("item:purchased", { itemId: id });
     return true;
