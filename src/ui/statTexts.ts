@@ -1,5 +1,5 @@
 import { STAT_IDS, WEAPON_STATS, type StatId } from "@/game/character/stats";
-import { ITEMS, type CosmeticItem, type WeaponId } from "@/game/items/catalog";
+import { isWeapon, ITEMS, type CosmeticItem, type ItemId, type WeaponId } from "@/game/items/catalog";
 
 export const STAT_LABELS: Readonly<Record<StatId, string>> = {
   earth: "Terre",
@@ -36,4 +36,15 @@ export function itemBonus({ health, stats }: CosmeticItem): string {
     if (points) parts.push(`+${points} ${STAT_LABELS[stat]}`);
   }
   return parts.join(" · ");
+}
+
+/** The characteristic (element) powering an item, if it is a weapon. */
+export function weaponElement(id: ItemId): StatId | null {
+  return isWeapon(id) ? WEAPON_STATS[id] : null;
+}
+
+/** "Élément : Terre (la Terre augmente ses dégâts)", or "" for an item that is not a weapon. */
+export function elementHint(id: ItemId): string {
+  const stat = weaponElement(id);
+  return stat ? `Élément : ${STAT_LABELS[stat]} (chaque point de ${STAT_LABELS[stat]} augmente ses dégâts)` : "";
 }

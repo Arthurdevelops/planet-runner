@@ -189,6 +189,8 @@ export type GameEvents = {
   "travel:started": { destination: WorldId; duration: number };
   /** The player stepped into a sealed gateway: it opens at character level `minLevel`. */
   "gateway:locked": { destination: WorldId; minLevel: number };
+  /** Back to the start screen (from the pause menu): the game is saved, then closed. */
+  "quit:requested": Record<string, never>;
   /** The player went all the way through a gateway: the game loads `destination`. */
   "travel:requested": { destination: WorldId };
   /** The planet `world` is now loaded; `arrived` when the player just came through a gateway (not a game start). */

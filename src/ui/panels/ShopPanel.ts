@@ -22,8 +22,9 @@ import {
   type Vendor,
 } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
-import { ITEM_ACCENTS, ITEM_ICONS, WALLET_COLORS, WALLET_ICONS } from "../icons";
-import { itemBonus } from "../statTexts";
+import { markElement } from "../elementBadge";
+import { ITEM_ACCENTS, ITEM_ICONS, STAT_ACCENTS, WALLET_COLORS, WALLET_ICONS } from "../icons";
+import { itemBonus, STAT_LABELS, weaponElement } from "../statTexts";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 export interface ShopPanelOptions {
@@ -100,7 +101,16 @@ export class ShopPanel extends Panel {
       side.append(costs, el("span", "slot__owned", "Possédé"));
       if (index < DIGIT_KEYS) side.append(keycap(`Digit${index + 1}`));
 
-      slot.append(icon(ITEM_ICONS[id], "slot__icon"), body, side);
+      const iconBox = icon(ITEM_ICONS[id], "slot__icon");
+      markElement(iconBox, id);
+      const element = weaponElement(id);
+      if (element) {
+        // The element named under the description too, in its color.
+        const tag = el("span", "slot__desc slot__element", `Élément : ${STAT_LABELS[element]}`);
+        tag.style.setProperty("--element", STAT_ACCENTS[element]);
+        body.append(tag);
+      }
+      slot.append(iconBox, body, side);
       slot.addEventListener("click", () => this.buy(id));
       this.list.append(slot);
       this.slots.set(id, slot);

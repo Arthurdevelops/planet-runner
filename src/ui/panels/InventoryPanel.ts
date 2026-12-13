@@ -18,8 +18,9 @@ import {
 import { RARITY_COLORS, RARITY_LABELS, RESOURCE_IDS, RESOURCES, type ResourceId } from "@/game/items/resources";
 import { SPELL_IDS, SPELLS, nextSpell, type SpellId } from "@/game/magic/spells";
 import { el, icon, keycap } from "../dom";
+import { markElement } from "../elementBadge";
 import { HEART_ICON, ITEM_ACCENTS, ITEM_ICONS, SPELL_ACCENTS, SPELL_ICONS, STAT_ACCENTS, STAT_ICONS, WALLET_ICONS } from "../icons";
-import { itemBonus, STAT_LABELS } from "../statTexts";
+import { elementHint, itemBonus, STAT_LABELS } from "../statTexts";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 /** The places of the paper doll: the three outfit slots, the two weapons and the spell. */
@@ -229,11 +230,13 @@ export class InventoryPanel extends Panel {
     root.style.setProperty("--accent", ITEM_ACCENTS[id]);
     const detail = el("span", "tile__detail");
     const key = el("kbd", "key tile__key");
-    root.append(icon(ITEM_ICONS[id], "tile__icon"), el("span", "tile__name", item.label), detail, key, el("span", "tile__check", "✓"));
+    const iconBox = icon(ITEM_ICONS[id], "tile__icon");
+    markElement(iconBox, id);
+    root.append(iconBox, el("span", "tile__name", item.label), detail, key, el("span", "tile__check", "✓"));
     if (item.kind === "cosmetic") {
       root.classList.add("tile--rarity");
       root.title = `${item.label} · ${RARITY_LABELS[item.rarity]} · ${itemBonus(item)}`;
-    } else root.title = item.label;
+    } else root.title = item.kind === "weapon" ? `${item.label} · ${elementHint(id)}` : item.label;
     root.addEventListener("click", () => this.pick(id));
     if (!isPlaceable(id)) {
       root.draggable = true;
@@ -408,6 +411,7 @@ export class InventoryPanel extends Panel {
     place.button.classList.toggle("doll-slot--filled", filled);
     place.button.style.setProperty("--accent", id ? ITEM_ACCENTS[id] : "rgba(238, 242, 255, 0.5)");
     place.icon.innerHTML = id ? ITEM_ICONS[id] : PLACEHOLDERS[slot];
+    markElement(place.icon, id);
     place.name.textContent = id ? ITEMS[id].label : "Vide";
     place.state.textContent = state;
     place.button.title = id ? `${ITEMS[id].label}${hint ? ` · ${hint}` : ""}` : `${DOLL_LABELS[slot]} : vide`;

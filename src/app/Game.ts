@@ -16,7 +16,14 @@ import { InventoryState } from "@/game/state/InventoryState";
 import { MagicState } from "@/game/state/MagicState";
 import { WalletState } from "@/game/state/WalletState";
 import { SAVE_VERSION, type SaveData, type WorldSave } from "@/game/save/SaveData";
-import { SaveSlot } from "./SaveSlot";
+import { lookOf, type Profile } from "@/game/character/appearance";
+import type { SaveRoster } from "./SaveRoster";
+
+/** The character played: its id in the roster, its name and looks. */
+export interface PlayedCharacter {
+  readonly id: string;
+  readonly profile: Profile;
+}
 
 export interface GameMounts {
   /** Element that receives the WebGL canvas. */
@@ -39,12 +46,12 @@ export class Game implements Disposable {
   private readonly inventory: InventoryState;
   private readonly health: HealthState;
   private readonly magic: MagicState;
-  private readonly character: CharacterState;
+  private readonly progression: CharacterState;
   private readonly shop: Shop;
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
   private readonly sounds: SoundEffects;
-  private readonly saveSlot = new SaveSlot();
+
   private scene: PlanetScene | null = null;
   /** The planet the player is on, and every planet visited, as last left. */
   private world: WorldId = "home";
@@ -55,7 +62,17 @@ export class Game implements Disposable {
   /** Every sound of the game (music and effects) is off. */
   private muted = false;
 
-  constructor(mounts: GameMounts) {
+  /**
+   * @param character who is played: their saved game is resumed, or a new game starts (and is saved at once)
+   * @param roster where every character's game is saved
+   * @param onQuit called once the player asked to go back to the start screen (the game saved first)
+   */
+  constructor(
+    mounts: GameMounts,
+    private readonly character: PlayedCharacter,
+    private readonly roster: SaveRoster,
+    private readonly onQuit: () => void,
+  ) {
     this.engine = new Engine({ container: mounts.viewport, ...GAME_CONFIG.engine });
     this.pointer = new PointerInput(this.engine.canvas);
     this.keyboard = new KeyboardInput();
@@ -63,7 +80,7 @@ export class Game implements Disposable {
     this.inventory = new InventoryState(this.events);
     this.health = new HealthState(this.events);
     this.magic = new MagicState(this.events);
-    this.character = new CharacterState(this.events);
+    this.progression = new CharacterState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
@@ -75,6 +92,11 @@ export class Game implements Disposable {
         this.events.emit("sound:changed", { muted: this.muted });
       }),
       this.events.on("save:requested", () => this.save()),
+      this.events.on("quit:requested", () => {
+        this.save();
+        // After the event: the game is torn down by its owner.
+        queueMicrotask(this.onQuit);
+      }),
       this.events.on("travel:requested", ({ destination }) => this.travel(destination)),
     ];
     // Audio may only start after a user gesture; unlock() is a no-op once the audio runs.
@@ -84,12 +106,14 @@ export class Game implements Disposable {
 
   /** Resumes the saved game if there is one; the UI exists by now, so restored states reach it. */
   start(): void {
-    const saved = this.saveSlot.load();
+    const saved = this.roster.load(this.character.id);
     // States first: the scene's systems read the held item when they are built.
     if (saved) this.restore(saved);
-    else this.character.publish();
+    else this.progression.publish();
     this.enter(saved?.world ?? this.world, null);
     this.engine.start();
+    // A new character joins the roster right away.
+    if (!saved) this.save();
   }
 
   dispose(): void {
@@ -104,7 +128,7 @@ export class Game implements Disposable {
     this.inventory.dispose();
     this.health.dispose();
     this.magic.dispose();
-    this.character.dispose();
+    this.progression.dispose();
     this.wallet.dispose();
     this.keyboard.dispose();
     this.pointer.dispose();
@@ -138,13 +162,14 @@ export class Game implements Disposable {
       inventory: this.inventory,
       health: this.health,
       magic: this.magic,
-      power: this.character,
-      fortune: this.character,
+      power: this.progression,
+      fortune: this.progression,
       sounds: this.sounds,
       world,
       saved: this.worlds[world] ?? null,
       arrival,
-      progress: this.character,
+      progress: this.progression,
+      look: lookOf(this.character.profile.appearance),
     });
     this.engine.setScene(this.scene);
     this.events.emit("world:changed", { world, arrived: arrival !== null });
@@ -167,13 +192,15 @@ export class Game implements Disposable {
 
   private save(): void {
     if (!this.scene) return;
-    const saved = this.saveSlot.save({
+    const saved = this.roster.save(this.character.id, {
       version: SAVE_VERSION,
+      profile: this.character.profile,
+      savedAt: Date.now(),
       wallet: this.wallet.snapshot(),
       inventory: this.inventory.snapshot(),
       health: this.health.current,
       magic: this.magic.snapshot(),
-      character: this.character.snapshot(),
+      character: this.progression.snapshot(),
       world: this.world,
       worlds: { ...this.worlds, [this.world]: this.scene.snapshot() },
     });
@@ -182,7 +209,7 @@ export class Game implements Disposable {
 
   private restore({ wallet, inventory, health, magic, character, worlds }: SaveData): void {
     this.wallet.restore(wallet);
-    this.character.restore(character);
+    this.progression.restore(character);
     // The outfit sets the maximum health (through the character) before the health is put back.
     this.inventory.restore(inventory);
     this.health.restore(health);
