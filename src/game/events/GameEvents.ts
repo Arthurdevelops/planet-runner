@@ -167,9 +167,10 @@ export type GameEvents = {
   "pause:requested": { paused: boolean };
   /** The game loop stopped or resumed. */
   "pause:changed": { paused: boolean };
-  /** The UI asks to mute or unmute the music. */
-  "music:toggle-requested": Record<string, never>;
-  "music:changed": { muted: boolean };
+  /** The UI asks to mute or unmute the whole sound of the game (music and sound effects). */
+  "sound:toggle-requested": Record<string, never>;
+  /** Every sound of the game (music and sound effects) is muted or plays again. */
+  "sound:changed": { muted: boolean };
   /** The player was drawn into a gateway: in `duration` seconds they leave for `destination`. */
   "travel:started": { destination: WorldId; duration: number };
   /** The player went all the way through a gateway: the game loads `destination`. */

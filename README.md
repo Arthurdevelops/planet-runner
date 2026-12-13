@@ -176,8 +176,8 @@ src/
 │   ├── shop/
 │   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois, et seulement près du marchand ("merchant:changed")
 │   ├── audio/
-│   │   ├── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords (propres à chaque planète, "world:changed") + mélodie clairsemée + échos ; muette → contexte audio suspendu
-│   │   ├── SoundEffects.ts         # bruitages (Web Audio, son propre contexte) : SoundPlayer.play(son, volume, pan, étouffement, hauteur) ; suspendu en pause et après quelques secondes de silence
+│   │   ├── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords (propres à chaque planète, "world:changed") + mélodie clairsemée + échos ; son coupé ("sound:changed") → contexte audio suspendu
+│   │   ├── SoundEffects.ts         # bruitages (Web Audio, son propre contexte) : SoundPlayer.play(son, volume, pan, étouffement, hauteur) ; suspendu en pause, son coupé ("sound:changed") et après quelques secondes de silence
 │   │   ├── SoundDirector.ts        # système de la scène : événements → bruitages, avec règles (chance, recharge, lassitude), cris de chaque espèce d'ennemi, voix et repos de chaque ennemi, réponse aux hurlements, passages, placement autour de l'auditeur
 │   │   └── sounds.ts               # SoundId, recettes procédurales SOUNDS (couches d'oscillateurs et de bruit filtré, variations aléatoires)
 │   ├── entities/
@@ -231,7 +231,10 @@ src/
 │   └── PlanetScene.ts              # niveau « planète » (WorldId) : composition + ordre des systèmes ; reprend un WorldSave (graine, joueur, objets posés) ou accueille le joueur par le passage (arrival), et produit un WorldSave (snapshot)
 ├── ui/
 │   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis S/I/P/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
-│   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", bascule de la musique), abonné à "pause:changed", "music:changed" et "save:finished" (heure ou échec de la sauvegarde)
+│   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", son → "sound:toggle-requested", plein écran, « Commandes du jeu » : récapitulatif des touches), abonné à "pause:changed", "sound:changed" et "save:finished" (heure ou échec de la sauvegarde)
+│   ├── ScreenButtons.ts            # boutons ronds en haut à droite : couper le son ("sound:toggle-requested", "sound:changed") et plein écran
+│   ├── fullscreen.ts               # API plein écran du navigateur : canGoFullscreen, isFullscreen, toggleFullscreen, onFullscreenChange
+│   ├── controlsHelp.ts             # récapitulatif de toutes les commandes (touches de GAME_CONFIG.controls, souris, chiffres) par groupe : createControlsHelp
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes, de peaux et d'orbes, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
@@ -398,9 +401,13 @@ graph LR
   Game -- "pause:changed" --> Overlay
   Game -- "pause:changed" --> PauseMenu
   Game -- "pause:changed" --> AmbientMusic
-  Overlay -- "music:toggle-requested" --> AmbientMusic
-  PauseMenu -- "music:toggle-requested" --> AmbientMusic
-  AmbientMusic -- "music:changed" --> PauseMenu
+  Overlay -- "sound:toggle-requested" --> Game
+  PauseMenu -- "sound:toggle-requested" --> Game
+  ScreenButtons -- "sound:toggle-requested" --> Game
+  Game -- "sound:changed" --> AmbientMusic
+  Game -- "sound:changed" --> SoundEffects
+  Game -- "sound:changed" --> PauseMenu
+  Game -- "sound:changed" --> ScreenButtons
   PauseMenu -- "save:requested" --> Game
   Game -- "save:finished" --> PauseMenu
   SpearThrow -- "weapon:charge-changed" --> ThrowGauge
@@ -465,7 +472,7 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 
 **Musique** : `AmbientMusic` vit dans `Game` (elle survit aux changements de scène). Elle compose en continu avec la Web Audio API : un ordonnanceur sur minuterie (pas un `Updatable`, pour continuer pendant la pause) programme les notes environ 1,5 s à l'avance sur l'horloge audio. Les navigateurs exigent un geste avant de jouer du son : `Game` appelle `music.unlock()` à chaque `pointerdown` / `keydown` (sans effet une fois la musique lancée). Coupée, elle s'éteint en fondu puis suspend le contexte audio : plus aucun calcul audio.
 
-**Bruitages** : la production et la décision sont séparées. `SoundEffects` (service de `Game`, son propre `AudioContext` : couper la musique garde les bruitages) synthétise un son à la demande (`SoundPlayer.play(son, volume, pan, étouffement, hauteur)`) à partir des recettes de `sounds.ts` : des couches d'oscillateurs et de bruit filtré, enveloppées, avec des tirages au hasard qui font varier chaque son. Chaque son passe par son propre passe-bas (distance), panoramique et volume, puis par un compresseur commun ; une source silencieuse calée sur l'horloge audio signale sa fin et le débranche. Le contexte est suspendu pendant la pause (les sons se figent avec le jeu) et après `sounds.idleSuspend` secondes de silence : le silence ne coûte pas de CPU. `SoundDirector` (système de la scène, `Updatable` et `Disposable`) écoute les événements du jeu et décide : chaque cue de `GAME_CONFIG.sounds.cues` a une chance d'être joué, une recharge et une lassitude (chaque lecture divise les chances suivantes ; l'effet s'estompe de moitié toutes les `fatigueHalfLife` secondes). Les ennemis exposent leurs actions audibles (`Enemy.update` renvoie un `EnemyCue`, `Horde` émet `enemy:acted { kind, id, action }`) ; les tables `CALLS`, `CRIES` et `IMPACTS` de `SoundDirector` donnent le son de chaque espèce pour chaque action, chaque cri de douleur et chaque coup reçu par le joueur. Chaque ennemi a une hauteur de voix tirée de son `id` (unique sur la planète) et se tait `voiceRest` secondes après un cri, donc un loup qui gronde en s'accroupissant ne grogne presque jamais en bondissant. Un hurlement de loup peut recevoir une réponse lointaine (étouffée, d'un côté au hasard). Les sons sont placés par rapport à l'auditeur (`Listener`, le joueur) : volume divisé par deux à `reach`, passe-bas qui se ferme jusqu'à `muffleDistance`, panoramique selon la droite de la caméra ; un son trop faible n'est pas joué et ne compte pas dans les règles. Les événements à position (`enemy:hit`, `sword:slammed`…) transportent leur position ; `sword:slammed` et `spear:landed` / `spear:retrieved` réutilisent leur payload (pas d'allocation dans `update`).
+**Bruitages** : la production et la décision sont séparées. `SoundEffects` (service de `Game`, son propre `AudioContext` ; muet, comme la musique, quand le son est coupé) synthétise un son à la demande (`SoundPlayer.play(son, volume, pan, étouffement, hauteur)`) à partir des recettes de `sounds.ts` : des couches d'oscillateurs et de bruit filtré, enveloppées, avec des tirages au hasard qui font varier chaque son. Chaque son passe par son propre passe-bas (distance), panoramique et volume, puis par un compresseur commun ; une source silencieuse calée sur l'horloge audio signale sa fin et le débranche. Le contexte est suspendu pendant la pause (les sons se figent avec le jeu) et après `sounds.idleSuspend` secondes de silence : le silence ne coûte pas de CPU. `SoundDirector` (système de la scène, `Updatable` et `Disposable`) écoute les événements du jeu et décide : chaque cue de `GAME_CONFIG.sounds.cues` a une chance d'être joué, une recharge et une lassitude (chaque lecture divise les chances suivantes ; l'effet s'estompe de moitié toutes les `fatigueHalfLife` secondes). Les ennemis exposent leurs actions audibles (`Enemy.update` renvoie un `EnemyCue`, `Horde` émet `enemy:acted { kind, id, action }`) ; les tables `CALLS`, `CRIES` et `IMPACTS` de `SoundDirector` donnent le son de chaque espèce pour chaque action, chaque cri de douleur et chaque coup reçu par le joueur. Chaque ennemi a une hauteur de voix tirée de son `id` (unique sur la planète) et se tait `voiceRest` secondes après un cri, donc un loup qui gronde en s'accroupissant ne grogne presque jamais en bondissant. Un hurlement de loup peut recevoir une réponse lointaine (étouffée, d'un côté au hasard). Les sons sont placés par rapport à l'auditeur (`Listener`, le joueur) : volume divisé par deux à `reach`, passe-bas qui se ferme jusqu'à `muffleDistance`, panoramique selon la droite de la caméra ; un son trop faible n'est pas joué et ne compte pas dans les règles. Les événements à position (`enemy:hit`, `sword:slammed`…) transportent leur position ; `sword:slammed` et `spear:landed` / `spear:retrieved` réutilisent leur payload (pas d'allocation dans `update`).
 
 **Vues de caméra** : `FollowCamera` parcourt `GAME_CONFIG.camera.views` (`close`, `far`) avec `controls.view`. Chaque vue fixe hauteur, recul, anticipation et portée du brouillard ; ces valeurs sont amorties (`viewSmoothing`) puis appliquées à la caméra et au `THREE.Fog` de la scène (interface `ViewFog`). Les ombres restent centrées sur le joueur dans les deux vues.
 
@@ -530,7 +537,7 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Nouveau bruitage | Ajouter son cue (volume et règles) dans `GAME_CONFIG.sounds.cues` et sa recette dans `SOUNDS` de `game/audio/sounds.ts` (le type `SoundId` impose de compléter la table), puis le déclencher dans `SoundDirector` depuis un événement (`this.cue(id, position)`). Pour une créature, passer par une voix qui se repose comme `wolfCall`. |
 | Nouveau morceau d'ambiance | Changer `GAME_CONFIG.music.chords` (accords en notes MIDI), le tempo (`step`) ou la densité (`noteChance`, `restChance`). Pour jouer un fichier audio à la place, le lire en streaming avec un `<audio loop>` plutôt que de le décoder en entier dans un `AudioBuffer`. |
 | Nouvelle source d'input (clavier, manette) | `core/input/` : classe `Disposable` qui expose un état (`PointerInput`) ou des callbacks (`KeyboardInput.onPress`), créée dans `Game` et passée aux scènes ainsi qu'à `Overlay`. |
-| Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`. Pour un raccourci Cmd/Ctrl+touche (outils, debug), utiliser `keyboard.onShortcut` : il bloque l'action du navigateur uniquement pour les raccourcis liés. |
+| Nouvelle touche | Ajouter l'entrée dans `GAME_CONFIG.controls`, puis `keyboard.onPress(controls.x, …)` dans le système ou l'UI concernés (conserver le désabonnement) et l'afficher dans `ActionBar`, ainsi que dans le récapitulatif de `ui/controlsHelp.ts` (`CONTROL_LABELS` et `GROUPS`, le type l'impose). Pour un raccourci Cmd/Ctrl+touche (outils, debug), utiliser `keyboard.onShortcut` : il bloque l'action du navigateur uniquement pour les raccourcis liés. |
 | Nouvelle mesure de performance | Ajouter le champ dans `PerformanceReport` (et `createPerformanceReport`), le remplir dans `Engine.readPerformance` ou `PerformanceMonitor`, puis ajouter sa ligne dans une section de `PerformancePanel`. |
 | Nouvel effet de post-processing | `game/rendering/` : fonction qui crée la passe à partir de la config. L'ajouter aux tableaux `effects` et `disposables` de la scène. Pas d'`OutputPass` : le renderer applique le tone mapping après les effets. |
 | Nouveau matériau ou objet du monde | Utiliser `createClayMaterial({ color, ... })` pour rester cohérent avec la direction artistique. |
@@ -544,6 +551,11 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-13 — Son coupé partout, plein écran, récapitulatif des commandes
+- `music:toggle-requested` / `music:changed` deviennent `sound:toggle-requested` / `sound:changed` : `Game` garde l'état « son coupé » (comme la pause) et le publie ; `AmbientMusic` et `SoundEffects` s'y abonnent (les bruitages en cours sont coupés aussitôt, contexte suspendu). `controls.music` devient `controls.sound` (toujours `M`, laissé passer pendant la pause).
+- Nouveau widget `ui/ScreenButtons.ts` (créé par `Overlay`, en haut à droite) : son et plein écran. Nouveau module `ui/fullscreen.ts` (API plein écran, la page entière : canvas et UI).
+- `PauseMenu` gagne « Plein écran » et « Commandes du jeu » : seconde vue de la carte, construite par le nouveau `ui/controlsHelp.ts` (`CONTROL_LABELS` typé sur `GAME_CONFIG.controls` : toute nouvelle touche doit y recevoir son libellé et sa place dans `GROUPS`).
 
 ### 2026-12-13 — Niveaux et caractéristiques
 - Nouveau dossier `game/character/` (`stats.ts` : `StatId`, `WEAPON_STATS`, `SPELL_STAT`, interface `CombatPower`, courbe d'expérience) et nouvel état global `game/state/CharacterState.ts` (créé dans `Game`, sauvegardé : `CharacterSave` dans `SaveData`, lu avec niveau 1 par défaut, sans changer `SAVE_VERSION`). `Game.start()` publie l'état du personnage d'une nouvelle partie ; à la reprise, le personnage est restauré avant l'inventaire, lui-même avant la santé (la tenue fixe la vie max).

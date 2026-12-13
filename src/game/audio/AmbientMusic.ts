@@ -25,7 +25,7 @@ interface AudioGraph {
  * Endless ambient music composed on the fly: a loop of soft pad chords, with a sparse
  * melody drawn from their tones. Lives in `Game`, so it plays across scenes and
  * keeps running while the frame loop is paused (its scheduler is a timer, not an Updatable).
- * Answers `music:toggle-requested` with `music:changed`, and ducks while the game is paused.
+ * Silent while the game's sound is muted (`sound:changed`), and ducks while the game is paused.
  * Each planet has its own chords (`world:changed`): the next chord already belongs to the new planet.
  */
 export class AmbientMusic implements Disposable {
@@ -42,12 +42,12 @@ export class AmbientMusic implements Disposable {
   private readonly unsubscribers: (() => void)[];
 
   constructor(
-    private readonly events: GameEventBus,
+    events: GameEventBus,
     private readonly config = GAME_CONFIG.music,
   ) {
     this.lastNote = Math.round((config.melodyRange[0] + config.melodyRange[1]) / 2);
     this.unsubscribers = [
-      events.on("music:toggle-requested", () => this.setMuted(!this.muted)),
+      events.on("sound:changed", ({ muted }) => this.setMuted(muted)),
       events.on("pause:changed", ({ paused }) => {
         this.paused = paused;
         this.refresh();
@@ -82,9 +82,9 @@ export class AmbientMusic implements Disposable {
   }
 
   private setMuted(muted: boolean): void {
+    if (muted === this.muted) return;
     this.muted = muted;
     this.refresh();
-    this.events.emit("music:changed", { muted });
   }
 
   /** Fades toward the volume matching the mute and pause states, and runs or stops the audio thread. */

@@ -159,3 +159,15 @@ export const STAT_ACCENTS: Readonly<Record<StatId, string>> = {
   luck: "#6fb8ff",
   intelligence: "#ff8a5c",
 };
+
+/** A speaker sending out sound waves, and crossed out when muted. */
+export const SOUND_ON_ICON = svg(
+  `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" fill-opacity=".35"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>`,
+);
+export const SOUND_OFF_ICON = svg(
+  `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" fill-opacity=".35"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/>`,
+);
+
+/** Four corners pointing out (enter full screen), or in (leave it). */
+export const FULLSCREEN_ICON = svg(`<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>`);
+export const EXIT_FULLSCREEN_ICON = svg(`<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>`);
