@@ -1,13 +1,32 @@
 import * as THREE from "three";
+import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
 import type { Blast, HitEffects, Pierce, Strike } from "@/game/combat/moves";
 import type { Fortune } from "@/game/character/stats";
 import type { EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
 import type { Cost, WalletEntry } from "@/game/items/resources";
-import { Enemy, type EnemyTerrain, type Prey } from "./Enemy";
+import { Enemy, type BossTraits, type EnemyTerrain, type Prey } from "./Enemy";
 import { createSpecies, type Species } from "./species";
 import { createStatusMarkerFactory } from "./statusMarkers";
+
+type BossConfig = typeof GAME_CONFIG.boss;
+
+/** Where the boss's arena stands: the boss spawns at its center (a unit direction) and keeps to it. */
+export interface BossArena {
+  readonly center: THREE.Vector3;
+}
+
+/** The boss fighting on this planet, and what it did so far. */
+interface BossFight {
+  readonly enemy: Enemy;
+  /** How many of `summons.at` were passed already. */
+  summoned: number;
+  /** Last `boss:changed` sent, to send only changes. */
+  health: number;
+  engaged: boolean;
+  enraged: boolean;
+}
 
 /** A slain enemy waiting to be replaced. */
 interface Respawn {
@@ -22,6 +41,9 @@ interface Respawn {
  * Takes sword strikes, spear and arrow passes and fireball blasts (`enemy:hit`), removes slain enemies once their death animation ends
  * (`enemy:killed`, with the loot they drop: their sure loot, plus the resources the player's luck earns) and
  * replaces them after their kind's `respawnDelay`.
+ * The final boss (`GAME_CONFIG.boss.kind`), on a planet with an arena, spawns in the arena and keeps to it: the
+ * Horde lands its slams on the player (`boss:telegraphed`, then `boss:slammed`), calls its reinforcements when
+ * its health drops (`boss:summoned`; they do not come back once slain) and reports its state (`boss:changed`).
  */
 export class Horde implements Updatable, Disposable {
   readonly group = new THREE.Group();
@@ -34,18 +56,26 @@ export class Horde implements Updatable, Disposable {
   private readonly up = new THREE.Vector3();
   private readonly avoid = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
+  /** Reinforcements called by the boss: not replaced once slain. */
+  private readonly summoned = new Set<Enemy>();
+  private boss: BossFight | null = null;
 
-  /** @param roster how many enemies of each kind roam the planet */
+  /**
+   * @param roster how many enemies of each kind roam the planet
+   * @param arena where the boss waits, on the planet that has one (otherwise no boss spawns)
+   */
   constructor(
     private readonly terrain: EnemyTerrain,
     private readonly prey: Prey,
     private readonly events: GameEventBus,
     roster: Readonly<Partial<Record<EnemyKind, number>>>,
     private readonly fortune: Fortune,
+    private readonly arena: BossArena | null = null,
+    private readonly bossConfig: BossConfig = GAME_CONFIG.boss,
   ) {
     for (const [kind, count] of Object.entries(roster) as [EnemyKind, number][]) {
-      const species = createSpecies(kind);
-      this.species.push(species);
+      if (kind === bossConfig.kind && !arena) continue;
+      const species = this.speciesOf(kind);
       for (let i = 0; i < count; i++) this.spawn(species);
     }
   }
@@ -57,11 +87,15 @@ export class Horde implements Updatable, Disposable {
       const cue = enemy.update(dt, this.prey);
       if (cue === "strike") {
         this.events.emit("player:hit", { damage: enemy.config.damage, from: enemy.position.clone(), by: enemy.kind });
+      } else if (cue === "slam") {
+        this.slam(enemy);
       } else if (cue) {
         this.events.emit("enemy:acted", { kind: enemy.kind, id: enemy.id, action: cue, position: enemy.position.clone() });
+        if (cue === "windup" && enemy.isSlamming) this.telegraph(enemy);
       }
       if (enemy.vanished) this.remove(i);
     }
+    this.updateBoss();
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const respawn = this.respawns[i];
       respawn.time -= dt;
@@ -143,9 +177,29 @@ export class Horde implements Updatable, Disposable {
     return hits;
   }
 
-  private spawn(species: Species): void {
-    const avoid = this.avoid.copy(this.prey.position).normalize();
-    const direction = randomDirectionAwayFrom(avoid, species.config.spawnClearance, this.direction);
+  /** The species of a kind, created on first use (a boss's reinforcements may be of a kind not on the roster). */
+  private speciesOf(kind: EnemyKind): Species {
+    let species = this.species.find((candidate) => candidate.kind === kind);
+    if (!species) {
+      species = createSpecies(kind);
+      this.species.push(species);
+    }
+    return species;
+  }
+
+  /**
+   * Adds an enemy of `species`: the boss at its arena's center, an enemy at `at` (a unit direction) if given,
+   * otherwise anywhere away from the prey.
+   */
+  private spawn(species: Species, at?: THREE.Vector3): Enemy {
+    const isBoss = species.kind === this.bossConfig.kind && !!this.arena;
+    let direction: THREE.Vector3;
+    if (isBoss) direction = this.direction.copy(this.arena!.center);
+    else if (at) direction = this.direction.copy(at);
+    else {
+      const avoid = this.avoid.copy(this.prey.position).normalize();
+      direction = randomDirectionAwayFrom(avoid, species.config.spawnClearance, this.direction);
+    }
     const enemy = new Enemy(
       species.kind,
       this.nextId++,
@@ -154,18 +208,89 @@ export class Horde implements Updatable, Disposable {
       this.terrain,
       species.config,
       this.markers.create(),
+      isBoss ? this.bossTraits() : null,
     );
     this.enemies.push(enemy);
     this.group.add(enemy.object);
+    if (isBoss) this.boss = { enemy, summoned: 0, health: 1, engaged: false, enraged: false };
+    return enemy;
+  }
+
+  private bossTraits(): BossTraits {
+    const { leash, regen, stunFactor, slam, enrage } = this.bossConfig;
+    return { center: this.arena!.center.clone().normalize(), leash, regen, stunFactor, slam, enrage };
   }
 
   /** Removes a vanished enemy (its geometries and materials are shared, nothing to dispose). */
   private remove(index: number): void {
     const [enemy] = this.enemies.splice(index, 1);
     this.group.remove(enemy.object);
-    const species = this.species.find((candidate) => candidate.kind === enemy.kind)!;
+    const species = this.speciesOf(enemy.kind);
     this.events.emit("enemy:killed", { kind: enemy.kind, position: enemy.position.clone(), loot: rollLoot(species, this.fortune) });
+    // Reinforcements are not replaced: the boss calls new ones in its next fight.
+    if (this.summoned.delete(enemy)) return;
     this.respawns.push({ species, time: enemy.config.respawnDelay });
+  }
+
+  /** The boss raises its weapon for a slam: shows where it will fall. */
+  private telegraph(enemy: Enemy): void {
+    const { slam, enrage } = this.bossConfig;
+    const duration = slam.windup * (enemy.enraged ? enrage.windup : 1);
+    this.events.emit("boss:telegraphed", { position: enemy.position.clone(), radius: slam.radius, duration });
+  }
+
+  /** The slam falls: it hits the prey if it stands within its radius, whichever way the boss faces. */
+  private slam(enemy: Enemy): void {
+    const { slam } = this.bossConfig;
+    const position = enemy.position.clone();
+    this.events.emit("boss:slammed", { position, radius: slam.radius });
+    const { prey } = this;
+    if (prey.asleep || prey.position.distanceTo(position) > slam.radius + prey.colliderRadius) return;
+    prey.takeHit(position);
+    this.events.emit("player:hit", { damage: slam.damage, from: position, by: enemy.kind });
+  }
+
+  /** Calls reinforcements as the boss's health drops, and reports its state when it changes. */
+  private updateBoss(): void {
+    const { boss } = this;
+    if (!boss) return;
+    const { enemy } = boss;
+    const health = enemy.healthRatio;
+    const { summons, name } = this.bossConfig;
+    if (enemy.alive && boss.summoned < summons.at.length && health < summons.at[boss.summoned]) {
+      boss.summoned++;
+      this.summon(enemy);
+    }
+    const engaged = enemy.engaged;
+    const enraged = enemy.enraged;
+    if (Math.abs(health - boss.health) > 0.002 || engaged !== boss.engaged || enraged !== boss.enraged) {
+      boss.health = health;
+      boss.engaged = engaged;
+      boss.enraged = enraged;
+      this.events.emit("boss:changed", { name, health, engaged, enraged });
+    }
+    if (!this.enemies.includes(enemy)) this.boss = null; // slain and gone: the next one comes with the respawn
+  }
+
+  /** Reinforcements come out of the ground around the boss. */
+  private summon(boss: Enemy): void {
+    const up = this.up.copy(boss.position).normalize();
+    const side = this.offset.set(1, 0, 0);
+    if (Math.abs(up.x) > 0.9) side.set(0, 0, 1);
+    side.cross(up).normalize();
+    const around = (3.5 / this.terrain.radius);
+    let index = 0;
+    const kinds = Object.entries(this.bossConfig.summons.kinds) as [EnemyKind, number][];
+    const total = kinds.reduce((sum, [, count]) => sum + count, 0);
+    for (const [kind, count] of kinds) {
+      const species = this.speciesOf(kind);
+      for (let i = 0; i < count; i++, index++) {
+        const at = side.clone().applyAxisAngle(up, (index / total) * Math.PI * 2);
+        const direction = up.clone().multiplyScalar(Math.cos(around)).addScaledVector(at, Math.sin(around)).normalize();
+        this.summoned.add(this.spawn(species, direction));
+      }
+    }
+    this.events.emit("boss:summoned", { position: boss.position.clone() });
   }
 
   /** Pushes overlapping enemies apart; each enemy snaps back onto the surface in its own update. */

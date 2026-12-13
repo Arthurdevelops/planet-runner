@@ -18,6 +18,7 @@ const VICTORIES: Record<EnemyKind, string> = {
   warlord: "Seigneur de guerre terrassé ! Un beau butin t'attend",
   troll: "Troll des cavernes abattu ! Un beau butin t'attend",
   golem: "Golem de pierre brisé ! Son butin est à toi",
+  warchief: "Gorrak le Titan est tombé ! Tu es le héros de Valdrak",
 };
 
 const SPELL_FAILURES: Record<SpellFailure, string> = {
@@ -35,6 +36,7 @@ const PURCHASES: Record<ItemDefinition["kind"], (label: string) => string> = {
 const ARRIVALS: Record<WorldId, (label: string) => string> = {
   home: (label) => `De retour sur ${label}`,
   gloom: (label) => `Bienvenue sur ${label}… Une faille temporelle vous ramènera chez vous`,
+  giant: (label) => `Bienvenue sur ${label}… Suivez la colonne de lumière jusqu'à l'arène`,
 };
 
 /** Short feedback message above the action bar. */
@@ -53,6 +55,10 @@ export class Toast implements Disposable {
         this.show(PURCHASES[kind](label));
       }),
       events.on("placement:blocked", () => this.show("Pas assez de place ici", true)),
+      events.on("gateway:locked", ({ destination, minLevel }) =>
+        this.show(`Le portail vers ${GAME_CONFIG.worlds[destination].label} s'ouvre au niveau ${minLevel}`, true, ARRIVAL_MS),
+      ),
+      events.on("boss:summoned", () => this.show(`${GAME_CONFIG.boss.name} appelle des renforts !`, true)),
       events.on("spell:failed", ({ reason }) => this.show(SPELL_FAILURES[reason], true)),
       events.on("enemy:hit", ({ kind, killed }) => {
         if (killed) this.show(VICTORIES[kind]);

@@ -11,6 +11,7 @@ const CAPTIONS: Record<SleepReason, string> = {
 const JOURNEYS: Record<WorldId, string> = {
   home: "La faille temporelle vous ramène chez vous…",
   gloom: "Le portail vous aspire vers une planète inconnue…",
+  giant: "Le portail doré vous emporte vers la planète-titan…",
 };
 
 /** Seconds the veil takes to lift once the destination is loaded. */

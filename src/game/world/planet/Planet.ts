@@ -8,6 +8,9 @@ export type { Clearing, Obstacle };
 
 /** What a planet looks like (`GAME_CONFIG.worlds.*`). */
 export interface PlanetLook {
+  /** Size of the planet, and subdivision of its ground mesh. */
+  readonly radius: number;
+  readonly detail: number;
   /** Two ground tones, blended by low-frequency noise. */
   readonly ground: readonly [number, number];
   readonly trees: { readonly style: TreeStyle; readonly count: number; readonly trunkColor: number; readonly colors: readonly number[] };
@@ -37,15 +40,18 @@ export class Planet {
     config = GAME_CONFIG.planet,
   ) {
     const random = createRandom(seed);
-    this.radius = config.radius;
-    this.ground = createGround(config.radius, config.detail, look.ground);
+    const { radius } = look;
+    this.radius = radius;
+    this.ground = createGround(radius, look.detail, look.ground);
+    // The spawn clearing keeps the same width on the ground, whatever the size of the planet.
+    const spawnClearance = config.spawnClearance * (config.radius / radius);
     this.group.add(this.ground);
 
     const trees = createTrees({
       ...look.trees,
-      radius: config.radius,
+      radius,
       avoid: SPAWN_DIRECTION,
-      clearance: config.spawnClearance,
+      clearance: spawnClearance,
       clearings,
       random,
       colliderRadius: config.treeColliderRadius,
@@ -55,9 +61,9 @@ export class Planet {
 
     const rocks = createRocks({
       ...look.rocks,
-      radius: config.radius,
+      radius,
       avoid: SPAWN_DIRECTION,
-      clearance: config.spawnClearance * 0.6,
+      clearance: spawnClearance * 0.6,
       clearings,
       random,
     });
@@ -67,9 +73,9 @@ export class Planet {
       this.group.add(
         createGlowcaps({
           ...look.glowcaps,
-          radius: config.radius,
+          radius,
           avoid: SPAWN_DIRECTION,
-          clearance: config.spawnClearance * 0.6,
+          clearance: spawnClearance * 0.6,
           clearings,
           random,
         }),

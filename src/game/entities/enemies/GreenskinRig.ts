@@ -6,7 +6,8 @@ import { easeOutBounce } from "@/math/easing";
 import type { EnemyRig } from "./Enemy";
 
 /** The humanoid enemies of Morgrath. */
-export type GreenskinKind = "orc" | "goblin" | "warlord" | "troll";
+/** `warchief`: the final boss, a giant warlord (same build and gear, its own colors and scale). */
+export type GreenskinKind = "orc" | "goblin" | "warlord" | "warchief" | "troll";
 
 type GreenskinConfig = (typeof GAME_CONFIG.enemies)[GreenskinKind];
 
@@ -74,6 +75,26 @@ const BUILDS: Readonly<Record<GreenskinKind, Build>> = {
     earLength: 0.14,
     earRadius: 0.06,
     hunch: 0.08, // stands prouder than its warriors
+  },
+  warchief: {
+    hipY: 0.62,
+    hipX: 0.19,
+    legLength: 0.3,
+    legRadius: 0.16,
+    torsoY: 1.06,
+    torsoRadius: 0.38,
+    torsoLength: 0.32,
+    torsoScale: [1.3, 1.04, 1.02],
+    shoulderY: 1.34,
+    shoulderX: 0.55,
+    armLength: 0.42,
+    armRadius: 0.15,
+    headY: 1.58,
+    headZ: 0.08,
+    headRadius: 0.26,
+    earLength: 0.14,
+    earRadius: 0.06,
+    hunch: 0.04, // a king among them
   },
   troll: {
     hipY: 0.6,
@@ -143,6 +164,11 @@ const POSES: Readonly<Record<GreenskinKind, Readonly<Record<"rest" | "windup" | 
     rest: { arm: -0.3, grip: 1.3, lean: 0, crouch: 0 },
     windup: { arm: -3.3, grip: 1.2, lean: -0.3, crouch: 0.04 },
     attack: { arm: -1.1, grip: 2.9, lean: 0.5, crouch: 0.12 },
+  },
+  warchief: {
+    rest: { arm: -0.3, grip: 1.3, lean: 0, crouch: 0 },
+    windup: { arm: -3.4, grip: 1.1, lean: -0.35, crouch: 0.02 },
+    attack: { arm: -1.0, grip: 2.95, lean: 0.55, crouch: 0.16 },
   },
   troll: {
     rest: { arm: -0.15, grip: 1.6, lean: 0, crouch: 0 }, // the tree drags behind
@@ -240,14 +266,14 @@ export function createGreenskinParts(kind: GreenskinKind, config: GreenskinConfi
     ),
     hand: new THREE.SphereGeometry(build.armRadius * 1.25, 12, 8),
     pauldron:
-      kind === "orc" || kind === "warlord"
+      kind !== "goblin" && kind !== "troll"
         ? new THREE.SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1)
         : null,
     helmet:
-      kind === "warlord"
+      kind === "warlord" || kind === "warchief"
         ? new THREE.SphereGeometry(build.headRadius * 1.08, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1.1, 0.95, 1.05)
         : null,
-    horns: kind === "warlord" ? createHorns(build.headRadius) : null,
+    horns: kind === "warlord" || kind === "warchief" ? createHorns(build.headRadius) : null,
     ...WEAPONS[kind](),
   };
 }
@@ -257,6 +283,7 @@ const WEAPONS: Readonly<Record<GreenskinKind, () => Pick<GreenskinParts, "weapon
   orc: () => ({ weaponWood: createClubWood(), weaponMetal: createClubSpikes() }),
   goblin: () => ({ weaponWood: createDaggerHandle(), weaponMetal: createDaggerBlade() }),
   warlord: () => ({ weaponWood: createAxeHaft(), weaponMetal: createAxeHead() }),
+  warchief: () => ({ weaponWood: createAxeHaft(), weaponMetal: createAxeHead() }),
   troll: () => ({ weaponWood: createTrunk(), weaponMetal: createTrunkStones() }),
 };
 
@@ -350,7 +377,7 @@ export class GreenskinRig implements EnemyRig {
     this.leftArm = this.addArm(build.shoulderX);
     this.rightArm = this.addArm(-build.shoulderX);
     if (parts.pauldron) {
-      const shoulders = parts.kind === "warlord" ? [this.leftArm, this.rightArm] : [this.leftArm];
+      const shoulders = parts.kind === "warlord" || parts.kind === "warchief" ? [this.leftArm, this.rightArm] : [this.leftArm];
       for (const arm of shoulders) {
         const side = arm === this.leftArm ? 1 : -1;
         const pauldron = new THREE.Mesh(parts.pauldron, parts.metal);

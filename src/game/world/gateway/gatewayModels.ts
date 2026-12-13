@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 
-/** The huge stone portal of the home planet, or a small temporal rift on the others. */
-export type GatewayKind = "portal" | "rift";
+/** The huge stone portals of the home planet (to Morgrath, or gilded to Valdrak), or a small temporal rift on the others. */
+export type GatewayKind = "portal" | "titan" | "rift";
 
 type GatewaysConfig = typeof GAME_CONFIG.gateways;
 
@@ -19,10 +19,12 @@ export interface GatewayModel {
    * @param viewer the camera's position in the model's frame
    */
   update(elapsed: number, surge: number, viewer: THREE.Vector3): void;
+  /** A sealed gateway (level too low) is dormant: no vortex, dim runes. */
+  setOpen(open: boolean): void;
 }
 
 export function createGatewayModel(kind: GatewayKind, config: GatewaysConfig = GAME_CONFIG.gateways): GatewayModel {
-  return kind === "portal" ? createPortal(config.portal) : createRift(config.rift);
+  return kind === "rift" ? createRift(config.rift) : createPortal(config[kind]);
 }
 
 const TAU = Math.PI * 2;
@@ -134,7 +136,7 @@ class Motes {
  * Huge clay arch of stacked stones, mossy and carved with glowing runes, standing on a round platform
  * around a swirling vortex. Its two pillars block the way: the opening is between them.
  */
-function createPortal(config: GatewaysConfig["portal"]): GatewayModel {
+function createPortal(config: GatewaysConfig["portal"] | GatewaysConfig["titan"]): GatewayModel {
   const { width, height, pillarRadius } = config;
   const object = new THREE.Group();
   const stone = createClayMaterial({ color: config.stoneColor });
@@ -257,8 +259,11 @@ function createPortal(config: GatewaysConfig["portal"]): GatewayModel {
       surge = nextSurge;
       vortexMaterial.uniforms.uTime.value = elapsed;
       vortexMaterial.uniforms.uSurge.value = surge;
-      runes.emissiveIntensity = 0.7 + 0.3 * Math.sin(elapsed * 1.7) + 1.2 * surge;
+      runes.emissiveIntensity = vortex.visible ? 0.7 + 0.3 * Math.sin(elapsed * 1.7) + 1.2 * surge : 0.12;
       motes.update(elapsed);
+    },
+    setOpen(open) {
+      vortex.visible = motes.mesh.visible = open;
     },
   };
 }
@@ -350,6 +355,9 @@ function createRift(config: GatewaysConfig["rift"]): GatewayModel {
         shard.mesh.rotation.set(elapsed * 0.2 + shard.phase, elapsed * 0.3, 0);
       }
       motes.update(elapsed);
+    },
+    setOpen(open) {
+      tear.visible = motes.mesh.visible = open;
     },
   };
 }

@@ -6,12 +6,21 @@ import { easeInOutCubic, easeOutCubic } from "@/math/easing";
 import type { Clearing, Obstacle } from "../planet/Planet";
 import { createGatewayModel, type GatewayKind, type GatewayModel } from "./gatewayModels";
 
-/** Where a planet's gateway stands and where it leads (`GAME_CONFIG.worlds.*.gateway`). */
+/** Where a planet's gateway stands and where it leads (`GAME_CONFIG.worlds.*.gateways`). */
 export interface GatewaySettings {
   readonly kind: GatewayKind;
-  /** Radians from the spawn point (the north pole), toward +Z. */
+  /** Radians from the spawn point (the north pole)... */
   readonly angle: number;
+  /** ...turned this many radians around it, from +Z. */
+  readonly heading: number;
   readonly destination: WorldId;
+  /** Character level it opens at: sealed before. */
+  readonly minLevel: number;
+}
+
+/** How far the character has come (CharacterState). */
+export interface Progress {
+  readonly level: number;
 }
 
 /** Who goes through the gateway (the player). */
@@ -33,14 +42,18 @@ export interface GatewayGround {
 
 type Phase = "idle" | "pulling" | "emerging";
 
-/** Surface direction of a gateway standing `angle` radians from the spawn point. */
-function gatewayDirection(angle: number, target: THREE.Vector3): THREE.Vector3 {
-  return target.set(0, Math.cos(angle), Math.sin(angle));
+/** Surface direction of a gateway standing `angle` radians from the spawn point, turned `heading` around it. */
+function gatewayDirection({ angle, heading }: GatewaySettings, target: THREE.Vector3): THREE.Vector3 {
+  return target.set(Math.sin(angle) * Math.sin(heading), Math.cos(angle), Math.sin(angle) * Math.cos(heading));
 }
 
-/** The area kept free of trees and rocks around a gateway; known before the planet (and the gateway) is built. */
-export function gatewayClearing(settings: GatewaySettings, config = GAME_CONFIG.gateways): Clearing {
-  return { direction: gatewayDirection(settings.angle, new THREE.Vector3()), angle: config[settings.kind].clearance };
+/**
+ * The area kept free of trees and rocks around a gateway; known before the planet (and the gateway) is built.
+ * Same width on the ground whatever the size of the planet (`radius`).
+ */
+export function gatewayClearing(settings: GatewaySettings, radius: number, config = GAME_CONFIG.gateways): Clearing {
+  const angle = config[settings.kind].clearance * (GAME_CONFIG.planet.radius / radius);
+  return { direction: gatewayDirection(settings, new THREE.Vector3()), angle };
 }
 
 /**
@@ -48,6 +61,8 @@ export function gatewayClearing(settings: GatewaySettings, config = GAME_CONFIG.
  * into the opening while `travel:started` veils the screen; at the end of the pull `travel:requested` asks the
  * game to load the destination. On the other side, `receive` throws the traveler out of the destination's
  * gateway. A gateway only pulls someone who has stepped out of it first, so arriving never sends one back.
+ * Below its `minLevel` it is sealed (no vortex): stepping into it only tells the level it opens at
+ * (`gateway:locked`).
  */
 export class Gateway implements Updatable {
   readonly object = new THREE.Group();
@@ -62,6 +77,9 @@ export class Gateway implements Updatable {
   private armed = false;
   private requested = false;
   private surge = 0;
+  private open: boolean | null = null;
+  /** The sealed gateway already told the traveler standing in it. */
+  private warned = false;
   private readonly pullFrom = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private readonly viewerLocal = new THREE.Vector3();
@@ -73,11 +91,14 @@ export class Gateway implements Updatable {
     /** The camera: a rift turns toward it. */
     private readonly viewer: THREE.Object3D,
     private readonly events: GameEventBus,
+    private readonly progress: Progress,
     private readonly config = GAME_CONFIG.gateways,
   ) {
-    const up = gatewayDirection(settings.angle, new THREE.Vector3());
+    const up = gatewayDirection(settings, new THREE.Vector3());
     this.position.copy(up).multiplyScalar(ground.radius);
-    this.front.set(0, Math.sin(settings.angle), -Math.cos(settings.angle));
+    // Toward the spawn point.
+    const { angle, heading } = settings;
+    this.front.set(-Math.cos(angle) * Math.sin(heading), Math.sin(angle), -Math.cos(angle) * Math.cos(heading));
     this.enterRadius = config[settings.kind].enterRadius;
 
     this.model = createGatewayModel(settings.kind, config);
@@ -92,6 +113,11 @@ export class Gateway implements Updatable {
     }
   }
 
+  /** Where it leads. */
+  get destination(): WorldId {
+    return this.settings.destination;
+  }
+
   /** The traveler just came through from another planet: set down in front of the gateway and thrown out of it. */
   receive(): void {
     this.target.copy(this.position).addScaledVector(this.front, this.config.arrivalDistance);
@@ -104,13 +130,25 @@ export class Gateway implements Updatable {
 
   update({ dt, elapsed }: FrameContext): void {
     const { traveler, config } = this;
+    const open = this.progress.level >= this.settings.minLevel;
+    if (open !== this.open) {
+      this.open = open;
+      this.model.setOpen(open);
+    }
     let surge = 0;
     switch (this.phase) {
       case "idle": {
         const distance = traveler.position.distanceTo(this.position);
         // Armed once the traveler stands outside: not right after arriving, nor in a game saved in the doorway.
         if (!this.armed) this.armed = distance > this.enterRadius;
-        else if (!traveler.asleep && distance < this.enterRadius) this.pull();
+        else if (!traveler.asleep && distance < this.enterRadius) {
+          if (open) this.pull();
+          else if (!this.warned) {
+            this.warned = true;
+            this.events.emit("gateway:locked", { destination: this.settings.destination, minLevel: this.settings.minLevel });
+          }
+        }
+        if (distance > this.enterRadius * 2.5) this.warned = false;
         break;
       }
       case "pulling": {

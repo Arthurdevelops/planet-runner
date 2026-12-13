@@ -7,15 +7,19 @@ export const GAME_CONFIG = {
     maxDelta: 0.05, // seconds; clamps huge frames (tab switch, breakpoint)
   },
   /**
-   * The planets of the universe, linked by gateways. Each one has its own look, enemies and music;
-   * the first key is where a new game starts. `background` is also the fog color (the fog range depends
-   * on the camera view). `gateway`: the passage standing on the planet, `angle` radians from the spawn point
-   * (the north pole), and the planet it leads to. `enemies`: how many of each kind roam the planet.
-   * `chords`: pad chords of the ambient music, in MIDI notes, looped (the melody picks among their tones).
+   * The planets of the universe, linked by gateways. Each one has its own size (`radius`, and `detail` of its
+   * ground mesh), look, enemies and music; the first key is where a new game starts. `background` is also the fog
+   * color (the fog range depends on the camera view). `gateways`: the passages standing on the planet, each `angle`
+   * radians from the spawn point (the north pole), turned `heading` radians around it, and the planet it leads to;
+   * `minLevel`: the character level it opens at (sealed before). `enemies`: how many of each kind roam the planet.
+   * `arena`: where the final boss waits (see `arena`). `chords`: pad chords of the ambient music, in MIDI notes,
+   * looped (the melody picks among their tones).
    */
   worlds: {
     home: {
       label: "la planète natale",
+      radius: 20,
+      detail: 24,
       background: 0x0b1026,
       ground: [0x8fcf72, 0xb5dc85] as const, // blended by low-frequency noise
       trees: { style: "round", count: 70, trunkColor: 0xc48a5c, colors: [0x6fc27a, 0x92d17a, 0x5fb08f] },
@@ -30,9 +34,13 @@ export const GAME_CONFIG = {
       },
       starColor: 0xffffff,
       gems: 15,
-      enemies: { wolf: 6 },
+      enemies: {}, // a peaceful home: the monsters live on the other planets
       merchant: true,
-      gateway: { kind: "portal", angle: 0.55, destination: "gloom" },
+      gateways: [
+        { kind: "portal", angle: 0.55, heading: 0, destination: "gloom", minLevel: 1 },
+        { kind: "titan", angle: 0.6, heading: -1.25, destination: "giant", minLevel: 5 },
+      ],
+      arena: null,
       chords: [
         [53, 57, 60, 64], // Fmaj7
         [48, 55, 59, 64], // Cmaj7
@@ -43,6 +51,8 @@ export const GAME_CONFIG = {
     /** Grim, unsettling planet: dead trees, blood-red haze, orcs and goblins. */
     gloom: {
       label: "Morgrath",
+      radius: 20,
+      detail: 24,
       background: 0x1c0a12,
       ground: [0x4a3a3f, 0x5c4632] as const,
       trees: { style: "dead", count: 60, trunkColor: 0x4a3a35, colors: [0x4a3a35, 0x3d3437, 0x56443a] },
@@ -59,12 +69,43 @@ export const GAME_CONFIG = {
       gems: 8,
       enemies: { orc: 3, goblin: 5, warg: 2, warlord: 1, troll: 1, golem: 1 },
       merchant: false,
-      gateway: { kind: "rift", angle: 0.3, destination: "home" },
+      gateways: [{ kind: "rift", angle: 0.3, heading: 0, destination: "home", minLevel: 1 }],
+      arena: null,
       chords: [
         [45, 48, 52, 57], // Am
         [46, 50, 53, 58], // B♭
         [38, 50, 53, 57], // Dm
         [40, 47, 52, 56], // E: the major third that never resolves
+      ],
+    },
+    /** A giant planet, three times the size of the others: every monster roams it, and the final boss waits in its arena. */
+    giant: {
+      label: "Valdrak, la planète-titan",
+      radius: 60,
+      detail: 48,
+      background: 0x120f1f,
+      ground: [0x8a7a4a, 0x6f7a52] as const, // dry gold grass and olive moss
+      trees: { style: "round", count: 420, trunkColor: 0x7a5a3c, colors: [0xc98a3c, 0xa8613a, 0x8f9a4a, 0xd9b45a] },
+      rocks: { count: 260, colors: [0x8a8494, 0x9c8a7a, 0x6f6878] },
+      glowcaps: { count: 90, color: 0xffb86a }, // ember-like mushrooms
+      lighting: {
+        skyColor: 0xc8b8e8,
+        groundColor: 0x5a3c2a,
+        hemisphereIntensity: 1.3,
+        sunColor: 0xffc88a, // warm, late-afternoon sun
+        sunIntensity: 2.2,
+      },
+      starColor: 0xffe0a8,
+      gems: 45,
+      enemies: { wolf: 8, warg: 4, goblin: 8, orc: 6, warlord: 3, troll: 2, golem: 3, warchief: 1 },
+      merchant: false,
+      gateways: [{ kind: "rift", angle: 0.25, heading: 0, destination: "home", minLevel: 1 }],
+      arena: { angle: 1.4, heading: Math.PI },
+      chords: [
+        [41, 48, 53, 57], // F5 with its third: wide and heroic
+        [43, 50, 55, 58], // Gm
+        [39, 46, 51, 55], // E♭
+        [36, 48, 52, 55], // C: the call to battle
       ],
     },
   },
@@ -91,6 +132,19 @@ export const GAME_CONFIG = {
       edgeColor: 0x6a3dff, // vortex, outside to center
       coreColor: 0x7ff3ff,
     },
+    /** The same stone arch, gilded with ember runes and a blood-red vortex: the way to Valdrak. */
+    titan: {
+      enterRadius: 1.2,
+      clearance: 0.22,
+      width: 2.9,
+      height: 3.3,
+      pillarRadius: 0.55,
+      stoneColor: 0x8a7f74,
+      mossColor: 0xb0843c,
+      runeColor: 0xffa63d,
+      edgeColor: 0xb3202a,
+      coreColor: 0xffd27a,
+    },
     /** Small temporal rift floating above the ground, on the other planets. */
     rift: {
       enterRadius: 0.8,
@@ -112,10 +166,12 @@ export const GAME_CONFIG = {
     fingerprintRidges: 6, // ridges per swirl
     fingerprintDepth: 0.0012, // world units
   },
-  /** Shape shared by every planet; colors and props are set per world (`worlds`). */
+  /**
+   * Shared by every planet; size, colors and props are set per world (`worlds`). Clearances in radians are meant
+   * for a planet of `radius`: on a bigger one they shrink to keep the same width on the ground.
+   */
   planet: {
     radius: 20,
-    detail: 24,
     treeColliderRadius: 0.35,
     spawnClearance: 0.25, // radians kept free of trees around the spawn point
   },
@@ -485,6 +541,98 @@ export const GAME_CONFIG = {
       mossColor: 0x6f8f4a,
       runeColor: 0x6ff3ff, // eyes, core and runes
     },
+    /**
+     * Gorrak, the final boss: a giant orc warchief in the arena of Valdrak. Unstoppable, it hits very hard after a
+     * short windup; see `boss` for its slam, its rage and its reinforcements. Tuned to be beaten around level 20:
+     * barely, with an average outfit and a sword; still with some effort with the best gear (see `boss`).
+     */
+    warchief: {
+      spawnClearance: 0, // it waits in its arena (see `arena`), wherever the player stands
+      colliderRadius: 1.3,
+      wanderSpeed: 1.2,
+      wanderTurnRate: 0.5,
+      chaseSpeed: 5.4, // below the player's 7: running away always works
+      turnSpeed: 3.2,
+      acceleration: 4,
+      aggroRadius: 10,
+      loseRadius: 26, // it only gives up when the player leaves the arena (`boss.leash`)
+      attackRange: 3.4,
+      windupDuration: 0.75, // the axe raised: the cue to step back
+      lungeSpeed: 7,
+      lungeDuration: 0.3,
+      hitRange: 3.3,
+      damage: 45, // three blows take a 130-health character down, five a 205-health one
+      attackCooldown: 1.1,
+      calmDuration: 4,
+      health: 420, // see `boss` for the fight it makes
+      hurtDuration: 0, // unstoppable
+      knockbackSpeed: 0,
+      knockbackDamping: 10,
+      flashDuration: 0.09,
+      dyingDuration: 2.4,
+      respawnDelay: 240, // back in its arena four minutes later
+      loot: {
+        gems: [30, 40],
+        orbs: [25, 35],
+        warlordSigil: [1, 1],
+        trollHeart: [1, 1],
+        golemHeart: [1, 1],
+        runeShard: [3, 5],
+        tornBanner: [2, 3],
+      },
+      drops: { warlordSigil: 0.5, golemHeart: 0.5 },
+      mana: 60,
+      xp: 500,
+      callChance: 0.3, // war cry
+      scale: 2.7,
+      skinColor: 0x3d4a2a,
+      clothColor: 0x3a1640, // royal purple war cloth
+      metalColor: 0xc9a046, // gilded helmet, pauldrons and axe
+      tuskColor: 0xf6efe4,
+      eyeColor: 0xd96bff,
+      weaponColor: 0x2a1c14,
+    },
+  },
+  /**
+   * The arena of the final boss, on the planets that have one (`worlds.*.arena`): a sand floor ringed by stone
+   * pillars with four gaps to come in, braziers, and a column of light standing over it, seen from afar.
+   * `radius`: of the floor, in world units; `beam`: height of the column of light.
+   */
+  arena: {
+    radius: 12,
+    pillars: 20, // around the floor, four of them left out for the gaps
+    pillarRadius: 0.7,
+    pillarHeight: 3.2,
+    sandColor: 0xc9a46a,
+    stoneColor: 0x8a7f74,
+    flameColor: 0xff8a3d,
+    beamColor: 0xffb05a,
+    beam: 70,
+  },
+  /**
+   * What makes the final boss (`enemies.warchief`) more than a big enemy. It never leaves its arena: past
+   * `leash` world units from its center it lets the player go, walks back and heals `regen` of its health per
+   * second until the player comes back. Every `slam.every`-th attack is a slam: a long windup (`slam.windup`)
+   * while a red circle spreads on the ground, then a shockwave hitting everyone within `slam.radius`, whatever
+   * its facing: running out of the circle dodges it. Below `enrage.threshold` of its health it rages: it moves
+   * `enrage.speed` times faster and winds up in `enrage.windup` of the time. Each time its health drops under one of
+   * `summons.at`, it calls reinforcements around it (`summons.kinds`). A stun lasts `stunFactor` of its duration.
+   * Balance at level 20, the fight lasting about two minutes with a sword and an average outfit (around 130 health,
+   * 100 points in earth): three blows or two blows and a slam knock the player out, so every windup has to be
+   * dodged. With the best gear (an epic outfit, around 205 health, and a heavy weapon) it lasts about one minute
+   * and takes five blows: still a fight.
+   */
+  boss: {
+    kind: "warchief",
+    name: "Gorrak le Titan",
+    leash: 15,
+    regen: 0.08,
+    stunFactor: 0.3,
+    slam: { every: 3, windup: 1.2, radius: 4.6, damage: 40 },
+    enrage: { threshold: 0.4, speed: 1.25, windup: 0.7 },
+    summons: { at: [0.7, 0.35], kinds: { goblin: 2, orc: 1 } },
+    telegraphColor: 0xff3a2a,
+    shockwaveColor: 0xffb05a,
   },
   /** Loot popped out of slain enemies: it arcs through the air, lands, then slides toward the player once close. */
   loot: {

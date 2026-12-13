@@ -31,7 +31,8 @@ import { PointerTargeting } from "@/game/systems/PointerTargeting";
 import { Sleep } from "@/game/systems/Sleep";
 import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
-import { Gateway, gatewayClearing } from "@/game/world/gateway/Gateway";
+import { Arena, arenaClearing } from "@/game/world/arena/Arena";
+import { Gateway, gatewayClearing, type Progress } from "@/game/world/gateway/Gateway";
 import { Planet } from "@/game/world/planet/Planet";
 import { randomSeed } from "@/math/random";
 
@@ -53,12 +54,14 @@ export interface PlanetSceneDeps {
   world: WorldId;
   /** The planet as it was left (saved game, or visited earlier), or null for a new planet. */
   saved: WorldSave | null;
-  /** The player comes through the planet's gateway, instead of standing where they were left. */
-  arrival: boolean;
+  /** The planet the player comes from: they come out of the gateway leading back there, instead of standing where they were left. */
+  arrival: WorldId | null;
+  /** The character's level: some gateways only open at a level. */
+  progress: Progress;
 }
 
 /**
- * Composition root of a planet level: builds the world `world` (its look, enemies, merchant and gateway),
+ * Composition root of a planet level: builds the world `world` (its look, enemies, merchant, gateways and arena),
  * wires dependencies, orders updates.
  */
 export class PlanetScene implements GameScene {
@@ -74,7 +77,7 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival, progress }: PlanetSceneDeps) {
     const { camera: cameraConfig } = GAME_CONFIG;
     const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
@@ -82,11 +85,14 @@ export class PlanetScene implements GameScene {
     this.scene.fog = fog;
     this.camera = new THREE.PerspectiveCamera(cameraConfig.fov, 1, cameraConfig.near, cameraConfig.far);
 
-    const planet = new Planet(saved?.seed ?? randomSeed(), world, [gatewayClearing(world.gateway)]);
+    const clearings = world.gateways.map((settings) => gatewayClearing(settings, world.radius));
+    if (world.arena) clearings.push(arenaClearing(world.arena, world.radius));
+    const planet = new Planet(saved?.seed ?? randomSeed(), world, clearings);
     const player = new Player(planet);
-    const gateway = new Gateway(world.gateway, planet, player, this.camera, events);
+    const gateways = world.gateways.map((settings) => new Gateway(settings, planet, player, this.camera, events, progress));
+    const arena = world.arena ? new Arena(world.arena, planet, events) : null;
     // Before anything that reads where the player stands: the camera snaps to it, enemies spawn away from it.
-    if (arrival) gateway.receive();
+    if (arrival) (gateways.find((gateway) => gateway.destination === arrival) ?? gateways[0]).receive();
     else if (saved) {
       const { position, forward } = saved.player;
       player.placeAt(new THREE.Vector3().fromArray(position), new THREE.Vector3().fromArray(forward));
@@ -95,7 +101,7 @@ export class PlanetScene implements GameScene {
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const gear = new Gear(player, inventory, keyboard, pointer, events);
-    const horde = new Horde(planet, player, events, world.enemies, fortune);
+    const horde = new Horde(planet, player, events, world.enemies, fortune, arena);
     const combatEffects = new CombatEffects(player.object, events);
     const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, power, keyboard, pointer, events);
     const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, power, keyboard, pointer, events);
@@ -123,7 +129,7 @@ export class PlanetScene implements GameScene {
 
     this.scene.add(
       planet.group,
-      gateway.object,
+      ...gateways.map((gateway) => gateway.object),
       player.object,
       placement.group,
       spear.group,
@@ -140,11 +146,13 @@ export class PlanetScene implements GameScene {
       createStarfield(world.starColor),
     );
     if (merchant) this.scene.add(merchant.object);
+    if (arena) this.scene.add(arena.object);
 
     this.systems = [
       targeting,
       player,
-      gateway,
+      ...gateways,
+      ...(arena ? [arena] : []),
       placement,
       gear,
       combat,
@@ -180,6 +188,7 @@ export class PlanetScene implements GameScene {
       ...(merchant ? [merchant] : []),
       combatEffects,
       horde,
+      ...(arena ? [arena] : []),
       sleep,
       loot,
       soundDirector,
