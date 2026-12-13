@@ -26,6 +26,7 @@ const FACTORIES: Readonly<Record<EnemyKind, () => Species>> = {
   orc: () => createGreenskinSpecies("orc"),
   goblin: () => createGreenskinSpecies("goblin"),
   warlord: () => createGreenskinSpecies("warlord"),
+  warchief: () => createGreenskinSpecies("warchief"),
   troll: () => createGreenskinSpecies("troll"),
   golem: () => {
     const config = GAME_CONFIG.enemies.golem;

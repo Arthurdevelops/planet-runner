@@ -88,7 +88,7 @@ export class Game implements Disposable {
     // States first: the scene's systems read the held item when they are built.
     if (saved) this.restore(saved);
     else this.character.publish();
-    this.enter(saved?.world ?? this.world, false);
+    this.enter(saved?.world ?? this.world, null);
     this.engine.start();
   }
 
@@ -128,8 +128,8 @@ export class Game implements Disposable {
     this.events.emit("pause:changed", { paused });
   }
 
-  /** Builds the scene of `world` as it was left; `arrival`: the player comes through its gateway. */
-  private enter(world: WorldId, arrival: boolean): void {
+  /** Builds the scene of `world` as it was left; `arrival`: the planet the player comes from, through a gateway. */
+  private enter(world: WorldId, arrival: WorldId | null): void {
     this.world = world;
     this.scene = new PlanetScene({
       pointer: this.pointer,
@@ -144,9 +144,10 @@ export class Game implements Disposable {
       world,
       saved: this.worlds[world] ?? null,
       arrival,
+      progress: this.character,
     });
     this.engine.setScene(this.scene);
-    this.events.emit("world:changed", { world, arrived: arrival });
+    this.events.emit("world:changed", { world, arrived: arrival !== null });
   }
 
   /**
@@ -158,8 +159,9 @@ export class Game implements Disposable {
     this.traveling = true;
     queueMicrotask(() => {
       this.traveling = false;
-      if (this.scene) this.worlds[this.world] = this.scene.snapshot();
-      this.enter(destination, true);
+      const from = this.world;
+      if (this.scene) this.worlds[from] = this.scene.snapshot();
+      this.enter(destination, from);
     });
   }
 

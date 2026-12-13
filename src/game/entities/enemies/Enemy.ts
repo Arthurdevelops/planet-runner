@@ -75,6 +75,22 @@ export interface StatusMarkers {
   readonly daze: THREE.Object3D;
 }
 
+/**
+ * What sets a boss apart from the other enemies (`GAME_CONFIG.boss`): it keeps to its arena (`center`, a unit
+ * direction, and `leash` world units around it), heals while nobody fights it, shrugs stuns off, slams the ground
+ * every few attacks and rages once badly hurt.
+ */
+export interface BossTraits {
+  readonly center: THREE.Vector3;
+  readonly leash: number;
+  /** Share of its health healed per second while not fighting. */
+  readonly regen: number;
+  /** Share of a stun's duration it suffers. */
+  readonly stunFactor: number;
+  readonly slam: { readonly every: number; readonly windup: number; readonly radius: number; readonly damage: number };
+  readonly enrage: { readonly threshold: number; readonly speed: number; readonly windup: number };
+}
+
 const NO_EFFECTS: HitEffects = {};
 
 /**
@@ -84,8 +100,11 @@ const NO_EFFECTS: HitEffects = {};
  */
 type EnemyState = "wander" | "chase" | "windup" | "lunge" | "recover" | "hurt" | "dying";
 
-/** What happened during an update: an audible action, or an attack that landed (`strike`). */
-export type EnemyCue = EnemyAction | "strike";
+/**
+ * What happened during an update: an audible action, an attack that landed (`strike`), or a boss's slam hitting
+ * the ground (`slam`: whoever stands within its radius is hit).
+ */
+export type EnemyCue = EnemyAction | "strike" | "slam";
 
 /** An enemy roaming the planet; hunts the prey when it comes too close. */
 export class Enemy {
@@ -106,6 +125,10 @@ export class Enemy {
   private calm = 0;
   private hasStruck = false;
   private health: number;
+  /** Attacks since the boss last rested: every `slam.every`-th one is a slam. */
+  private attacks = 0;
+  /** The attack being wound up (or delivered) is a slam. */
+  private slamming = false;
   /** Seconds left slowed down by frost, and the share of its speed it keeps meanwhile. */
   private chillTime = 0;
   private chillSlow = 1;
@@ -115,6 +138,7 @@ export class Enemy {
 
   private readonly up = new THREE.Vector3();
   private readonly toPrey = new THREE.Vector3();
+  private readonly home = new THREE.Vector3();
   private readonly step = new THREE.Quaternion();
   private readonly right = new THREE.Vector3();
   private readonly basis = new THREE.Matrix4();
@@ -128,6 +152,8 @@ export class Enemy {
     private readonly terrain: EnemyTerrain,
     readonly config: EnemySettings,
     private readonly markers: StatusMarkers,
+    /** Set for a boss only. */
+    readonly boss: BossTraits | null = null,
   ) {
     this.health = config.health;
     this.object.add(rig.root);
@@ -149,6 +175,26 @@ export class Enemy {
     return this.state !== "dying";
   }
 
+  /** Health left, 0 to 1. */
+  get healthRatio(): number {
+    return Math.max(0, this.health) / this.config.health;
+  }
+
+  /** Fighting: hunting the prey (or staggered by it), not roaming. */
+  get engaged(): boolean {
+    return this.alive && this.state !== "wander";
+  }
+
+  /** A boss badly hurt: faster, quicker to strike. */
+  get enraged(): boolean {
+    return !!this.boss && this.alive && this.healthRatio < this.boss.enrage.threshold;
+  }
+
+  /** The attack being wound up is a slam (a boss's). */
+  get isSlamming(): boolean {
+    return this.slamming && (this.state === "windup" || this.state === "lunge");
+  }
+
   /** The death animation is over: the enemy can be removed. */
   get vanished(): boolean {
     return this.state === "dying" && this.timer <= 0;
@@ -158,9 +204,10 @@ export class Enemy {
    * Weapon hit from `from`: knock-back, flash, stagger. Returns true on the killing blow.
    * An unstoppable kind (`hurtDuration` 0) is not staggered: it keeps attacking, and starts hunting if it was not.
    */
-  strike(damage: number, from: THREE.Vector3, { stun = 0, chill }: HitEffects = NO_EFFECTS): boolean {
+  strike(damage: number, from: THREE.Vector3, { stun: fullStun = 0, chill }: HitEffects = NO_EFFECTS): boolean {
     if (!this.alive) return false;
     const { config } = this;
+    const stun = fullStun * (this.boss?.stunFactor ?? 1);
     if (chill) {
       this.chillTime = Math.max(this.chillTime, chill.duration);
       this.chillSlow = chill.slow;
@@ -199,42 +246,52 @@ export class Enemy {
     const slow = this.chillTime > 0 ? this.chillSlow : 1;
     this.timer -= dt * slow;
 
+    // A boss only fights inside its arena: the prey out of it is let go.
+    const inReach = !this.boss || this.fromCenter(prey.position) < this.boss.leash;
+    const rage = this.enraged ? this.boss!.enrage : null;
+
     let desiredSpeed = 0;
     let cue: EnemyCue | null = null;
     switch (this.state) {
       case "wander":
-        if (hunting && distance < config.aggroRadius) {
+        if (this.boss) this.rest(dt);
+        if (hunting && inReach && distance < config.aggroRadius) {
           this.enter("chase");
           cue = "alert";
           break;
         }
         if (this.timer <= 0 && this.pickWanderLeg()) cue = "call";
         this.forward.applyAxisAngle(up, this.turnRate * dt);
+        if (this.boss && this.fromCenter(this.position) > this.boss.leash * 0.4) this.face(this.homePosition(), up, dt);
         desiredSpeed = this.pausing ? 0 : config.wanderSpeed;
         break;
       case "chase":
-        if (!hunting || distance > config.loseRadius) {
+        if (!hunting || !inReach || distance > config.loseRadius) {
           this.enter("wander");
           break;
         }
         this.face(prey.position, up, dt);
         if (distance < config.attackRange) {
-          this.enter("windup", config.windupDuration);
+          this.attacks++;
+          this.slamming = !!this.boss && this.attacks % this.boss.slam.every === 0;
+          const windup = this.slamming ? this.boss!.slam.windup : config.windupDuration;
+          this.enter("windup", windup * (rage?.windup ?? 1));
           cue = "windup";
-        } else desiredSpeed = config.chaseSpeed;
+        } else desiredSpeed = config.chaseSpeed * (rage?.speed ?? 1);
         break;
       case "windup":
-        this.face(prey.position, up, dt);
+        // A slam is aimed at the ground around it: no need to turn.
+        if (!this.slamming) this.face(prey.position, up, dt);
         if (!hunting) this.enter("wander");
         else if (this.timer <= 0) {
           this.enter("lunge", config.lungeDuration);
           this.hasStruck = false;
-          cue = "attack";
+          cue = this.slamming ? "slam" : "attack";
         }
         break;
       case "lunge":
-        // Heading is locked when the attack starts: a sidestep dodges it.
-        if (!this.hasStruck && hunting && distance < config.hitRange) {
+        // Heading is locked when the attack starts: a sidestep dodges it. A slam hits once, when it falls.
+        if (!this.slamming && !this.hasStruck && hunting && distance < config.hitRange) {
           this.hasStruck = true;
           cue = "strike";
           prey.takeHit(this.position);
@@ -254,8 +311,8 @@ export class Enemy {
         break;
     }
 
-    this.speed =
-      this.state === "lunge" ? config.lungeSpeed : THREE.MathUtils.damp(this.speed, desiredSpeed, config.acceleration, dt);
+    const lunge = this.slamming ? 0 : config.lungeSpeed * (rage?.speed ?? 1);
+    this.speed = this.state === "lunge" ? lunge : THREE.MathUtils.damp(this.speed, desiredSpeed, config.acceleration, dt);
     walkOnSphere(this.position, this.forward, this.speed * slow * dt, this.terrain.radius, this.step);
     this.applyImpulse(dt);
 
@@ -274,6 +331,24 @@ export class Enemy {
     this.rig.animate(dt * slow, Math.min(1, this.speed / config.chaseSpeed), this.speed * slow, state === "windup", state === "lunge", alert);
     this.sync();
     return cue;
+  }
+
+  /** A boss nobody fights heals, and starts its attack pattern over. */
+  private rest(dt: number): void {
+    const { boss, config } = this;
+    if (!boss) return;
+    this.health = Math.min(config.health, this.health + boss.regen * config.health * dt);
+    this.attacks = 0;
+    this.slamming = false;
+  }
+
+  /** Distance from the boss's arena center to `position`, along the ground (world units). */
+  private fromCenter(position: THREE.Vector3): number {
+    return this.boss ? this.boss.center.angleTo(position) * this.terrain.radius : 0;
+  }
+
+  private homePosition(): THREE.Vector3 {
+    return this.home.copy(this.boss!.center).multiplyScalar(this.terrain.radius);
   }
 
   /** Slides with the knock-back, toppled over, while the death animation plays. */

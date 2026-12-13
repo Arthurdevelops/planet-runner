@@ -40,6 +40,7 @@ const CALLS: Readonly<Record<EnemyKind, Readonly<Record<EnemyAction, SoundId>>>>
   warg: WOLF_CALLS,
   orc: ORC_CALLS,
   warlord: ORC_CALLS,
+  warchief: ORC_CALLS,
   troll: ORC_CALLS,
   goblin: { alert: "cackle", windup: "hiss", attack: "screech", call: "giggle" },
   golem: { alert: "rumble", windup: "grind", attack: "quake", call: "rumble" },
@@ -51,6 +52,7 @@ const CRIES: Readonly<Record<EnemyKind, readonly [SoundId, SoundId]>> = {
   warg: ["yelp", "whimper"],
   orc: ["orcHurt", "orcDeath"],
   warlord: ["orcHurt", "orcDeath"],
+  warchief: ["orcHurt", "orcDeath"],
   troll: ["orcHurt", "orcDeath"],
   goblin: ["goblinHurt", "goblinDeath"],
   golem: ["crack", "crumble"],
@@ -62,6 +64,7 @@ const IMPACTS: Readonly<Record<EnemyKind, SoundId>> = {
   warg: "bite",
   orc: "clubHit",
   warlord: "slash",
+  warchief: "slash",
   troll: "clubHit",
   goblin: "stab",
   golem: "clubHit",
@@ -73,6 +76,7 @@ const VOICES: Readonly<Record<EnemyKind, number>> = {
   warg: 0.72,
   orc: 1,
   warlord: 0.85,
+  warchief: 0.55, // the deepest voice of all
   troll: 0.62,
   goblin: 1,
   golem: 1,
@@ -164,6 +168,13 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("character:leveled-up", () => this.cue("healCast", null, 1, 1.25)),
       events.on("fireball:exploded", ({ position }) => this.cue("fireballBlast", position)),
       events.on("travel:started", () => this.cue("warp", null)),
+      // The boss's slam shakes the ground; its reinforcements answer its war chant.
+      events.on("boss:slammed", ({ position }) => {
+        this.cue("quake", position, 1, 0.7);
+        this.cue("clubHit", position, 1, 0.6);
+      }),
+      events.on("boss:summoned", ({ position }) => this.cue("chant", position, 1, 0.6)),
+      events.on("gateway:locked", () => this.cue("fizzle", null)),
       events.on("world:changed", ({ arrived }) => {
         if (arrived) this.cue("arrive", null);
       }),

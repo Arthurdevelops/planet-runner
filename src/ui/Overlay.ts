@@ -4,6 +4,7 @@ import type { PerformanceSource } from "@/core/PerformanceMonitor";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus, PanelId } from "@/game/events/GameEvents";
 import { ActionBar } from "./ActionBar";
+import { BossBar } from "./BossBar";
 import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
 import { ManaBar } from "./ManaBar";
@@ -39,6 +40,7 @@ export class Overlay implements Disposable {
   private readonly lootFeed: LootFeed;
   private readonly panels: Readonly<Record<PanelId, Panel>>;
   private readonly throwGauge: ThrowGauge;
+  private readonly bossBar: BossBar;
   private readonly performance: PerformancePanel;
   private readonly pauseMenu: PauseMenu;
   private active: PanelId | null = null;
@@ -61,6 +63,7 @@ export class Overlay implements Disposable {
     this.mana = new ManaBar(container, events);
     this.level = new LevelBar(container, events, controls);
     this.hud = new Hud(container, events);
+    this.bossBar = new BossBar(container, events);
     this.screenButtons = new ScreenButtons(container, events);
     this.spellSlot = new SpellSlot(container, events, controls);
     this.panels = {
@@ -118,6 +121,7 @@ export class Overlay implements Disposable {
     this.mana.dispose();
     this.level.dispose();
     this.hud.dispose();
+    this.bossBar.dispose();
     this.screenButtons.dispose();
     this.spellSlot.dispose();
     this.actionBar.dispose();

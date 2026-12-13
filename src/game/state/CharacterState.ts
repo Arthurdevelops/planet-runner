@@ -13,6 +13,7 @@ import {
   type StatId,
 } from "../character/stats";
 import type { GameEventBus } from "../events/GameEvents";
+import type { Progress } from "../world/gateway/Gateway";
 import { COSMETIC_SLOTS, ITEMS, type Outfit, type WeaponId } from "../items/catalog";
 import type { CharacterSave } from "../save/SaveData";
 
@@ -24,8 +25,8 @@ import type { CharacterSave } from "../save/SaveData";
  * (`CombatPower`): its characteristic's points, spent and worn, multiply its damage. Luck makes the enemies' resource
  * drops likelier (`Fortune`).
  */
-export class CharacterState implements CombatPower, Fortune, Disposable {
-  private level = 1;
+export class CharacterState implements CombatPower, Fortune, Progress, Disposable {
+  private currentLevel = 1;
   private xp = 0;
   /** Points spent in each characteristic, and added by the outfit worn. */
   private readonly base = zeroStats();
@@ -48,6 +49,11 @@ export class CharacterState implements CombatPower, Fortune, Disposable {
     ];
   }
 
+  /** The character's level (gateways open at a level). */
+  get level(): number {
+    return this.currentLevel;
+  }
+
   /** Maximum health, with the outfit's bonus. */
   get maxHealth(): number {
     return this.health.max + this.bonusHealth;
@@ -57,7 +63,7 @@ export class CharacterState implements CombatPower, Fortune, Disposable {
   get unspent(): number {
     let spent = 0;
     for (const stat of STAT_IDS) spent += this.base[stat];
-    return pointsAtLevel(this.level, this.config) - spent;
+    return pointsAtLevel(this.currentLevel, this.config) - spent;
   }
 
   /** Points in `stat`, spent and worn. */
@@ -78,14 +84,14 @@ export class CharacterState implements CombatPower, Fortune, Disposable {
   }
 
   gainXp(amount: number): void {
-    if (amount <= 0 || this.level >= this.config.maxLevel) return;
+    if (amount <= 0 || this.currentLevel >= this.config.maxLevel) return;
     this.xp += amount;
-    let needed = xpToNext(this.level, this.config);
+    let needed = xpToNext(this.currentLevel, this.config);
     while (needed > 0 && this.xp >= needed) {
       this.xp -= needed;
-      this.level++;
-      this.events.emit("character:leveled-up", { level: this.level, points: this.config.pointsPerLevel });
-      needed = xpToNext(this.level, this.config);
+      this.currentLevel++;
+      this.events.emit("character:leveled-up", { level: this.currentLevel, points: this.config.pointsPerLevel });
+      needed = xpToNext(this.currentLevel, this.config);
     }
     // Nothing left to earn at the maximum level.
     if (needed === 0) this.xp = 0;
@@ -101,13 +107,13 @@ export class CharacterState implements CombatPower, Fortune, Disposable {
   }
 
   snapshot(): CharacterSave {
-    return { level: this.level, xp: this.xp, stats: { ...this.base } };
+    return { level: this.currentLevel, xp: this.xp, stats: { ...this.base } };
   }
 
   /** Puts back a saved character; points spent beyond what the level grants are all given back to spend. */
   restore({ level, xp, stats }: CharacterSave): void {
-    this.level = Math.min(Math.max(1, Math.floor(level)), this.config.maxLevel);
-    this.xp = Math.min(Math.max(0, xp), Math.max(0, xpToNext(this.level, this.config) - 1));
+    this.currentLevel = Math.min(Math.max(1, Math.floor(level)), this.config.maxLevel);
+    this.xp = Math.min(Math.max(0, xp), Math.max(0, xpToNext(this.currentLevel, this.config) - 1));
     for (const stat of STAT_IDS) this.base[stat] = stats[stat];
     if (this.unspent < 0) for (const stat of STAT_IDS) this.base[stat] = 0;
     this.publish();
@@ -115,9 +121,9 @@ export class CharacterState implements CombatPower, Fortune, Disposable {
 
   publish(): void {
     this.events.emit("character:changed", {
-      level: this.level,
+      level: this.currentLevel,
       xp: this.xp,
-      xpToNext: xpToNext(this.level, this.config),
+      xpToNext: xpToNext(this.currentLevel, this.config),
       unspent: this.unspent,
       base: { ...this.base },
       bonus: { ...this.bonus },

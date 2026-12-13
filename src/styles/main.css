@@ -214,6 +214,81 @@ body {
   transition: width 0.5s var(--ease-out) 0.35s;
 }
 
+/* The final boss's health bar: wide, at the top center, while it fights the player. */
+.boss-bar {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: min(520px, 60vw);
+  padding: 8px 16px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -12px);
+  transition: opacity 0.35s, transform 0.35s var(--ease-out);
+  pointer-events: none;
+}
+
+.boss-bar--visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.boss-bar__name {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e9c46a;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+
+.boss-bar__track {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.boss-bar__fill,
+.boss-bar__chip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
+.boss-bar__fill {
+  background: linear-gradient(180deg, #d58cff, #8e3fd1);
+  transition: width 0.2s var(--ease-out), background 0.3s;
+}
+
+.boss-bar__chip {
+  background: rgba(255, 255, 255, 0.55);
+  transition: width 0.8s 0.25s ease-out;
+}
+
+.boss-bar--enraged .boss-bar__name {
+  color: #ff6b6b;
+}
+
+.boss-bar--enraged .boss-bar__fill {
+  background: linear-gradient(180deg, #ff8a7a, #d12f2f);
+  animation: boss-rage 0.9s ease-in-out infinite;
+}
+
+@keyframes boss-rage {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
 .health--heal .health__fill {
   transition-duration: 0.9s;
 }

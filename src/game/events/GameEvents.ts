@@ -81,6 +81,17 @@ export type GameEvents = {
   "item:placed": { itemId: ItemId; position: THREE.Vector3 };
   /** An enemy's attack landed; `from` is the attacker's position, `by` its kind. */
   "player:hit": { damage: number; from: THREE.Vector3; by: EnemyKind };
+  /**
+   * The final boss's state, whenever it changes: `engaged` while it fights the player (its health bar shows),
+   * `health` 0 to 1, `enraged` below its rage threshold. `engaged` false once it is slain or lets the player go.
+   */
+  "boss:changed": { name: string; health: number; engaged: boolean; enraged: boolean };
+  /** The boss winds up a slam: it falls on everyone within `radius` of `position` in `duration` seconds. */
+  "boss:telegraphed": { position: THREE.Vector3; radius: number; duration: number };
+  /** The boss's slam fell. */
+  "boss:slammed": { position: THREE.Vector3; radius: number };
+  /** The boss called reinforcements. */
+  "boss:summoned": { position: THREE.Vector3 };
   "health:changed": { health: number; max: number };
   /** Health restored by a spell (HealthState applies it, up to the maximum). */
   "player:healed": { amount: number };
@@ -176,6 +187,8 @@ export type GameEvents = {
   "sound:changed": { muted: boolean };
   /** The player was drawn into a gateway: in `duration` seconds they leave for `destination`. */
   "travel:started": { destination: WorldId; duration: number };
+  /** The player stepped into a sealed gateway: it opens at character level `minLevel`. */
+  "gateway:locked": { destination: WorldId; minLevel: number };
   /** The player went all the way through a gateway: the game loads `destination`. */
   "travel:requested": { destination: WorldId };
   /** The planet `world` is now loaded; `arrived` when the player just came through a gateway (not a game start). */
