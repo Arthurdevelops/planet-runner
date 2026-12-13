@@ -25,7 +25,8 @@ const FAR_CUTOFF = 650;
 
 /**
  * Sound effects synthesized live with the Web Audio API (no audio file), from the recipes of `sounds.ts`.
- * Lives in `Game` next to the music, with its own audio context: muting the music keeps the effects.
+ * Lives in `Game` next to the music, with its own audio context; silent while the game's sound is muted
+ * (`sound:changed`), like the music.
  * Each sound gets its own low-pass (distance), panner and volume, and is disconnected once it ends.
  * The audio thread is suspended while the game is paused and after a few silent seconds, so silence costs no CPU.
  * Deciding which sound plays, where and how often is the SoundDirector's job.
@@ -33,15 +34,19 @@ const FAR_CUTOFF = 650;
 export class SoundEffects implements SoundPlayer, Disposable {
   private graph: EffectsGraph | null = null;
   private paused = false;
+  private muted = false;
   private voices = 0;
   private idleTimer = 0;
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribers: (() => void)[];
 
   constructor(
     events: GameEventBus,
     private readonly config = GAME_CONFIG.sounds,
   ) {
-    this.unsubscribe = events.on("pause:changed", ({ paused }) => this.setPaused(paused));
+    this.unsubscribers = [
+      events.on("pause:changed", ({ paused }) => this.setPaused(paused)),
+      events.on("sound:changed", ({ muted }) => this.setMuted(muted)),
+    ];
   }
 
   /**
@@ -56,7 +61,7 @@ export class SoundEffects implements SoundPlayer, Disposable {
 
   play(sound: SoundId, volume: number, pan: number, muffle: number, pitch: number): void {
     const { graph } = this;
-    if (!graph || this.paused || this.voices >= this.config.maxVoices) return;
+    if (!graph || this.paused || this.muted || this.voices >= this.config.maxVoices) return;
     const { context, master, noise } = graph;
     if (context.state !== "running") void context.resume();
     window.clearTimeout(this.idleTimer);
@@ -87,7 +92,7 @@ export class SoundEffects implements SoundPlayer, Disposable {
   }
 
   dispose(): void {
-    this.unsubscribe();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
     window.clearTimeout(this.idleTimer);
     void this.graph?.context.close();
     this.graph = null;
@@ -100,7 +105,17 @@ export class SoundEffects implements SoundPlayer, Disposable {
     if (!context) return;
     window.clearTimeout(this.idleTimer);
     if (paused) void context.suspend();
-    else if (this.voices > 0) void context.resume();
+    else if (this.voices > 0 && !this.muted) void context.resume();
+  }
+
+  /** Muted, the sounds playing are cut at once (the audio thread is suspended) and no new one starts. */
+  private setMuted(muted: boolean): void {
+    this.muted = muted;
+    const context = this.graph?.context;
+    if (!context) return;
+    window.clearTimeout(this.idleTimer);
+    if (muted) void context.suspend();
+    else if (this.voices > 0 && !this.paused) void context.resume();
   }
 
   private scheduleIdle(): void {

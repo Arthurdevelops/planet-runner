@@ -14,6 +14,7 @@ import { DIGIT_KEYS, type Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
 import { PerformancePanel } from "./PerformancePanel";
+import { ScreenButtons } from "./ScreenButtons";
 import { ScreenEffects } from "./ScreenEffects";
 import { SpellSlot } from "./SpellSlot";
 import { ThrowGauge } from "./ThrowGauge";
@@ -30,6 +31,7 @@ export class Overlay implements Disposable {
   private readonly mana: ManaBar;
   private readonly level: LevelBar;
   private readonly hud: Hud;
+  private readonly screenButtons: ScreenButtons;
   private readonly spellSlot: SpellSlot;
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
@@ -57,6 +59,7 @@ export class Overlay implements Disposable {
     this.mana = new ManaBar(container, events);
     this.level = new LevelBar(container, events, controls);
     this.hud = new Hud(container, events);
+    this.screenButtons = new ScreenButtons(container, events);
     this.spellSlot = new SpellSlot(container, events, controls);
     this.panels = {
       shop: new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop }),
@@ -86,7 +89,7 @@ export class Overlay implements Disposable {
       // Held down: the character stays put until the key goes up.
       keyboard.onPress(controls.anchor, () => events.emit("anchor:requested", { anchored: true })),
       keyboard.onRelease(controls.anchor, () => events.emit("anchor:requested", { anchored: false })),
-      keyboard.onPress(controls.music, () => events.emit("music:toggle-requested", {})),
+      keyboard.onPress(controls.sound, () => events.emit("sound:toggle-requested", {})),
       keyboard.onShortcut(controls.performance, () => this.performance.toggle()),
       // Physical digit keys, so AZERTY layouts work without Shift.
       ...Array.from({ length: DIGIT_KEYS }, (_, index) =>
@@ -112,6 +115,7 @@ export class Overlay implements Disposable {
     this.mana.dispose();
     this.level.dispose();
     this.hud.dispose();
+    this.screenButtons.dispose();
     this.spellSlot.dispose();
     this.actionBar.dispose();
     this.toast.dispose();

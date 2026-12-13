@@ -795,7 +795,7 @@ export const GAME_CONFIG = {
     cast: "c", // casts the spell in the spell slot, like a right click
     switchSpell: "g", // puts the next spell in the spell slot
     view: "v", // switches between the camera views
-    music: "m", // mutes or unmutes the music
+    sound: "m", // mutes or unmutes every sound of the game (music and sound effects)
     close: "Escape", // closes the open panel; with no panel open, pauses or resumes the game
     performance: "i", // with Cmd (macOS) or Ctrl: performance panel
   },

@@ -52,6 +52,8 @@ export class Game implements Disposable {
   private traveling = false;
   private readonly unsubscribers: (() => void)[];
   private paused = false;
+  /** Every sound of the game (music and effects) is off. */
+  private muted = false;
 
   constructor(mounts: GameMounts) {
     this.engine = new Engine({ container: mounts.viewport, ...GAME_CONFIG.engine });
@@ -68,6 +70,10 @@ export class Game implements Disposable {
     this.sounds = new SoundEffects(this.events);
     this.unsubscribers = [
       this.events.on("pause:requested", ({ paused }) => this.setPaused(paused)),
+      this.events.on("sound:toggle-requested", () => {
+        this.muted = !this.muted;
+        this.events.emit("sound:changed", { muted: this.muted });
+      }),
       this.events.on("save:requested", () => this.save()),
       this.events.on("travel:requested", ({ destination }) => this.travel(destination)),
     ];
@@ -114,7 +120,7 @@ export class Game implements Disposable {
     this.paused = paused;
     if (paused) {
       this.engine.stop();
-      this.keyboard.lock([GAME_CONFIG.controls.close, GAME_CONFIG.controls.music]);
+      this.keyboard.lock([GAME_CONFIG.controls.close, GAME_CONFIG.controls.sound]);
     } else {
       this.keyboard.unlock();
       this.engine.start();

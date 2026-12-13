@@ -1118,6 +1118,29 @@ body {
   transform: none;
 }
 
+/* The card shows the menu or the controls recap, one at a time. */
+.pause__view {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+
+.pause__view[hidden] {
+  display: none;
+}
+
+.pause__view--help {
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.pause__option[hidden] {
+  display: none;
+}
+
 .pause__title {
   margin: 0;
   font-size: 22px;
@@ -1416,4 +1439,97 @@ body {
 .chip:disabled:not([aria-pressed="true"]) {
   opacity: 0.4;
   cursor: default;
+}
+
+/* ---------- Controls recap (pause menu) ---------- */
+
+.controls-help {
+  display: grid;
+  gap: 8px;
+  width: min(460px, 80vw);
+}
+
+.controls-help__title {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.controls-help__list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 7px 14px;
+  margin: 0;
+}
+
+.controls-help__keys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.controls-help__label {
+  margin: 0;
+  font-size: 13px;
+}
+
+.key--mouse {
+  font-family: inherit;
+  font-weight: 600;
+}
+
+/* ---------- Sound and full-screen buttons (top-right corner) ---------- */
+
+.screen-buttons {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.screen-button {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.screen-button[hidden] {
+  display: none;
+}
+
+.screen-button:hover {
+  background: var(--glass-strong);
+}
+
+.screen-button:active {
+  transform: scale(0.94);
+}
+
+.screen-button[aria-pressed="true"] {
+  color: var(--danger);
+}
+
+.screen-button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
