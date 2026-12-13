@@ -1,7 +1,7 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { isPlaceable, isWeapon, ITEMS, type ItemId, type WeaponAttack } from "@/game/items/catalog";
+import { isPlaceable, isWeapon, ITEMS, type ItemId, type Vendor, type WeaponAttack } from "@/game/items/catalog";
 import { el, icon, keycap } from "./dom";
 import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
@@ -20,6 +20,9 @@ export class ActionBar implements Disposable {
   private readonly switchWeapon: HTMLElement;
   private readonly sleep: HTMLElement;
   private readonly trade: HTMLElement;
+  private readonly tradeLabel = el("span");
+  /** The merchants the player stands at, the last one met last (the trade key opens its stall). */
+  private trading: Vendor[] = [];
   private readonly moveLabel = el("span", undefined, "Se déplacer");
   private readonly anchor = el("button", "action action--button");
   private readonly anchorLabel = el("span");
@@ -48,7 +51,7 @@ export class ActionBar implements Disposable {
     this.sleep = action(controls.sleep, "Dormir");
     this.sleep.classList.add("action--highlight");
     this.sleep.hidden = true;
-    this.trade = action(controls.trade, "Marchand d'armes");
+    this.trade = action(controls.trade, this.tradeLabel);
     this.trade.classList.add("action--highlight");
     this.trade.hidden = true;
 
@@ -81,7 +84,6 @@ export class ActionBar implements Disposable {
       this.trade,
       move,
       this.anchor,
-      action(controls.shop, "Boutique"),
       action(controls.inventory, "Inventaire"),
       action(controls.character, "Personnage"),
       action(controls.view, "Vue"),
@@ -102,7 +104,13 @@ export class ActionBar implements Disposable {
         this.placeLabel.textContent = canPlace ? "Poser" : "Pas de place ici";
       }),
       events.on("sleep:changed", ({ canSleep }) => (this.sleep.hidden = !canSleep)),
-      events.on("merchant:changed", ({ canTrade }) => (this.trade.hidden = !canTrade)),
+      events.on("merchant:changed", ({ vendor, canTrade }) => {
+        this.trading = this.trading.filter((other) => other !== vendor);
+        if (canTrade) this.trading.push(vendor);
+        const last = this.trading.at(-1);
+        this.trade.hidden = !last;
+        if (last) this.tradeLabel.textContent = GAME_CONFIG.merchants[last].label;
+      }),
       events.on("anchor:changed", ({ anchored }) => this.setAnchored(anchored)),
     ];
   }

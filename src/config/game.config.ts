@@ -12,6 +12,7 @@ export const GAME_CONFIG = {
    * color (the fog range depends on the camera view). `gateways`: the passages standing on the planet, each `angle`
    * radians from the spawn point (the north pole), turned `heading` radians around it, and the planet it leads to;
    * `minLevel`: the character level it opens at (sealed before). `enemies`: how many of each kind roam the planet.
+   * `merchants`: the wandering merchants of the planet (see `merchants`).
    * `arena`: where the final boss waits (see `arena`). `chords`: pad chords of the ambient music, in MIDI notes,
    * looped (the melody picks among their tones).
    */
@@ -35,7 +36,7 @@ export const GAME_CONFIG = {
       starColor: 0xffffff,
       gems: 15,
       enemies: {}, // a peaceful home: the monsters live on the other planets
-      merchant: true,
+      merchants: ["weapons", "provisions"] as const,
       gateways: [
         { kind: "portal", angle: 0.55, heading: 0, destination: "gloom", minLevel: 1 },
         { kind: "titan", angle: 0.6, heading: -1.25, destination: "giant", minLevel: 5 },
@@ -68,7 +69,7 @@ export const GAME_CONFIG = {
       starColor: 0xff9f8f,
       gems: 8,
       enemies: { orc: 3, goblin: 5, warg: 2, warlord: 1, troll: 1, golem: 1 },
-      merchant: false,
+      merchants: [] as const,
       gateways: [{ kind: "rift", angle: 0.3, heading: 0, destination: "home", minLevel: 1 }],
       arena: null,
       chords: [
@@ -98,7 +99,7 @@ export const GAME_CONFIG = {
       starColor: 0xffe0a8,
       gems: 45,
       enemies: { wolf: 8, warg: 4, goblin: 8, orc: 6, warlord: 3, troll: 2, golem: 3, warchief: 1 },
-      merchant: false,
+      merchants: [] as const,
       gateways: [{ kind: "rift", angle: 0.25, heading: 0, destination: "home", minLevel: 1 }],
       arena: { angle: 1.4, heading: Math.PI },
       chords: [
@@ -892,9 +893,11 @@ export const GAME_CONFIG = {
     wargEyeCape: { color: 0x2b2a3a, trimColor: 0xffb02e, eyeColor: 0xffb02e },
     runeWings: { color: 0x8a8494, runeColor: 0x6ff3ff, coreColor: 0xd94f6a },
   },
-  /** Wandering weapon merchant: it stops when the player comes close; at trade range its stall opens. */
+  /**
+   * How every wandering merchant moves: it strolls around, stops when the player comes close, and at trade range
+   * its stall opens. The looks of each merchant are in `merchants`.
+   */
   merchant: {
-    spawnAngle: 0.45, // radians from the player's spawn point: close enough to be found early
     colliderRadius: 0.4,
     wanderSpeed: 1.1,
     wanderTurnRate: 0.7, // max radians per second while roaming
@@ -902,15 +905,49 @@ export const GAME_CONFIG = {
     acceleration: 5,
     greetRadius: 4.5, // stops walking and turns toward the player inside this distance
     tradeRadius: 2.6, // the stall can be opened inside this distance
-    skinColor: 0xe8b493,
-    shirtColor: 0x7d5ba6,
-    pantsColor: 0x3d3a4f,
-    shoeColor: 0x4a3326,
-    eyeColor: 0x2a2320,
-    hatColor: 0x8a5a3b,
-    hatBandColor: 0xffc145,
-    packColor: 0xb07a4f,
-    signColor: 0xffc145, // spinning coin above the head, visible from afar
+  },
+  /**
+   * The wandering merchants, each with its own stall (see `items`): the weapon merchant (weapons and outfits) and
+   * the provisions merchant (objects to set down and consumables). `spawnAngle`: radians from the player's spawn
+   * point, close enough to be found early; `spawnHeading`: radians turned around it, so they do not meet at once.
+   * `pack`: what sticks out of the backpack (spare spears or potion bottles); `wields`: the item in hand.
+   * `voice`: pitch of its gibberish, 1 for the weapon merchant's.
+   */
+  merchants: {
+    weapons: {
+      label: "Marchand d'armes",
+      spawnAngle: 0.45,
+      spawnHeading: 0.9,
+      skinColor: 0xe8b493,
+      shirtColor: 0x7d5ba6,
+      pantsColor: 0x3d3a4f,
+      shoeColor: 0x4a3326,
+      eyeColor: 0x2a2320,
+      hatColor: 0x8a5a3b,
+      hatBandColor: 0xffc145,
+      packColor: 0xb07a4f,
+      pack: "spears",
+      wields: "spear",
+      signColor: 0xffc145, // spinning coin above the head, visible from afar
+      voice: 1,
+    },
+    provisions: {
+      label: "Marchande de provisions",
+      spawnAngle: 0.4,
+      spawnHeading: -2.2,
+      skinColor: 0xc98e62,
+      shirtColor: 0x4f9a6a,
+      pantsColor: 0x6a4a3a,
+      shoeColor: 0x4a3326,
+      eyeColor: 0x2a2320,
+      hatColor: 0xe6c77a, // straw hat
+      hatBandColor: 0xd94f6a,
+      packColor: 0x9a6a44,
+      pack: "bottles",
+      wields: "healthPotion",
+      signColor: 0x7ee081,
+      voice: 1.3,
+    },
   },
   sleep: {
     tentReach: 0.9, // extra distance from a tent's footprint within which the player can sleep
@@ -998,12 +1035,11 @@ export const GAME_CONFIG = {
   },
   /** KeyboardEvent.key values (letters are case-insensitive). */
   controls: {
-    shop: "s",
     inventory: "i",
     place: "e",
     stow: "r",
     sleep: "f",
-    trade: "t", // opens the weapon merchant's stall when standing next to him
+    trade: "t", // opens the stall of the merchant standing next to the player
     character: "p", // characteristics panel: level, experience, points to spend
     attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
     switchWeapon: "q", // swaps the primary and secondary weapons, like the mouse wheel
@@ -1122,6 +1158,7 @@ export const GAME_CONFIG = {
       arrive: { volume: 0.7 }, // thrown out of the gateway on the other side
       greet: { volume: 0.55, spread: 0.05, cooldown: 25 }, // the merchant, when the player comes to trade
       talk: { volume: 0.5, spread: 0.05, cooldown: 0.6 }, // opening the merchant's stall
+      potion: { volume: 0.55, spread: 0.08 }, // a consumable drunk
       thanks: { volume: 0.55, spread: 0.05 },
       coins: { volume: 0.5, spread: 0.05 },
       gem: { volume: 0.35 },
@@ -1134,8 +1171,12 @@ export const GAME_CONFIG = {
     },
   },
   /**
-   * Buyable items; key order is the display order in the shop and at the merchant's stall.
-   * "placeable" items (basic necessities) are sold by the shop, carried in both arms and set down on the planet;
+   * Buyable items; key order is the display order at the merchants' stalls. Every item has a `rarity` (see
+   * `rarities`), to sort and filter the panels.
+   * "placeable" items (basic necessities) are sold by the provisions merchant, carried in both arms and set down on
+   * the planet; "consumable" items are sold by the provisions merchant too, piled up in the bag and used from the
+   * inventory: their `effect` heals (`amount` of health), restores `amount` of mana, gives back every characteristic
+   * point spent (`respec`) or lets the player change their looks (`reshape`);
    * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
    * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat, tuned by `melee`), "throw" (SpearThrow),
    * "shoot" (BowShot, tuned by `bow` or `crossbow`) or "return" (ChakramThrow).
@@ -1145,20 +1186,24 @@ export const GAME_CONFIG = {
    * The other items cost a `price` in gems, unless a `currency` says otherwise.
    */
   items: {
-    campfire: { kind: "placeable", price: 3, footprint: 0.55, carryScale: 0.5 },
-    tent: { kind: "placeable", price: 5, footprint: 1.15, carryScale: 0.3 },
-    chair: { kind: "placeable", price: 1, footprint: 0.4, carryScale: 0.6 },
-    sword: { kind: "weapon", attack: "swing", price: 10 },
-    spear: { kind: "weapon", attack: "throw", price: 15 },
-    bow: { kind: "weapon", attack: "shoot", price: 12 },
+    campfire: { kind: "placeable", rarity: "common", price: 3, footprint: 0.55, carryScale: 0.5 },
+    tent: { kind: "placeable", rarity: "common", price: 5, footprint: 1.15, carryScale: 0.3 },
+    chair: { kind: "placeable", rarity: "common", price: 1, footprint: 0.4, carryScale: 0.6 },
+    healthPotion: { kind: "consumable", rarity: "common", effect: "heal", amount: 50, price: 4, color: 0xe0435a },
+    manaPotion: { kind: "consumable", rarity: "common", effect: "mana", amount: 50, price: 4, color: 0x4a8cf0 },
+    reshapePotion: { kind: "consumable", rarity: "rare", effect: "reshape", price: 10, color: 0xff7eb6 },
+    respecPotion: { kind: "consumable", rarity: "epic", effect: "respec", price: 15, currency: "orbs", color: 0xb44ff0 },
+    sword: { kind: "weapon", rarity: "common", attack: "swing", price: 10 },
+    spear: { kind: "weapon", rarity: "common", attack: "throw", price: 15 },
+    bow: { kind: "weapon", rarity: "common", attack: "shoot", price: 12 },
     // Bought with monster orbs.
-    battleAxe: { kind: "weapon", attack: "swing", price: 12, currency: "orbs" },
-    runeHammer: { kind: "weapon", attack: "swing", price: 20, currency: "orbs" },
-    frostBlade: { kind: "weapon", attack: "swing", price: 16, currency: "orbs" },
-    twinDaggers: { kind: "weapon", attack: "swing", price: 10, currency: "orbs" },
-    mageStaff: { kind: "weapon", attack: "swing", price: 18, currency: "orbs" },
-    crossbow: { kind: "weapon", attack: "shoot", price: 14, currency: "orbs" },
-    chakram: { kind: "weapon", attack: "return", price: 15, currency: "orbs" },
+    battleAxe: { kind: "weapon", rarity: "uncommon", attack: "swing", price: 12, currency: "orbs" },
+    runeHammer: { kind: "weapon", rarity: "epic", attack: "swing", price: 20, currency: "orbs" },
+    frostBlade: { kind: "weapon", rarity: "rare", attack: "swing", price: 16, currency: "orbs" },
+    twinDaggers: { kind: "weapon", rarity: "uncommon", attack: "swing", price: 10, currency: "orbs" },
+    mageStaff: { kind: "weapon", rarity: "epic", attack: "swing", price: 18, currency: "orbs" },
+    crossbow: { kind: "weapon", rarity: "rare", attack: "shoot", price: 14, currency: "orbs" },
+    chakram: { kind: "weapon", rarity: "rare", attack: "return", price: 15, currency: "orbs" },
     // Outfit items: crafted from the resources dropped by enemies (`recipe`), by slot then rarity.
     beanie: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { goblinEar: 3, wolfPelt: 2 }, health: 5, stats: { luck: 4 } },
     wolfHood: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { wolfPelt: 6 }, health: 5, stats: { agility: 4 } },

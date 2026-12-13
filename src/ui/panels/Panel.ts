@@ -6,8 +6,8 @@ export const DIGIT_KEYS = 9;
 
 export interface PanelOptions {
   title: string;
-  /** Key that toggles the panel, shown next to the title. */
-  shortcut: string;
+  /** Key that toggles the panel, shown next to the title (none for a panel opened otherwise). */
+  shortcut?: string;
   /** Asks the owner (Overlay) to close the panel. */
   onClose: () => void;
   /** A large window in the middle of the screen, instead of a side sheet. */
@@ -27,7 +27,7 @@ export abstract class Panel implements Disposable {
   constructor(container: HTMLElement, { title, shortcut, onClose, wide = false }: PanelOptions) {
     this.root.classList.toggle("panel--wide", wide);
     const heading = el("h2", "panel__title", title);
-    heading.append(keycap(shortcut));
+    if (shortcut) heading.append(keycap(shortcut));
     const close = el("button", "panel__close", "×");
     close.type = "button";
     close.title = "Fermer";

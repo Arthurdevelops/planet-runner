@@ -11,16 +11,23 @@ export type PlaceableId = IdsOfKind<"placeable">;
 export type WeaponId = IdsOfKind<"weapon">;
 /** Items worn by the character (hats, armors, capes): they add health and characteristic points. */
 export type CosmeticId = IdsOfKind<"cosmetic">;
+/** Items used up from the inventory (potions). */
+export type ConsumableId = IdsOfKind<"consumable">;
+/** What a consumable does: heals, restores mana, gives back the characteristic points spent, or changes the looks. */
+export type ConsumableEffect = ItemConfigs[ConsumableId]["effect"];
 /** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow), shot (BowShot) or flung and caught back (ChakramThrow). */
 export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
 /** The weapons used with `attack`. */
 export type WeaponOfAttack<A extends WeaponAttack> = { [K in WeaponId]: ItemConfigs[K]["attack"] extends A ? K : never }[WeaponId];
 /** Where a cosmetic item is worn. */
 export type CosmeticSlot = ItemConfigs[CosmeticId]["slot"];
-/** Who sells an item: the shop (basic necessities) or the wandering weapon merchant (weapons and outfits). */
-export type Vendor = "shop" | "merchant";
-/** How items are grouped in the panels: placeables, weapons, then one group per cosmetic slot. */
-export type ItemCategory = "placeable" | "weapon" | CosmeticSlot;
+/**
+ * Who sells an item: one of the wandering merchants (`GAME_CONFIG.merchants`): the weapon merchant (weapons and
+ * outfits) or the provisions merchant (objects to set down and consumables).
+ */
+export type Vendor = keyof typeof GAME_CONFIG.merchants;
+/** How items are grouped in the panels: placeables, consumables, weapons, then one group per cosmetic slot. */
+export type ItemCategory = "placeable" | "consumable" | "weapon" | CosmeticSlot;
 
 /** The two weapons at hand: primary (0) and secondary (1); the one not in hand is slung across the back. */
 export type WeaponSlot = 0 | 1;
@@ -36,6 +43,8 @@ interface BaseItem {
   readonly description: string;
   /** What it takes to get it: a price in a currency, or the resources of an outfit item's recipe. */
   readonly cost: Cost;
+  /** How valuable it is: sorts and filters the panels (an outfit item's also sets its recipe). */
+  readonly rarity: Rarity;
 }
 
 export interface PlaceableItem extends BaseItem {
@@ -62,17 +71,36 @@ export interface CosmeticItem extends BaseItem {
   readonly id: CosmeticId;
   readonly kind: "cosmetic";
   readonly slot: CosmeticSlot;
-  readonly rarity: Rarity;
   readonly health: number;
   readonly stats: Readonly<Partial<Record<StatId, number>>>;
 }
 
-export type ItemDefinition = PlaceableItem | WeaponItem | CosmeticItem;
+/** Piled up in the bag and used up from the inventory: its `effect`, of `amount` (health or mana) if it has one. */
+export interface ConsumableItem extends BaseItem {
+  readonly id: ConsumableId;
+  readonly kind: "consumable";
+  readonly effect: ConsumableEffect;
+  readonly amount?: number;
+  /** Color of the liquid in the bottle. */
+  readonly color: number;
+}
+
+export type ItemDefinition = PlaceableItem | WeaponItem | CosmeticItem | ConsumableItem;
 
 const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   campfire: { label: "Feu de camp", description: "De quoi se réchauffer à la tombée de la nuit." },
   tent: { label: "Tente", description: "Un abri douillet pour dormir sous les étoiles." },
   chair: { label: "Chaise de camping", description: "Idéale pour contempler l'horizon." },
+  healthPotion: { label: "Potion de soin", description: "Une gorgée rouge et sucrée qui referme les plaies." },
+  manaPotion: { label: "Potion de magie", description: "Un éclat bleu qui remplit ta réserve de magie." },
+  reshapePotion: {
+    label: "Potion de métamorphose",
+    description: "Change ton apparence : silhouette, coiffure, couleurs, habits de base.",
+  },
+  respecPotion: {
+    label: "Potion d'oubli",
+    description: "Te rend tous tes points de caractéristique, à répartir de nouveau.",
+  },
   sword: { label: "Épée", description: "Pour tenir tête aux loups… et récolter leur peau." },
   spear: { label: "Lance", description: "Se lance et transperce tous les loups sur son passage. Va la ramasser ensuite !" },
   bow: { label: "Arc", description: "Tire des flèches à l'infini. Maintiens pour bander l'arc plus fort." },
@@ -124,7 +152,9 @@ function costOf(config: ItemConfigs[ItemId]): Cost {
 /** Static item catalog: texts plus the tunables from `GAME_CONFIG.items`. */
 export const ITEMS = Object.fromEntries(
   ITEM_IDS.map((id) => [id, { id, ...TEXTS[id], ...GAME_CONFIG.items[id], cost: costOf(GAME_CONFIG.items[id]) }]),
-) as unknown as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem };
+) as unknown as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem } & {
+  [K in ConsumableId]: ConsumableItem;
+};
 
 export function isPlaceable(id: ItemId): id is PlaceableId {
   return ITEMS[id].kind === "placeable";
@@ -138,15 +168,20 @@ export function isCosmetic(id: ItemId): id is CosmeticId {
   return ITEMS[id].kind === "cosmetic";
 }
 
+export function isConsumable(id: ItemId): id is ConsumableId {
+  return ITEMS[id].kind === "consumable";
+}
+
 /** Whether `id` is a weapon used with `attack`. */
 export function hasAttack<A extends WeaponAttack>(id: ItemId, attack: A): id is WeaponOfAttack<A> {
   const item = ITEMS[id];
   return item.kind === "weapon" && item.attack === attack;
 }
 
-/** Weapons and outfits are owned at most once; placeables pile up in the bag. */
+/** Weapons and outfits are owned at most once; placeables and consumables pile up in the bag. */
 export function isUnique(id: ItemId): boolean {
-  return !isPlaceable(id);
+  const { kind } = ITEMS[id];
+  return kind === "weapon" || kind === "cosmetic";
 }
 
 export function categoryOf(id: ItemId): ItemCategory {
@@ -156,19 +191,21 @@ export function categoryOf(id: ItemId): ItemCategory {
 
 export const CATEGORY_LABELS: Readonly<Record<ItemCategory, string>> = {
   placeable: "Objets",
+  consumable: "Consommables",
   weapon: "Armes",
   head: "Coiffes",
   torso: "Armures",
   back: "Capes",
 };
 
-/** The shop keeps the basic necessities; the merchant sells everything else (weapons and outfits). */
+/** The provisions merchant sells the basic necessities and the consumables; the weapon merchant, weapons and outfits. */
 export function vendorOf(id: ItemId): Vendor {
-  return isPlaceable(id) ? "shop" : "merchant";
+  return isUnique(id) ? "weapons" : "provisions";
 }
 
+export const VENDORS = Object.keys(GAME_CONFIG.merchants) as Vendor[];
+
 /** Item ids sold by each vendor, in display order. */
-export const VENDOR_ITEMS: Readonly<Record<Vendor, readonly ItemId[]>> = {
-  shop: ITEM_IDS.filter((id) => vendorOf(id) === "shop"),
-  merchant: ITEM_IDS.filter((id) => vendorOf(id) === "merchant"),
-};
+export const VENDOR_ITEMS = Object.fromEntries(
+  VENDORS.map((vendor) => [vendor, ITEM_IDS.filter((id) => vendorOf(id) === vendor)]),
+) as unknown as Readonly<Record<Vendor, readonly ItemId[]>>;

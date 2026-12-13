@@ -3,6 +3,7 @@ import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PerformanceSource } from "@/core/PerformanceMonitor";
 import type { Disposable } from "@/core/types";
 import type { GameEventBus, PanelId } from "@/game/events/GameEvents";
+import type { Vendor } from "@/game/items/catalog";
 import { ActionBar } from "./ActionBar";
 import { BossBar } from "./BossBar";
 import { HealthBar } from "./HealthBar";
@@ -10,6 +11,7 @@ import { Hud } from "./Hud";
 import { ManaBar } from "./ManaBar";
 import { LevelBar } from "./LevelBar";
 import { LootFeed } from "./LootFeed";
+import { AppearancePanel } from "./panels/AppearancePanel";
 import { CharacterPanel } from "./panels/CharacterPanel";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import { DIGIT_KEYS, type Panel } from "./panels/Panel";
@@ -25,7 +27,9 @@ import { Toast } from "./Toast";
 /**
  * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open
  * ("panel:changed" tells the game when the character must hold still, and who the player talks to).
- * The merchant's stall only opens next to the merchant, and closes when the player walks away.
+ * A merchant's stall only opens next to that merchant (the trade key opens the stall of the last one met), and
+ * closes when the player walks away. A metamorphosis potion opens the new looks (`appearance:edit-started`),
+ * closed once they are chosen.
  */
 export class Overlay implements Disposable {
   private readonly screenEffects: ScreenEffects;
@@ -45,7 +49,8 @@ export class Overlay implements Disposable {
   private readonly pauseMenu: PauseMenu;
   private active: PanelId | null = null;
   private paused = false;
-  private canTrade = false;
+  /** The merchants the player stands at, the last one met last. */
+  private trading: Vendor[] = [];
   private readonly unbindKeys: (() => void)[];
   private readonly unsubscribers: (() => void)[];
 
@@ -67,14 +72,19 @@ export class Overlay implements Disposable {
     this.screenButtons = new ScreenButtons(container, events);
     this.spellSlot = new SpellSlot(container, events, controls);
     this.panels = {
-      shop: new ShopPanel(container, events, close, { vendor: "shop", title: "Boutique", shortcut: controls.shop }),
-      merchant: new ShopPanel(container, events, close, {
-        vendor: "merchant",
-        title: "Marchand d'armes",
+      weapons: new ShopPanel(container, events, close, {
+        vendor: "weapons",
+        title: GAME_CONFIG.merchants.weapons.label,
+        shortcut: controls.trade,
+      }),
+      provisions: new ShopPanel(container, events, close, {
+        vendor: "provisions",
+        title: GAME_CONFIG.merchants.provisions.label,
         shortcut: controls.trade,
       }),
       inventory: new InventoryPanel(container, events, close, controls),
       character: new CharacterPanel(container, events, close, controls),
+      appearance: new AppearancePanel(container, events, close),
     };
     this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
@@ -85,11 +95,11 @@ export class Overlay implements Disposable {
     this.pauseMenu = new PauseMenu(container, events, controls);
 
     this.unbindKeys = [
-      keyboard.onPress(controls.shop, () => this.toggle("shop")),
       keyboard.onPress(controls.inventory, () => this.toggle("inventory")),
       keyboard.onPress(controls.character, () => this.toggle("character")),
       keyboard.onPress(controls.trade, () => {
-        if (this.canTrade) this.toggle("merchant");
+        const vendor = this.trading.at(-1);
+        if (vendor) this.toggle(vendor);
       }),
       keyboard.onPress(controls.close, () => this.back()),
       // Held down: the character stays put until the key goes up.
@@ -106,9 +116,14 @@ export class Overlay implements Disposable {
     ];
     this.unsubscribers = [
       events.on("pause:changed", ({ paused }) => (this.paused = paused)),
-      events.on("merchant:changed", ({ canTrade }) => {
-        this.canTrade = canTrade;
-        if (!canTrade && this.active === "merchant") this.show(null);
+      events.on("merchant:changed", ({ vendor, canTrade }) => {
+        this.trading = this.trading.filter((other) => other !== vendor);
+        if (canTrade) this.trading.push(vendor);
+        else if (this.active === vendor) this.show(null);
+      }),
+      events.on("appearance:edit-started", () => this.show("appearance")),
+      events.on("appearance:changed", () => {
+        if (this.active === "appearance") this.show(null);
       }),
     ];
   }

@@ -478,6 +478,15 @@ export const SOUNDS: Readonly<Record<SoundId, (voice: Voice) => void>> = {
   greet: (voice) => babble(voice, 3, 4, 0),
   talk: (voice) => babble(voice, randInt(5, 8), 0, 0),
   thanks: (voice) => babble(voice, 3, 5, 0.25),
+  // A potion drunk: three gulps, then a little sparkle.
+  potion: (voice) => {
+    for (const start of [0, 0.16, 0.32]) {
+      tone(voice, { frequency: [[0, 180], [0.1, 420]], start, attack: 0.01, decay: 0.1, gain: 0.45 });
+      noise(voice, { filter: "lowpass", frequency: 700, start, attack: 0.01, decay: 0.08, gain: 0.25 });
+    }
+    tone(voice, { frequency: 1568, start: 0.5, vibrato: [7, 20], attack: 0.01, decay: 0.5, gain: 0.18 });
+    tone(voice, { frequency: 2093, start: 0.58, attack: 0.01, decay: 0.4, gain: 0.12 });
+  },
   coins: (voice) => {
     const notes = [2093, 2637, 3136, 2794];
     let start = 0;

@@ -1,6 +1,14 @@
 # Planet Runner
 
-Jeu three.js : un personnage court sur une petite planète sphérique et se pilote à la souris. Il se dirige vers le point de la planète situé sous le curseur et ramasse des gemmes. Les gemmes servent à acheter, dans la boutique, les objets de première nécessité (feu de camp, tente, chaise de camping) que le personnage porte dans ses bras puis pose sur la planète.
+Jeu three.js : un personnage court sur une petite planète sphérique et se pilote à la souris. Il se dirige vers le point de la planète situé sous le curseur et ramasse des gemmes. Les gemmes servent à acheter, chez la marchande de provisions, les objets de première nécessité (feu de camp, tente, chaise de camping) que le personnage porte dans ses bras puis pose sur la planète.
+
+**Marchande de provisions et consommables** : sur la planète natale, une marchande ambulante au chapeau de paille, au sac plein de fioles et une potion à la main (pièce verte au-dessus de la tête) vend les objets à poser et les consommables. Comme le marchand d'armes, elle se promène, s'arrête quand le joueur approche, et `T` ouvre son étal tout près d'elle (si les deux marchands sont à portée, `T` ouvre l'étal du dernier rencontré). Les consommables s'empilent dans le sac et se boivent d'un clic dans l'inventaire (section « Consommables ») :
+- **Potion de soin** (4 gemmes) : rend 50 points de vie (refusée si la santé est déjà au maximum) ;
+- **Potion de magie** (4 gemmes) : rend 50 points de magie (refusée si la magie est pleine) ;
+- **Potion de métamorphose** (10 gemmes) : ouvre une fenêtre avec la figurine du personnage et tous les choix de la création (silhouette, peau, coiffure, pilosité, yeux, habits de base, bouton « Aléatoire ») ; la potion n'est bue qu'au clic sur « Boire la potion » (fermer la fenêtre la garde). La planète est alors reconstruite autour du nouveau personnage, à l'endroit où il se trouvait (les ennemis, gemmes et butins au sol réapparaissent), et la partie est sauvegardée ;
+- **Potion d'oubli** (15 orbes) : rend tous les points de caractéristique dépensés, à répartir de nouveau (refusée si aucun point n'est dépensé).
+
+**Filtres** : les étals des marchands et l'inventaire ont une barre de filtres : rareté (tous les objets en ont une désormais), type (armes, coiffes, armures, capes, consommables, objets ; plus sorts et ressources dans l'inventaire) et élément (Terre, Agilité, Chance, Intelligence : l'élément d'une arme, ou les caractéristiques qu'un élément de tenue augmente ; les sorts ont l'Intelligence), ainsi qu'un tri par type, rareté ou élément. Dans un étal, le tri regroupe aussi les objets sous un titre par groupe ; dans l'inventaire, il ordonne les tuiles de chaque section. Les touches `1` à `9` suivent l'ordre affiché. « Réinitialiser » remet tous les filtres.
 
 **Écran de démarrage** : au lancement, le jeu montre la liste des personnages de ce navigateur, le dernier joué en premier. Chaque carte affiche le nom, le niveau, la planète où il se trouve, la date de la dernière partie et trois pastilles de couleur (peau, cheveux, haut). Le personnage sélectionné tourne en 3D sur un petit socle, et on peut le faire pivoter en le glissant à la souris. « Jouer » (ou `Entrée`, ou un double-clic) reprend sa partie. Le ✕ d'une carte supprime le personnage et sa partie après un second clic de confirmation. « Nouvelle partie » ouvre la création d'un personnage : un nom, puis la silhouette (masculine ou féminine : épaules plus fines, cils et joues roses), la couleur de peau (six teintes), la coiffure (rasé, courts, en pétard, carré, queue de cheval, longs, chignon) et sa couleur, la pilosité (aucune, moustache, bouc, barbe), la couleur des yeux, et les habits de base (t-shirt, tunique ceinturée ou robe), avec la couleur du haut et du bas. La figurine se met à jour à chaque choix, et le bouton « Aléatoire » tire un look au hasard. « Commencer l'aventure » lance une nouvelle partie, sauvegardée tout de suite. Sans aucun personnage, l'écran s'ouvre directement sur la création. En jeu, « Changer de personnage » dans le menu pause sauvegarde puis ramène à cet écran. Une coiffe portée cache le haut des cheveux, mais une queue de cheval, des cheveux longs ou un carré dépassent dessous.
 
@@ -10,7 +18,7 @@ Un second portail de pierre, doré et aux runes ambrées, se dresse lui aussi su
 
 Le personnage a 100 points de vie. La planète natale est paisible : les loups errent sur Valdrak et attaquent si le personnage s'approche trop : ils s'accroupissent puis bondissent (s'éloigner pendant l'accroupissement esquive la morsure). Dormir dans une tente posée rend toute la santé ; à 0 PV, le personnage s'évanouit sur place et se réveille avec une partie de sa santé.
 
-Les armes ne sont pas vendues par la boutique mais par un marchand d'armes ambulant : un PNJ au chapeau et au sac rempli de lances, repérable de loin à la pièce d'or qui tourne au-dessus de sa tête. Il se promène sur la planète, s'arrête et se tourne vers le joueur quand celui-ci approche ; tout près de lui, `T` ouvre son étal, rangé par rayons (armes, coiffes, armures, capes). Chaque arme et chaque élément de tenue ne s'achète qu'une fois. Chaque arme a un élément, la caractéristique qui augmente ses dégâts (Terre, Agilité, Chance ou Intelligence). Il est affiché par une pastille à son symbole et à sa couleur, en bas à droite de l'icône de l'arme, dans l'étal (qui l'écrit aussi en toutes lettres), dans l'inventaire et sur les emplacements d'arme de la silhouette. Survoler la pastille rappelle à quoi elle sert.
+Les armes sont vendues par un marchand d'armes ambulant : un PNJ au chapeau et au sac rempli de lances, repérable de loin à la pièce d'or qui tourne au-dessus de sa tête. Il se promène sur la planète, s'arrête et se tourne vers le joueur quand celui-ci approche ; tout près de lui, `T` ouvre son étal, rangé par rayons (armes, coiffes, armures, capes). Chaque arme et chaque élément de tenue ne s'achète qu'une fois. Chaque arme a un élément, la caractéristique qui augmente ses dégâts (Terre, Agilité, Chance ou Intelligence). Il est affiché par une pastille à son symbole et à sa couleur, en bas à droite de l'icône de l'arme, dans l'étal (qui l'écrit aussi en toutes lettres), dans l'inventaire et sur les emplacements d'arme de la silhouette. Survoler la pastille rappelle à quoi elle sert.
 
 Le personnage a une arme principale et une arme secondaire. La première arme achetée devient l'arme principale et la deuxième l'arme secondaire (une troisième attend dans le sac). L'arme active est dans la main droite, l'autre est portée en travers du dos, et les deux se croisent en X quand les mains sont occupées. `Q` ou la molette de la souris fait passer de l'une à l'autre : la main va chercher l'arme par-dessus l'épaule, avec un bruit de dégainage. Porter un objet à poser range l'arme dans le dos, et elle revient en main une fois l'objet posé. `R` range l'arme dans le dos. Dans l'inventaire, les boutons « Principale » et « Secondaire » de chaque arme la placent dans l'emplacement voulu (et intervertissent les deux armes si besoin). Quand la lance est au sol, on peut quand même passer à l'autre arme, et la lance ramassée retourne à sa place.
 
@@ -45,12 +53,11 @@ La partie se sauvegarde depuis le menu pause (`Échap`, « Sauvegarder la partie
 
 | Touche | Action |
 |---|---|
-| Souris | Le personnage court vers le curseur, y compris quand il porte un objet (il reste immobile tant que la boutique, l'inventaire ou l'étal du marchand est ouvert) |
+| Souris | Le personnage court vers le curseur, y compris quand il porte un objet (il reste immobile tant qu'un panneau est ouvert : inventaire, personnage, étal d'un marchand, métamorphose) |
 | `X` (maintenu) | Rester sur place : tant que la touche est enfoncée, le personnage ne fait plus que se tourner vers le curseur (pour viser) ; il repart dès qu'elle est relâchée. Le bouton de la barre d'actions fonctionne de même (maintenir le clic) |
-| `S` | Ouvrir ou fermer la boutique |
 | `I` | Ouvrir ou fermer l'inventaire |
-| `T` | Ouvrir ou fermer l'étal du marchand d'armes (seulement à côté de lui) |
-| `1` à `9` | Acheter, prendre en main, porter ou retirer l'objet correspondant dans le panneau ouvert (les suivants se cliquent) |
+| `T` | Ouvrir ou fermer l'étal du marchand à côté du personnage : marchand d'armes ou marchande de provisions (le dernier rencontré si les deux sont proches) |
+| `1` à `9` | Acheter, prendre en main, porter, retirer ou boire l'objet correspondant dans le panneau ouvert, dans l'ordre affiché (les suivants se cliquent) |
 | `Q` / molette | Passer de l'arme principale à l'arme secondaire, et inversement ; avec un objet dans les bras, le ranger et reprendre l'arme |
 | `E` | Poser l'objet tenu devant le personnage (anneau rouge si la place est prise) |
 | `R` | Ranger l'objet tenu dans l'inventaire, ou l'arme tenue dans le dos |
@@ -123,7 +130,7 @@ graph TD
 | Couche | Peut importer | Responsabilité |
 |---|---|---|
 | `main.ts` | `app`, `ui/start` | Monte l'écran de démarrage puis le jeu du personnage choisi, et gère le cleanup HMR. Rien d'autre. |
-| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, bruitages, Overlay), choisit la scène active et applique la pause. |
+| `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, service d'achat, consommables, musique, bruitages, Overlay), choisit la scène active et applique la pause. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
 | `ui/` | `game/events`, `game/items/catalog`, `game/magic/spells` et `game/character/stats` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. Exception : `ui/start` (l'écran de démarrage, avant tout jeu) lit le `SaveRoster` de `app` et montre la figurine avec `CharacterRig` et `game/character/appearance`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
@@ -137,7 +144,7 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : écran de démarrage (StartScreen) → new Game(mounts, personnage, roster, onQuit).start() → retour à l'écran sur "quit:requested" ; HMR dispose
 ├── app/
-│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, MagicState, CharacterState, Shop, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
+│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, MagicState, CharacterState, Shop, Consumables, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
 │   └── SaveRoster.ts               # les personnages du navigateur (liste d'ids + une sauvegarde par personnage dans le localStorage) : list(), createId(), load() (validé par parseSave), save(), remove() ; reprise de l'emplacement unique des anciennes versions
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
@@ -160,7 +167,7 @@ src/
 │   ├── events/
 │   │   └── GameEvents.ts           # catalogue des événements (nom → payload) ; PanelId, WorldId, EnemyKind, EnemyAction, EnemyHitCause, Currency, SpellFailure
 │   ├── state/
-│   │   ├── WalletState.ts          # soldes de chaque monnaie (gemmes, orbes) et ressource : gagnés au ramassage, dépensés en boutique ou chez le marchand (trySpend(cost) : tout ou rien)
+│   │   ├── WalletState.ts          # soldes de chaque monnaie (gemmes, orbes) et ressource : gagnés au ramassage, dépensés chez les marchands (trySpend(cost) : tout ou rien)
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet porté + armes principale / secondaire (active, dégainée ou non) + tenue portée + objets « au sol » (lance lancée) : held (dérivé), take / assign / switchWeapon / stow / wear, releaseHeld() / retrieve() ; "inventory:changed", "outfit:changed", "weapon:drawn"
 │   │   ├── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" / "player:healed" → soin, "player:fainted" à 0 ; maximum suivant la tenue ("character:changed" maxHealth)
 │   │   ├── CharacterState.ts       # niveau, expérience ("enemy:hit" killed → enemies.*.xp), points de caractéristique ("stats:spend-requested"), bonus de la tenue ("outfit:changed") ; "character:changed", "character:leveled-up" ; implémente CombatPower (multiplicateur de dégâts par arme et des sorts)
@@ -171,7 +178,7 @@ src/
 │   ├── save/
 │   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData : planète courante + WorldSave de chaque planète, InventorySave, MagicSave, CharacterSave, PlacedItemSave, SAVE_VERSION) + parseSave (validation, reprise des formats 1 et 2, orbes, magie et niveau 1 par défaut)
 │   ├── items/
-│   │   ├── catalog.ts              # ItemId (PlaceableId, WeaponId, CosmeticId, WeaponOfAttack), ITEMS (prix et monnaie), ITEM_IDS, isPlaceable / isWeapon / isCosmetic / isUnique / hasAttack ; catégories (categoryOf, CATEGORY_LABELS) ; WeaponSlot, Loadout, CosmeticSlot, Outfit ; vendorOf / VENDOR_ITEMS (boutique ou marchand)
+│   │   ├── catalog.ts              # ItemId (PlaceableId, WeaponId, CosmeticId, ConsumableId, WeaponOfAttack), ITEMS (prix et monnaie, rareté), ITEM_IDS, isPlaceable / isWeapon / isCosmetic / isConsumable / isUnique / hasAttack ; catégories (categoryOf, CATEGORY_LABELS) ; WeaponSlot, Loadout, CosmeticSlot, Outfit ; vendorOf / VENDORS / VENDOR_ITEMS (marchand d'armes ou de provisions)
 │   │   ├── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée, lance + SPEAR_TIP, arc et arbalète à corde tendue (ItemModel.draw) + flèche createArrow / ARROW_LENGTH, carreau BOLT_SCALE)
 │   │   ├── weaponModels.ts         # modèles des armes à orbes (WEAPON_BUILDERS : hache, marteau runique, lame de givre, dagues jumelles avec leur seconde lame ItemModel.offhand, bâton de mage, chakram + CHAKRAM_CENTER)
 │   │   ├── resources.ts            # raretés (Rarity, RARITY_LABELS, RARITY_COLORS), ressources (ResourceId, RESOURCES), WalletEntry (monnaie ou ressource), Cost (prix, recette ou butin)
@@ -182,7 +189,9 @@ src/
 │   │   ├── Fireballs.ts            # pool de boules de feu : vol en ligne droite à hauteur fixe, explosion sur un ennemi (BlastTarget.touches), un obstacle ou en bout de portée → BlastTarget.blast + secousse + "fireball:exploded"
 │   │   └── MagicEffects.ts         # braises des boules de feu, explosion (braises, fumée, anneau de feu), lueur du soin (étincelles montantes, anneau vert) ; pools Particles additifs
 │   ├── shop/
-│   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ne se vend qu'une fois, et seulement près du marchand ("merchant:changed")
+│   │   └── Shop.ts                 # "shop:purchase-requested" → paie (Wallet) → livre (Inventory) ; une arme ou une tenue ne se vend qu'une fois ; chaque objet seulement près de son marchand ("merchant:changed" { vendor })
+│   ├── consumables/
+│   │   └── Consumables.ts          # "item:use-requested" → effet du consommable (soin "player:healed", magie, oubli CharacterState.resetStats, métamorphose "appearance:edit-started" puis "appearance:change-requested" → Looks.reshape) → "item:used" ou "item:use-failed"
 │   ├── audio/
 │   │   ├── AmbientMusic.ts         # musique d'ambiance générée (Web Audio) : nappes d'accords (propres à chaque planète, "world:changed") + mélodie clairsemée + échos ; son coupé ("sound:changed") → contexte audio suspendu
 │   │   ├── SoundEffects.ts         # bruitages (Web Audio, son propre contexte) : SoundPlayer.play(son, volume, pan, étouffement, hauteur) ; suspendu en pause, son coupé ("sound:changed") et après quelques secondes de silence
@@ -194,7 +203,7 @@ src/
 │   │   │   ├── characterFeatures.ts # modelFeatures : cheveux (le haut caché sous une coiffe), pilosité, silhouette féminine (cils, joues), manches et coupe des habits de base (tunique, robe)
 │   │   │   └── CharacterRig.ts     # figurine en pâte à modeler (palette CharacterPalette, ou CharacterLook complet pour le joueur, accessoires attach(), tenue dress() dans des emplacements tête / torse / dos, armes en travers du dos sheathe()) + course / portage / allongé / sursaut / garde, coups d'épée, lancer, tir à l'arc (main gauche qui tend la corde), dégainage ; cape qui flotte avec la course
 │   │   ├── merchant/
-│   │   │   └── Merchant.ts         # marchand d'armes : CharacterRig + chapeau, sac de lances, pièce tournante ; errance, accueil du joueur, "merchant:changed"
+│   │   │   └── Merchant.ts         # marchand ambulant d'un Vendor (armes ou provisions, GAME_CONFIG.merchants) : CharacterRig + chapeau, sac de lances ou de fioles, objet en main, pièce tournante ; errance, accueil du joueur, "merchant:changed" { vendor, canTrade }
 │   │   ├── enemies/
 │   │   │   ├── Horde.ts            # tous les ennemis d'une planète (effectif par espèce) : apparition, séparation, attaque → "player:hit", actions audibles → "enemy:acted", strike() / pierce() / blast() → "enemy:hit", touches() (contact d'une boule de feu), mort → "enemy:killed" (butin), réapparition
 │   │   │   ├── Enemy.ts            # IA commune (EnemySettings) : errance (cris) → poursuite → préparation → attaque → récupération ; touché → recul (sauf espèces imperturbables : hurtDuration 0) ; étourdi (stun) ou glacé (chill : tout au ralenti) avec leurs marqueurs (StatusMarkers) ; mort ; update() renvoie un EnemyCue ; interfaces Prey, EnemyTerrain, EnemyRig
@@ -243,7 +252,7 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » (WorldId) : composition + ordre des systèmes ; reprend un WorldSave (graine, joueur, objets posés) ou accueille le joueur par le passage (arrival), et produit un WorldSave (snapshot)
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis S/I/P/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis I/P/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
 │   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", son → "sound:toggle-requested", plein écran, « Commandes du jeu » : récapitulatif des touches, « Changer de personnage » → "quit:requested"), abonné à "pause:changed", "sound:changed" et "save:finished" (heure ou échec de la sauvegarde)
 │   ├── ScreenButtons.ts            # boutons ronds en haut à droite : couper le son ("sound:toggle-requested", "sound:changed") et plein écran
 │   ├── fullscreen.ts               # API plein écran du navigateur : canGoFullscreen, isFullscreen, toggleFullscreen, onFullscreenChange
@@ -258,7 +267,8 @@ src/
 │   ├── statTexts.ts                # libellés des caractéristiques (STAT_LABELS), armes qu'elles renforcent (statTargets), bonus d'une tenue (itemBonus), élément d'une arme (weaponElement, elementHint)
 │   ├── elementBadge.ts             # markElement : pastille de l'élément d'une arme dans le coin de son icône
 │   ├── start/
-│   │   ├── StartScreen.ts          # écran de démarrage : liste des personnages (jouer, supprimer) et création (nom + choix d'apparence)
+│   │   ├── StartScreen.ts          # écran de démarrage : liste des personnages (jouer, supprimer) et création (nom + AppearanceForm)
+│   │   ├── AppearanceForm.ts       # tous les choix d'apparence (styles et nuanciers), partagé par la création et la potion de métamorphose
 │   │   └── CharacterPreview.ts     # figurine du personnage qui tourne sur un socle, dans son propre petit WebGLRenderer (glisser pour la tourner)
 │   ├── SpellSlot.ts                # emplacement de sort (bas gauche) : sort, coût, touches, magie insuffisante, recharge ("spell:changed", "mana:changed", "spell:cast") ; clic → "spell:equip-requested"
 │   ├── ScreenEffects.ts            # flash rouge des coups + écran de nuit pendant le sommeil + voile de traversée ("travel:started" → "world:changed")
@@ -269,7 +279,9 @@ src/
 │   ├── icons.ts                    # icônes SVG inline (objets, monnaies CURRENCY_ICONS, sorts SPELL_ICONS, magie, clic droit) + couleurs d'accent des objets et des sorts
 │   └── panels/
 │       ├── Panel.ts                # panneau de base : latéral, ou grande fenêtre centrée (`wide`) ; en-tête, liste, pied, ouverture ; DIGIT_KEYS (touches 1 à 9)
-│       ├── ShopPanel.ts            # étal d'un vendeur (boutique ou marchand), par rayons, prix dans leur monnaie → "shop:purchase-requested" (armes et tenues possédées affichées « Possédé »)
+│       ├── ItemFilter.ts           # barre de filtres (rareté, type, élément) et tri ; Filterable, filterableItem, elementsOf
+│       ├── AppearancePanel.ts      # potion de métamorphose (grande fenêtre) : figurine (CharacterPreview, seulement ouverte) + AppearanceForm → "appearance:change-requested"
+│       ├── ShopPanel.ts            # étal d'un marchand (armes ou provisions), filtres, regroupé selon le tri, prix dans leur monnaie → "shop:purchase-requested" (armes et tenues possédées affichées « Possédé »)
 │       ├── InventoryPanel.ts       # inventaire en grande fenêtre : à gauche la silhouette du personnage et ses emplacements (coiffe, armure, cape, armes principale et secondaire, sort ; clic → retirer / dégainer / changer de sort, glisser-déposer d'une arme ou d'une tenue) et le bonus de la tenue ; à droite des tuiles par section (armes, tenues, sorts, objets, ressources), clic → équiper
 │       └── CharacterPanel.ts       # fiche du personnage (P) : niveau, expérience, vie max, les quatre caractéristiques (réparties + équipement, bonus de dégâts) ; +1 (clic ou chiffre), +5, Tout → "stats:spend-requested"
 └── styles/
@@ -317,7 +329,7 @@ sequenceDiagram
   S->>N: update → recharge de la magie (MagicState.regenerate), geste en cours → sort déclenché à `release` (boule de feu lancée, ou emit("player:healed"))
   S->>F: update → vol des boules de feu, contact (horde.touches), obstacle ou portée → horde.blast() + emit("fireball:exploded")
   S->>W: update → séparation, IA de chaque ennemi, attaque → player.takeHit() + emit("player:hit"), retrait des ennemis morts → emit("enemy:killed"), réapparitions
-  S->>M: update (planète natale seulement) → errance ou accueil du joueur → emit("merchant:changed") si besoin
+  S->>M: update (chaque marchand de la planète) → errance ou accueil du joueur → emit("merchant:changed") si besoin
   S->>Z: update → fin du sommeil en cours, ou proximité d'une tente → emit("sleep:changed") si besoin
   S->>C: update → vue active (cadrage + brouillard amortis), suit position + lastMove du joueur
   S->>G: update → bobbing, ramassage → emit("gem:collected")
@@ -373,6 +385,16 @@ graph LR
   Horde -- "enemy:killed" --> LootDrops
   Horde -- "enemy:killed" --> CombatEffects
   ShopPanel -- "shop:purchase-requested" --> Shop
+  InventoryPanel -- "item:use-requested" --> Consumables
+  Consumables -- "consume()" --> InventoryState
+  Consumables -- "player:healed" --> HealthState
+  Consumables -- "gain()" --> MagicState
+  Consumables -- "resetStats()" --> CharacterState
+  Consumables -- "appearance:edit-started" --> Overlay
+  AppearancePanel -- "appearance:change-requested" --> Consumables
+  Consumables -- "Looks.reshape()" --> Game
+  Game -- "appearance:changed" --> AppearancePanel
+  Consumables -- "item:used / item:use-failed" --> Toast
   Shop -- "trySpend()" --> WalletState
   Shop -- "add()" --> InventoryState
   Shop -- "item:purchased" --> ShopPanel
@@ -478,7 +500,9 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `InventoryState` émet `weapon:drawn` : `Gear` fait jouer au personnage le geste `draw` (la main passe par-dessus l'épaule) et `SoundDirector` le bruit de dégainage. Ce n'est pas le cas pour une lance ramassée au sol. `outfit:changed { outfit }` est émis à part. `Gear` (système de la scène) construit les modèles de la tenue (`createItemModel`, dont les constructeurs sont dans `outfitModels.ts`) et les confie au personnage (`Outfitted.dress`, emplacements tête, torse et dos de `CharacterRig`). Il pend aussi en travers du dos, croisées, les armes de l'équipement qui ne sont ni en main ni au sol (`Outfitted.sheathe`, table `SLUNG` : sens et décalage de chaque arme). Il ne reconstruit que ce qui a changé. Une cape écarte un peu les armes du dos, et `CharacterRig` la fait pivoter selon la vitesse de course. La molette passe par `PointerInput.onWheel` : `Gear` cumule le défilement jusqu'à `loadout.wheelThreshold`, puis l'ignore pendant `loadout.switchCooldown` (un pavé tactile continue de défiler après le geste). Le personnage endormi ne change pas d'arme.
 
-**Marchand d'armes** : `vendorOf` (catalogue) range chaque objet chez un vendeur : les objets à poser à la boutique, tout le reste (armes et tenues) chez le marchand. `ShopPanel` regroupe les objets par catégorie (`categoryOf`, `CATEGORY_LABELS`) quand un vendeur en a plusieurs ; la liste défile, et seuls les neuf premiers objets ont une touche. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) ; `Overlay` en crée deux (boutique sur `S`, étal du marchand sur `T`). Les deux émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` n'ouvre l'étal qu'à portée et le referme quand le joueur s'éloigne, `ActionBar` affiche l'action, et `Shop` refuse un achat d'arme hors de portée. Le marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
+**Marchands** : `vendorOf` (catalogue) range chaque objet chez un vendeur (`Vendor`, une clé de `GAME_CONFIG.merchants`) : les objets à poser et les consommables chez la marchande de provisions, les armes et les tenues chez le marchand d'armes. Chaque planète liste ses marchands (`worlds.*.merchants`) et `PlanetScene` crée un `Merchant` par vendeur. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) sous une barre `ItemFilter`, regroupés selon le tri (par catégorie par défaut : `categoryOf`, `CATEGORY_LABELS`) ; la liste défile, et seuls les neuf premiers objets affichés ont une touche. `Overlay` crée un `ShopPanel` par vendeur (`PanelId` = `Vendor` | `inventory` | `character` | `appearance`). Tous émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { vendor, canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` tient la liste des marchands à portée, `T` ouvre l'étal du dernier rencontré, et il se referme quand le joueur s'éloigne ; `ActionBar` affiche l'action avec le nom du marchand ; `Shop` refuse un achat hors de portée de son marchand. Chaque marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
+
+**Consommables** : `kind: "consumable"` (catalogue `ConsumableItem`, `ConsumableId`, `effect`) ; ils s'empilent dans le sac (`isUnique` faux) et ne se prennent pas en main. `InventoryPanel` émet `item:use-requested` ; `Consumables` (service de `Game`, comme `Shop`) vérifie que l'effet sert à quelque chose, puis consomme (`InventoryState.consume`) et applique l'effet, ou répond `item:use-failed`. La métamorphose passe par l'UI : `appearance:edit-started` ouvre `AppearancePanel`, qui demande `appearance:change-requested` ; la potion n'est consommée qu'à ce moment, puis `Consumables` appelle `Looks.reshape` (implémenté par `Game`, propriétaire du profil). `Game` met à jour le profil, émet `appearance:changed` (aussi au démarrage, pour que l'UI connaisse l'apparence), puis, après la frame en cours, reconstruit la scène de la planète courante à partir de son `snapshot()` (comme un voyage, sans portail) et sauvegarde.
 
 **Rester sur place et panneaux** : l'ancrage dure tant que `X` est enfoncé. `Overlay` émet `anchor:requested { anchored: true }` à l'appui (`KeyboardInput.onPress`) et `{ anchored: false }` au relâchement (`onRelease`, distribué même pendant la pause et à la perte du focus, donc l'ancre ne reste jamais bloquée). Le bouton de la barre d'actions fait de même à l'appui et au relâchement du clic (pointeur capturé). `PointerTargeting`, le contrôleur souris, applique l'ancrage, le transmet au joueur (`Steerable.setAnchored`) et répond par `anchor:changed`, qu'affiche `ActionBar`. Ancré, `Player` continue de se tourner vers le curseur (pour viser un lancer) mais n'avance plus, et l'épée ne donne plus d'élan. `Overlay` émet `panel:changed { panel }` (`PanelId` ou `null`) à chaque changement de panneau : tant qu'un panneau est ouvert, `PointerTargeting` ne donne plus de destination au joueur et l'ancre, donc le personnage ne bouge plus du tout ; `SoundDirector` fait parler le marchand quand son étal s'ouvre.
 
@@ -539,7 +563,7 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
 | Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. S'il doit survivre à un rechargement, voir « Nouvelle donnée sauvegardée ». |
 | Nouvelle donnée sauvegardée | Ajouter le champ dans `SaveData` (ou `WorldSave` pour ce qui vit dans la scène : il y en a un par planète visitée) et sa validation dans `parseSave` (ou `parseWorld`), l'écrire dans `Game.save` (ou `PlanetScene.snapshot`) et le relire dans `Game.restore` (ou le constructeur de `PlanetScene`). Si les anciennes sauvegardes ne peuvent plus être lues, incrémenter `SAVE_VERSION` : elles seront ignorées. Tout tirage au hasard qui façonne la planète passe par le `Random` issu de la graine, sinon elle change au rechargement. |
-| Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la boutique ; `kind: "weapon"` avec son prix et son `attack` ; ou `kind: "cosmetic"` avec sa `rarity`, sa recette `recipe` (ressources, dont au moins une de sa rareté), son `slot`, sa vie `health` et ses points `stats` ; les deux derniers sont vendus par le marchand ; `currency: "orbs"` pour un prix en orbes), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts` (ou `WEAPON_BUILDERS` de `weaponModels.ts`, `OUTFIT_BUILDERS` de `outfitModels.ts`), ainsi que son icône et sa couleur dans `ui/icons.ts`. Pour une arme, ajouter aussi sa façon de pendre dans le dos dans `SLUNG` de `game/systems/Gear.ts` et sa caractéristique dans `GAME_CONFIG.progression.weaponStats`. Le type `ItemId` impose de compléter chaque table. |
+| Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items`, avec sa `rarity` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la marchande de provisions ; `kind: "consumable"` avec son `effect`, son `amount` éventuel et la `color` de sa fiole, vendu par la marchande de provisions (un nouvel effet se traite dans `Consumables.use` et ses textes dans `USES` de `ui/Toast.ts`) ; `kind: "weapon"` avec son prix et son `attack` ; ou `kind: "cosmetic"` avec sa `rarity`, sa recette `recipe` (ressources, dont au moins une de sa rareté), son `slot`, sa vie `health` et ses points `stats` ; les deux derniers sont vendus par le marchand ; `currency: "orbs"` pour un prix en orbes), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts` (ou `WEAPON_BUILDERS` de `weaponModels.ts`, `OUTFIT_BUILDERS` de `outfitModels.ts`), ainsi que son icône et sa couleur dans `ui/icons.ts`. Pour une arme, ajouter aussi sa façon de pendre dans le dos dans `SLUNG` de `game/systems/Gear.ts` et sa caractéristique dans `GAME_CONFIG.progression.weaponStats`. Le type `ItemId` impose de compléter chaque table. |
 | Nouvel élément de tenue | `kind: "cosmetic"` et `slot` (`head`, `torso`, `back`) dans `GAME_CONFIG.items`, ses couleurs dans `GAME_CONFIG.cosmetics`, son modèle dans `OUTFIT_BUILDERS` de `game/items/outfitModels.ts`, construit dans le repère de son emplacement (voir l'en-tête du fichier : centre de la tête, repère du corps, haut des épaules). Pour un nouvel emplacement (pieds, mains…), l'ajouter à `COSMETIC_SLOTS` (catalogue), à `outfitSockets` de `CharacterRig`, à `CATEGORY_LABELS` et à `SLOT_LABELS` d'`InventoryPanel`. |
 | Nouveau coup d'épée | Ajouter ses réglages dans `GAME_CONFIG.sword.moves` (durée, dégâts, portée, arc, élan, couleur), sa pose dans `SWINGS` de `CharacterRig.ts`, sa traînée dans `SHAPES` de `combat/SwordTrail.ts`, et sa place dans les combos des armes qui l'utilisent (`GAME_CONFIG.melee`). Le type `SwingMove` impose de compléter chaque table. |
 | Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet (pour un butin d'ennemi : `loot` des espèces, `rollLoot` de `Horde`, `COLLECTED`, modèle et altitude dans `LootDrops`), son compteur dans `COUNTERS` de `ui/Hud.ts`, son icône dans `CURRENCY_ICONS`, son nom dans `CURRENCY_NAMES` de `ShopPanel` et sa lecture (avec une valeur par défaut) dans `parseSave`. Un objet se paie dans cette monnaie avec `currency` dans `GAME_CONFIG.items`. |
@@ -549,7 +573,7 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Nouvelle arme de jet | `attack: "throw"` dans `GAME_CONFIG.items` : `SpearThrow` la prend en charge (réglages de vol dans `GAME_CONFIG.spear`, à scinder par arme le jour où il y en a plusieurs). Son modèle doit avoir sa pointe sur +Y, à `SPEAR_TIP` de l'origine. |
 | Nouvelle arme de mêlée | `attack: "swing"` dans `GAME_CONFIG.items` et son profil dans `GAME_CONFIG.melee` (combo, dégâts, portée, vitesse, traînée, atouts `slam` / `chill` / `focus` / `offhand`), ses couleurs dans `GAME_CONFIG.weaponLooks` et son modèle dans `WEAPON_BUILDERS` de `game/items/weaponModels.ts` (lame dans le plan XY, le long de +Y). Le type `MeleeWeaponId` impose de compléter `GAME_CONFIG.melee`. |
 | Nouvelle arme à distance | `attack: "shoot"` dans `GAME_CONFIG.items` : `BowShot` la prend en charge avec ses propres réglages (une section comme `GAME_CONFIG.crossbow`, ajoutée à `SHOOTERS` et aux pools de `BowShot`) ; son modèle peut exposer `draw(pull, nocked)`. Pour un tout autre mode d'attaque, ajouter une valeur d'`attack`, un système dans `game/combat/` qui s'équipe sur `held` (voir `BowShot`), sa pose dans `SWINGS` de `CharacterRig` (type `AimMove` ou `ArmMove`) et son libellé dans `ATTACK_LABELS` d'`ActionBar`. |
-| Nouveau vendeur | Ajouter la valeur à `Vendor` et sa règle dans `vendorOf` (catalogue), un `ShopPanel` avec ce `vendor` dans `Overlay`, et la condition d'achat dans `Shop.buy`. |
+| Nouveau marchand | Ajouter son entrée dans `GAME_CONFIG.merchants` (nom, position de départ, palette, sac, objet en main, voix) et l'ajouter aux `merchants` des planètes où il se promène ; sa règle dans `vendorOf` (catalogue) et un `ShopPanel` avec ce `vendor` dans `Overlay` (le type `PanelId` l'impose). |
 | Nouvel écran ou niveau (menu, game over…) | `scenes/` : implémenter `GameScene`, puis `engine.setScene(new MaScene(deps))` depuis `Game`. |
 | Nouveau widget UI | `ui/` : classe `Disposable` montée dans `#ui`, pilotée par les événements et instanciée par `Overlay`. Ajouter `pointer-events: auto` si elle est cliquable. Pour un nouveau panneau, étendre `Panel` et le brancher dans `Overlay`. |
 | Nouveau réglage | Ajouter la valeur dans `GAME_CONFIG`, à injecter en paramètre de constructeur avec cette valeur par défaut (`config = GAME_CONFIG.x`). |
@@ -571,6 +595,15 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-13 — Marchande de provisions, consommables et filtres
+
+- La boutique (`S`, `controls.shop`, `PanelId` `"shop"`) disparaît : ses objets sont vendus par un nouveau PNJ, la marchande de provisions. `Vendor` devient `"weapons" | "provisions"`, les clés de la nouvelle section `GAME_CONFIG.merchants` (apparence de chaque marchand) ; `GAME_CONFIG.merchant` ne garde que les réglages de déplacement communs. `worlds.*.merchant` (booléen) devient `worlds.*.merchants` (liste de vendeurs) ; `PlanetScene` crée un `Merchant(…, vendor)` par vendeur.
+- `merchant:changed` porte le `vendor` ; `Shop`, `Overlay` et `ActionBar` tiennent la liste des marchands à portée.
+- Nouveau type d'objet `consumable` (potions de soin, de magie, de métamorphose et d'oubli) et nouveau service `game/consumables/Consumables.ts`, créé par `Game`. Nouveaux événements `item:use-requested`, `item:used`, `item:use-failed`, `appearance:edit-started`, `appearance:change-requested`, `appearance:changed`. `InventoryState.consume`, `CharacterState.spent` / `resetStats`.
+- `Game` possède désormais le profil (mutable) : une métamorphose reconstruit la scène de la planète courante depuis son snapshot, puis sauvegarde.
+- Tous les objets ont une `rarity`. UI : `ItemFilter` (filtres rareté / type / élément + tri) dans `ShopPanel` et `InventoryPanel` ; formulaire d'apparence extrait dans `ui/start/AppearanceForm.ts`, partagé par `StartScreen` et le nouveau `AppearancePanel` ; `PanelOptions.shortcut` devient facultatif.
+- Nouveau bruitage `potion` ; chaque marchand a sa voix (`merchants.*.voice`).
 
 ### 2026-12-13 — Écran de démarrage, personnages et création
 

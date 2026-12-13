@@ -59,11 +59,16 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
     return this.health.max + this.bonusHealth;
   }
 
-  /** Points not spent yet. */
-  get unspent(): number {
+  /** Points spent in the characteristics. */
+  get spent(): number {
     let spent = 0;
     for (const stat of STAT_IDS) spent += this.base[stat];
-    return pointsAtLevel(this.currentLevel, this.config) - spent;
+    return spent;
+  }
+
+  /** Points not spent yet. */
+  get unspent(): number {
+    return pointsAtLevel(this.currentLevel, this.config) - this.spent;
   }
 
   /** Points in `stat`, spent and worn. */
@@ -103,6 +108,13 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
     const spent = Math.min(Math.floor(points), this.unspent);
     if (spent <= 0) return;
     this.base[stat] += spent;
+    this.publish();
+  }
+
+  /** Gives back every point spent, to spend again (a potion of oblivion). */
+  resetStats(): void {
+    if (this.spent === 0) return;
+    for (const stat of STAT_IDS) this.base[stat] = 0;
     this.publish();
   }
 
