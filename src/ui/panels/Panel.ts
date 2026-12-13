@@ -10,16 +10,22 @@ export interface PanelOptions {
   shortcut: string;
   /** Asks the owner (Overlay) to close the panel. */
   onClose: () => void;
+  /** A large window in the middle of the screen, instead of a side sheet. */
+  wide?: boolean;
 }
 
-/** Side sheet with a header, a list of slots and a footer hint. The Overlay opens one at a time. */
+/**
+ * Side sheet (or, `wide`, a large centered window) with a header, a list of slots and a footer hint.
+ * The Overlay opens one at a time.
+ */
 export abstract class Panel implements Disposable {
   protected readonly root = el("section", "panel");
   protected readonly headerExtra = el("div", "panel__extra");
   protected readonly list = el("div", "panel__list");
   protected readonly footer = el("footer", "panel__footer");
 
-  constructor(container: HTMLElement, { title, shortcut, onClose }: PanelOptions) {
+  constructor(container: HTMLElement, { title, shortcut, onClose, wide = false }: PanelOptions) {
+    this.root.classList.toggle("panel--wide", wide);
     const heading = el("h2", "panel__title", title);
     heading.append(keycap(shortcut));
     const close = el("button", "panel__close", "×");
