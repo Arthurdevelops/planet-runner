@@ -19,6 +19,7 @@ import { Horde } from "@/game/entities/enemies/Horde";
 import { Fireballs } from "@/game/magic/Fireballs";
 import { MagicEffects } from "@/game/magic/MagicEffects";
 import { Spellcasting, type SpellStore, type Vitals } from "@/game/magic/Spellcasting";
+import type { CharacterLook } from "@/game/character/appearance";
 import type { CombatPower, Fortune } from "@/game/character/stats";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
@@ -58,6 +59,8 @@ export interface PlanetSceneDeps {
   arrival: WorldId | null;
   /** The character's level: some gateways only open at a level. */
   progress: Progress;
+  /** How the character looks. */
+  look: CharacterLook;
 }
 
 /**
@@ -77,7 +80,7 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival, progress }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival, progress, look }: PlanetSceneDeps) {
     const { camera: cameraConfig } = GAME_CONFIG;
     const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
@@ -88,7 +91,7 @@ export class PlanetScene implements GameScene {
     const clearings = world.gateways.map((settings) => gatewayClearing(settings, world.radius));
     if (world.arena) clearings.push(arenaClearing(world.arena, world.radius));
     const planet = new Planet(saved?.seed ?? randomSeed(), world, clearings);
-    const player = new Player(planet);
+    const player = new Player(planet, look);
     const gateways = world.gateways.map((settings) => new Gateway(settings, planet, player, this.camera, events, progress));
     const arena = world.arena ? new Arena(world.arena, planet, events) : null;
     // Before anything that reads where the player stands: the camera snaps to it, enemies spawn away from it.

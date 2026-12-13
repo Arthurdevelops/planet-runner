@@ -6,6 +6,7 @@ import type { AimMove, SwingMove } from "@/game/combat/moves";
 import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
 import type { CastGesture } from "@/game/magic/spells";
 import type { Planet } from "@/game/world/planet/Planet";
+import type { CharacterLook } from "@/game/character/appearance";
 import { CharacterRig } from "./CharacterRig";
 
 /**
@@ -29,17 +30,20 @@ export class Player implements Updatable {
   private warpAmount = 0;
   /** Tangent push (bite knock-back, sword lunge), fading over time. */
   private readonly impulse = new THREE.Vector3();
-  private readonly rig = new CharacterRig();
+  private readonly rig: CharacterRig;
 
   private readonly up = new THREE.Vector3();
   private readonly toTarget = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly basis = new THREE.Matrix4();
 
+  /** @param look how the character looks (chosen at its creation) */
   constructor(
     private readonly planet: Planet,
+    look: CharacterLook,
     private readonly config = GAME_CONFIG.player,
   ) {
+    this.rig = new CharacterRig(look);
     this.position = new THREE.Vector3(0, planet.radius, 0);
     this.object.add(this.rig.root);
     this.syncObject();

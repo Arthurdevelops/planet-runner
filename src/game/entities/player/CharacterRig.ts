@@ -3,7 +3,9 @@ import { GAME_CONFIG } from "@/config/game.config";
 import { SWING_PHASES, type ArmMove } from "@/game/combat/moves";
 import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
 import type { CastGesture } from "@/game/magic/spells";
+import type { CharacterLook } from "@/game/character/appearance";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { modelFeatures } from "./characterFeatures";
 import { easeInOutCubic, easeOutCubic } from "@/math/easing";
 
 /** Clay colors of a figurine (the player, the merchant...). */
@@ -113,6 +115,8 @@ const SHEATH_SLANT = [0.6, -0.6] as const;
  * Procedural clay figurine with a code-driven run cycle. Swap for a glTF rig later.
  * Local +X is the character's left (+Z is its front), so its right hand, holding the sword, is at -X.
  * Outfit pieces are worn in sockets (`dress`) and weapons slung across the back (`sheathe`).
+ * Given a full `CharacterLook` (the player), it also wears the looks chosen at the character's creation: body
+ * shape, hair, facial hair and the cut of its base clothes (see `characterFeatures.ts`).
  */
 export class CharacterRig {
   readonly root = new THREE.Group();
@@ -163,8 +167,10 @@ export class CharacterRig {
   private castDuration = 1;
   /** Glow in the left hand while casting. */
   private readonly castGlow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  /** The top of the hair: hidden under a hat. */
+  private readonly crown: THREE.Object3D | null = null;
 
-  constructor(config: CharacterPalette = GAME_CONFIG.character) {
+  constructor(config: CharacterPalette | CharacterLook = GAME_CONFIG.character) {
     const skin = createClayMaterial({ color: config.skinColor });
     const shirt = createClayMaterial({ color: config.shirtColor });
     const pants = createClayMaterial({ color: config.pantsColor });
@@ -197,6 +203,9 @@ export class CharacterRig {
       leg.add(shoe);
     }
 
+    if ("hair" in config) {
+      this.crown = modelFeatures(config, { body: this.body, head, torso, leftArm: this.leftArm, rightArm: this.rightArm });
+    }
     this.body.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) child.castShadow = true;
     });
@@ -270,6 +279,7 @@ export class CharacterRig {
     const socket = this.outfitSockets[slot];
     socket.clear();
     if (object) socket.add(object);
+    if (slot === "head" && this.crown) this.crown.visible = !object;
     if (slot !== "back") return;
     const depth = SHEATH_DEPTH[object ? 1 : 0];
     this.sheaths.forEach((sheath, index) => (sheath.position.z = depth - 0.04 * index));

@@ -1,5 +1,6 @@
 import type { QuaternionTuple, Vector3Tuple } from "three";
 import { GAME_CONFIG } from "@/config/game.config";
+import { parseProfile, type Profile } from "../character/appearance";
 import { isStatId, zeroStats, type Stats } from "../character/stats";
 import type { Balances, WorldId } from "../events/GameEvents";
 import { isSpellId, SPELL_IDS, type SpellId } from "../magic/spells";
@@ -23,9 +24,10 @@ import {
 /**
  * Bumped whenever the format changes: a save of an unknown version is ignored and a new game starts.
  * Version 1 (a single planet) is still read: it becomes a game on the home planet. Versions 1 and 2
- * (a single item in hand, weapons in the bag) are still read: their weapons fill the loadout.
+ * (a single item in hand, weapons in the bag) are still read: their weapons fill the loadout. Versions before 4
+ * (a single, unnamed character) get the default name and looks.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 const WORLD_IDS = Object.keys(GAME_CONFIG.worlds) as WorldId[];
 
@@ -76,6 +78,10 @@ export interface CharacterSave {
  */
 export interface SaveData {
   version: typeof SAVE_VERSION;
+  /** The character's name and looks. */
+  profile: Profile;
+  /** When it was saved (ms since the epoch), or 0 if unknown. */
+  savedAt: number;
   wallet: Balances;
   inventory: InventorySave;
   health: number;
@@ -106,7 +112,7 @@ export function parseSave(value: unknown): SaveData | null {
     const home = parseWorld(value.world);
     if (!home) return null;
     worlds[world] = home;
-  } else if (version === 2 || version === SAVE_VERSION) {
+  } else if (version === 2 || version === 3 || version === SAVE_VERSION) {
     if (!isRecord(value.worlds)) return null;
     for (const id of WORLD_IDS) {
       const saved = parseWorld(value.worlds[id]);
@@ -118,6 +124,8 @@ export function parseSave(value: unknown): SaveData | null {
 
   return {
     version: SAVE_VERSION,
+    profile: parseProfile(value.profile),
+    savedAt: isFiniteNumber(value.savedAt) ? value.savedAt : 0,
     wallet: parseWallet(wallet),
     inventory,
     health,

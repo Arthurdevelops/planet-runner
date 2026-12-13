@@ -7,8 +7,8 @@ import { canGoFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } f
 
 /**
  * Full-screen pause card over the frozen frame. Its backdrop also swallows clicks meant for the canvas.
- * Its options save the game, mute the sound, switch to full screen, and show the recap of every control
- * (a second view of the card, with a way back).
+ * Its options save the game, mute the sound, switch to full screen, show the recap of every control
+ * (a second view of the card, with a way back), and go back to the start screen (the game saved first).
  */
 export class PauseMenu implements Disposable {
   private readonly root = el("div", "pause");
@@ -33,7 +33,9 @@ export class PauseMenu implements Disposable {
     const fullscreen = option(this.fullscreenLabel, toggleFullscreen);
     fullscreen.hidden = !canGoFullscreen();
     const showHelp = option("Commandes du jeu", () => this.showHelp(true));
-    this.menu.append(el("h2", "pause__title", "Pause"), resume, save, sound, fullscreen, showHelp, this.saveStatus);
+    // Saves, then goes back to the start screen to pick another character (or create one).
+    const quit = option("Changer de personnage", () => events.emit("quit:requested", {}));
+    this.menu.append(el("h2", "pause__title", "Pause"), resume, save, sound, fullscreen, showHelp, quit, this.saveStatus);
 
     const back = option("← Retour", () => this.showHelp(false));
     back.classList.add("pause__back");

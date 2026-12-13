@@ -924,6 +924,21 @@ export const GAME_CONFIG = {
     shoeColor: 0x6a4a3a,
     eyeColor: 0x2a2320,
   },
+  /**
+   * What a new character can choose at creation (see `game/character/appearance.ts`): body, skin tone, hair
+   * (style and color), facial hair, eye color, and the base clothes (cut, top and bottom colors). Each color
+   * list starts with the default; the shoes keep `character.shoeColor`.
+   */
+  appearance: {
+    skinTones: [0xffd9bd, 0xffe7d4, 0xeab48c, 0xc98e62, 0x9a6440, 0x6b4428],
+    hairColors: [0x5a3a22, 0x2a1d16, 0xa8552a, 0xe6c77a, 0xd9d4cc, 0x7a5ad8],
+    eyeColors: [0x2a2320, 0x3b6ea8, 0x3f8a4a, 0x8a5a2a],
+    topColors: [0xf47c4a, 0x4a9ef4, 0x6cc46a, 0xe8c85a, 0xb46ad8, 0xe8e4dc, 0x3a3a48],
+    bottomColors: [0x5878b0, 0x6a4a3a, 0x3a3a48, 0x6f7a52, 0xa8443a, 0xe8e4dc],
+    blushColor: 0xff9a8a,
+    beltColor: 0x5a3a26,
+    nameLength: 16,
+  },
   camera: {
     fov: 55,
     near: 0.1,
@@ -1168,7 +1183,9 @@ export const GAME_CONFIG = {
     runeWings: { kind: "cosmetic", slot: "back", rarity: "epic", recipe: { trollHeart: 1, golemHeart: 1, runeShard: 4 }, health: 35, stats: { agility: 8, intelligence: 8 } },
   },
   save: {
-    storageKey: "planet-runner:save", // localStorage key of the single saved game
+    storageKey: "planet-runner:save", // localStorage key of the single saved game of older versions (imported once)
+    rosterKey: "planet-runner:characters", // localStorage key of the list of characters (their ids)
+    slotPrefix: "planet-runner:character:", // + a character's id: the key of its saved game
   },
   placement: {
     margin: 0.3, // gap kept between the player and the item about to be placed
