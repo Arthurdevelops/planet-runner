@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
-import type { StatId, Stats } from "../character/stats";
+import type { PerkId, StatId, Stats } from "../character/stats";
 import type { SwingMove } from "../combat/moves";
 import type { Appearance } from "../character/appearance";
 import type { ConsumableId, CosmeticId, ItemId, Loadout, Outfit, Vendor, WeaponId, WeaponSlot } from "../items/catalog";
@@ -154,6 +154,8 @@ export type GameEvents = {
     base: Stats;
     bonus: Stats;
     maxHealth: number;
+    /** The perks of the outfit worn: the fraction each one adds (0.12: +12 %). */
+    perks: Readonly<Record<PerkId, number>>;
   };
   /** The character reached `level`, earning `points` characteristic points. */
   "character:leveled-up": { level: number; points: number };

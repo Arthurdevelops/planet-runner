@@ -1,9 +1,9 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import { hasAttack, type ItemId, type WeaponOfAttack } from "@/game/items/catalog";
+import { typeWithAttack, type ItemId, type TypeOfAttack } from "@/game/items/catalog";
 import type { SwingMove } from "./moves";
 
-/** Weapons swung in melee (SwordCombat). */
-export type MeleeWeaponId = WeaponOfAttack<"swing">;
+/** Weapon types swung in melee (SwordCombat). */
+export type MeleeType = TypeOfAttack<"swing">;
 
 /** How a melee weapon fights; see `GAME_CONFIG.melee`. */
 export interface MeleeProfile {
@@ -24,9 +24,10 @@ export interface SpellFocus {
   readonly power: number;
 }
 
-export const MELEE: Readonly<Record<MeleeWeaponId, MeleeProfile>> = GAME_CONFIG.melee;
+export const MELEE: Readonly<Record<MeleeType, MeleeProfile>> = GAME_CONFIG.melee;
 
-/** The magic focus of the item in hand (the mage staff), if any. */
+/** The magic focus of the item in hand (a mage staff), if any. */
 export function spellFocus(held: ItemId | null): SpellFocus | null {
-  return held && hasAttack(held, "swing") ? (MELEE[held].focus ?? null) : null;
+  const type = typeWithAttack(held, "swing");
+  return type ? (MELEE[type].focus ?? null) : null;
 }

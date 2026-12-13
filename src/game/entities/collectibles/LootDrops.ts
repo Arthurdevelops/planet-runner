@@ -3,6 +3,7 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 import { projectOnTangent } from "@/math/sphere";
+import type { Perks } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import {
   costEntries,
@@ -42,7 +43,7 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 /**
  * Loot of slain enemies (`enemy:killed`): gems, the monster orbs every enemy drops, and resources (wolf pelts,
  * goblin horns...). Popped out of the body, each drop arcs through the air, lands, then slides toward the player
- * once close. A resource of an uncommon or rarer kind stands under a column of light of its rarity's color.
+ * once close (the boots' `pickup` perk widens that reach). A resource of an uncommon or rarer kind stands under a column of light of its rarity's color.
  * Walking over a drop emits `gem:collected`, `orb:collected` or `resource:collected`, like the other sources of
  * these.
  */
@@ -62,6 +63,7 @@ export class LootDrops implements Updatable, Disposable {
     private readonly planetRadius: number,
     private readonly collector: Collector,
     private readonly events: GameEventBus,
+    private readonly perks: Perks,
     private readonly config = GAME_CONFIG.loot,
   ) {
     this.models = {
@@ -103,8 +105,9 @@ export class LootDrops implements Updatable, Disposable {
         drop.yaw += dt * 1.2;
         projectOnTangent(this.toCollector.copy(this.collector.position).sub(drop.position), up);
         const distance = this.toCollector.length();
-        if (distance < config.magnetRadius && distance > 1e-4) {
-          const pull = config.magnetSpeed * (1 - distance / config.magnetRadius) + 1;
+        const magnetRadius = config.magnetRadius * this.perks.perk("pickup");
+        if (distance < magnetRadius && distance > 1e-4) {
+          const pull = config.magnetSpeed * (1 - distance / magnetRadius) + 1;
           drop.position.addScaledVector(this.toCollector, Math.min(1, (pull * dt) / distance));
         }
       }

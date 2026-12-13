@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import type { StatId } from "../character/stats";
+import type { PerkId, StatId } from "../character/stats";
 import type { Cost, Rarity } from "./resources";
 
 type ItemConfigs = typeof GAME_CONFIG.items;
@@ -7,18 +7,21 @@ export type ItemId = keyof ItemConfigs;
 type IdsOfKind<Kind> = { [K in ItemId]: ItemConfigs[K]["kind"] extends Kind ? K : never }[ItemId];
 /** Items set down on the planet (campfire, tent...). */
 export type PlaceableId = IdsOfKind<"placeable">;
-/** Items wielded in the hand (sword, spear, bow). */
+/** Items wielded in the hand (sword, spear, bow...), each of a `WeaponType`. */
 export type WeaponId = IdsOfKind<"weapon">;
+/** What a weapon is (sword, bow, chakram...): its model, its moves and its way of fighting (`GAME_CONFIG.weaponTypes`). */
+export type WeaponType = keyof typeof GAME_CONFIG.weaponTypes;
 /** Items worn by the character (hats, armors, capes): they add health and characteristic points. */
 export type CosmeticId = IdsOfKind<"cosmetic">;
 /** Items used up from the inventory (potions). */
 export type ConsumableId = IdsOfKind<"consumable">;
 /** What a consumable does: heals, restores mana, gives back the characteristic points spent, or changes the looks. */
 export type ConsumableEffect = ItemConfigs[ConsumableId]["effect"];
+type WeaponTypes = typeof GAME_CONFIG.weaponTypes;
 /** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow), shot (BowShot) or flung and caught back (ChakramThrow). */
-export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
-/** The weapons used with `attack`. */
-export type WeaponOfAttack<A extends WeaponAttack> = { [K in WeaponId]: ItemConfigs[K]["attack"] extends A ? K : never }[WeaponId];
+export type WeaponAttack = WeaponTypes[WeaponType]["attack"];
+/** The weapon types used with `attack`. */
+export type TypeOfAttack<A extends WeaponAttack> = { [K in WeaponType]: WeaponTypes[K]["attack"] extends A ? K : never }[WeaponType];
 /** Where a cosmetic item is worn. */
 export type CosmeticSlot = ItemConfigs[CosmeticId]["slot"];
 /**
@@ -36,7 +39,8 @@ export type Loadout = readonly [WeaponId | null, WeaponId | null];
 export type Outfit = Readonly<Record<CosmeticSlot, CosmeticId | null>>;
 
 export const WEAPON_SLOTS: readonly WeaponSlot[] = [0, 1];
-export const COSMETIC_SLOTS: readonly CosmeticSlot[] = ["head", "torso", "back"];
+export const COSMETIC_SLOTS: readonly CosmeticSlot[] = ["head", "torso", "back", "feet"];
+export const WEAPON_TYPES = Object.keys(GAME_CONFIG.weaponTypes) as WeaponType[];
 
 interface BaseItem {
   readonly label: string;
@@ -56,16 +60,24 @@ export interface PlaceableItem extends BaseItem {
   readonly carryScale: number;
 }
 
-/** Wielded in the right hand; owned at most once. */
+/**
+ * Wielded in the right hand; owned at most once. Fights like every weapon of its `type`; its element (`stat`)
+ * makes it hit harder. `tint` recolors the type's model; `power` multiplies its damage.
+ */
 export interface WeaponItem extends BaseItem {
   readonly id: WeaponId;
   readonly kind: "weapon";
+  readonly type: WeaponType;
   readonly attack: WeaponAttack;
+  readonly stat: StatId;
+  readonly tint?: number;
+  readonly power: number;
 }
 
 /**
- * Worn in its slot; owned at most once. While worn, adds `health` to the maximum health and its `stats`.
- * Crafted from resources (its `cost` is its recipe), at least one of its own `rarity`.
+ * Worn in its slot; owned at most once. While worn, adds `health` to the maximum health, its `stats` and its
+ * `perks` (the boots' indirect bonuses). Crafted from resources (its `cost` is its recipe), at least one of its
+ * own `rarity`.
  */
 export interface CosmeticItem extends BaseItem {
   readonly id: CosmeticId;
@@ -73,6 +85,7 @@ export interface CosmeticItem extends BaseItem {
   readonly slot: CosmeticSlot;
   readonly health: number;
   readonly stats: Readonly<Partial<Record<StatId, number>>>;
+  readonly perks: Readonly<Partial<Record<PerkId, number>>>;
 }
 
 /** Piled up in the bag and used up from the inventory: its `effect`, of `amount` (health or mana) if it has one. */
@@ -117,6 +130,18 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   },
   crossbow: { label: "Arbalète", description: "Ses carreaux traversent jusqu'à trois ennemis à la suite." },
   chakram: { label: "Chakram", description: "Lancé d'un geste, il tranche à l'aller comme au retour et revient dans ta main." },
+  galeSword: { label: "Épée des vents", description: "Légère comme une bourrasque : c'est l'agilité qui guide sa lame." },
+  quakeSpear: { label: "Lance sismique", description: "Une lance de pierre brute, qui puise sa force dans la Terre." },
+  stoneChakram: { label: "Chakram de pierre", description: "Un anneau de roche taillée : lourd à l'aller, terrible au retour." },
+  arcaneBow: { label: "Arc arcanique", description: "Ses flèches suivent la pensée de l'archer : l'intelligence les guide." },
+  tricksterDaggers: { label: "Dagues du filou", description: "Deux lames bleutées qui frappent là où la chance les mène." },
+  stormAxe: { label: "Hache tempête", description: "Une hache vive comme l'orage, taillée pour les guerriers agiles." },
+  runeCrossbow: { label: "Arbalète runique", description: "Des runes de visée gravées sur l'arbrier : l'intelligence ne rate jamais." },
+  titanSword: { label: "Épée du Titan", description: "Forgée dans le cœur d'une montagne. Chaque coup fait trembler le sol." },
+  dawnBow: { label: "Arc de l'Aube", description: "Tendu d'un rayon de soleil, il tire plus vite que le vent." },
+  fortuneSpear: { label: "Lance de la Fortune", description: "Elle trouve toujours la faille : la chance incarnée." },
+  astralChakram: { label: "Chakram astral", description: "Un anneau d'étoiles qui revient toujours à la main qui l'a pensé." },
+  archmageStaff: { label: "Bâton de l'Archimage", description: "Le bâton des maîtres : les sorts y coulent comme de l'eau." },
   wizardHat: { label: "Chapeau de sorcier", description: "Pointu, étoilé, un brin de travers." },
   wolfHood: { label: "Capuche de loup", description: "La tête du loup en guise de capuche, crocs compris." },
   goblinHornHelm: { label: "Casque à cornes de gobelin", description: "Cuir bouilli, cornes biscornues et deux oreilles pendantes." },
@@ -138,6 +163,13 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   rangerTunic: { label: "Tunique de rôdeur", description: "Cuir souple, capuche et baudrier." },
   heroCape: { label: "Cape de héros", description: "Rouge vif, elle flotte quand tu cours." },
   wolfCape: { label: "Cape en peau de loup", description: "Taillée dans les peaux des loups vaincus." },
+  leatherSandals: { label: "Sandales de cuir", description: "Légères et souples : on court un peu plus vite." },
+  rangerBoots: { label: "Bottes de rôdeur", description: "Semelles silencieuses et revers en croc de loup, pour filer à travers bois." },
+  goblinSlippers: { label: "Babouches de gobelin", description: "Bouts recourbés et grelots : le butin vient tout seul à toi." },
+  wargBoots: { label: "Bottes de warg", description: "Fourrure sombre et œil ambré : tes attaques s'enchaînent plus vite." },
+  mossBoots: { label: "Bottes moussues de troll", description: "La mousse y pousse encore et nourrit ta réserve de magie." },
+  warlordGreaves: { label: "Grèves du seigneur de guerre", description: "Plates noires et insigne doré : frappe vite, avance sans faiblir." },
+  runeBoots: { label: "Bottes runiques", description: "Des runes qui brillent à chaque pas : vitesse et magie." },
 };
 
 /** Item ids in display order. */
@@ -149,9 +181,19 @@ function costOf(config: ItemConfigs[ItemId]): Cost {
   return { ["currency" in config ? config.currency : "gems"]: config.price };
 }
 
+/** What the config leaves out: a weapon's attack (from its type) and power, an outfit item's perks. */
+function defaultsOf(config: ItemConfigs[ItemId]): object {
+  if (config.kind === "weapon") return { power: 1, attack: GAME_CONFIG.weaponTypes[config.type].attack };
+  if (config.kind === "cosmetic") return { perks: {} };
+  return {};
+}
+
 /** Static item catalog: texts plus the tunables from `GAME_CONFIG.items`. */
 export const ITEMS = Object.fromEntries(
-  ITEM_IDS.map((id) => [id, { id, ...TEXTS[id], ...GAME_CONFIG.items[id], cost: costOf(GAME_CONFIG.items[id]) }]),
+  ITEM_IDS.map((id) => {
+    const config = GAME_CONFIG.items[id];
+    return [id, { id, ...TEXTS[id], ...defaultsOf(config), ...config, cost: costOf(config) }];
+  }),
 ) as unknown as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem } & {
   [K in ConsumableId]: ConsumableItem;
 };
@@ -173,9 +215,14 @@ export function isConsumable(id: ItemId): id is ConsumableId {
 }
 
 /** Whether `id` is a weapon used with `attack`. */
-export function hasAttack<A extends WeaponAttack>(id: ItemId, attack: A): id is WeaponOfAttack<A> {
+export function hasAttack(id: ItemId, attack: WeaponAttack): id is WeaponId {
   const item = ITEMS[id];
   return item.kind === "weapon" && item.attack === attack;
+}
+
+/** The type of `id` if it is a weapon used with `attack`, else null. */
+export function typeWithAttack<A extends WeaponAttack>(id: ItemId | null, attack: A): TypeOfAttack<A> | null {
+  return id && hasAttack(id, attack) ? (ITEMS[id].type as TypeOfAttack<A>) : null;
 }
 
 /** Weapons and outfits are owned at most once; placeables and consumables pile up in the bag. */
@@ -196,6 +243,7 @@ export const CATEGORY_LABELS: Readonly<Record<ItemCategory, string>> = {
   head: "Coiffes",
   torso: "Armures",
   back: "Capes",
+  feet: "Bottes",
 };
 
 /** The provisions merchant sells the basic necessities and the consumables; the weapon merchant, weapons and outfits. */

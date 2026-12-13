@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import { SPELL_STAT, STAT_IDS } from "@/game/character/stats";
+import { PERK_IDS, SPELL_STAT, STAT_IDS } from "@/game/character/stats";
 import type { GameEvents, GameEventBus } from "@/game/events/GameEvents";
 import {
   CATEGORY_LABELS,
@@ -21,21 +21,33 @@ import { RARITY_COLORS, RARITY_LABELS, RESOURCE_IDS, RESOURCES, type ResourceId 
 import { SPELL_IDS, SPELLS, nextSpell, type SpellId } from "@/game/magic/spells";
 import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
-import { HEART_ICON, ITEM_ACCENTS, ITEM_ICONS, SPELL_ACCENTS, SPELL_ICONS, STAT_ACCENTS, STAT_ICONS, WALLET_ICONS } from "../icons";
-import { elementHint, itemBonus, STAT_LABELS } from "../statTexts";
+import {
+  HEART_ICON,
+  ITEM_ACCENTS,
+  ITEM_ICONS,
+  PERK_ACCENTS,
+  PERK_ICONS,
+  SPELL_ACCENTS,
+  SPELL_ICONS,
+  STAT_ACCENTS,
+  STAT_ICONS,
+  WALLET_ICONS,
+} from "../icons";
+import { elementHint, itemBonus, PERK_LABELS, STAT_LABELS } from "../statTexts";
 import { filterableItem, ItemFilter, type Filterable, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
-/** The places of the paper doll: the three outfit slots, the two weapons and the spell. */
+/** The places of the paper doll: the four outfit slots, the two weapons and the spell. */
 type DollSlot = CosmeticSlot | "primary" | "secondary" | "spell";
 
-const DOLL_SLOTS: readonly DollSlot[] = ["head", "back", "torso", "primary", "secondary", "spell"];
+const DOLL_SLOTS: readonly DollSlot[] = ["head", "back", "torso", "primary", "secondary", "feet", "spell"];
 const WEAPON_DOLL_SLOTS: Readonly<Record<WeaponSlot, DollSlot>> = { 0: "primary", 1: "secondary" };
 
 const DOLL_LABELS: Readonly<Record<DollSlot, string>> = {
   head: "Coiffe",
   torso: "Armure",
   back: "Cape",
+  feet: "Bottes",
   primary: "Arme principale",
   secondary: "Arme secondaire",
   spell: "Sort",
@@ -46,6 +58,7 @@ const PLACEHOLDERS: Readonly<Record<DollSlot, string>> = {
   head: ITEM_ICONS.wizardHat,
   torso: ITEM_ICONS.warriorArmor,
   back: ITEM_ICONS.heroCape,
+  feet: ITEM_ICONS.rangerBoots,
   primary: ITEM_ICONS.sword,
   secondary: ITEM_ICONS.bow,
   spell: SPELL_ICONS.fireball,
@@ -68,6 +81,7 @@ const FILTER_TYPES: readonly FilterType[] = [
   { value: "head", label: CATEGORY_LABELS.head },
   { value: "torso", label: CATEGORY_LABELS.torso },
   { value: "back", label: CATEGORY_LABELS.back },
+  { value: "feet", label: CATEGORY_LABELS.feet },
   { value: "consumable", label: CATEGORY_LABELS.consumable },
   { value: "spell", label: "Sorts" },
   { value: "placeable", label: CATEGORY_LABELS.placeable },
@@ -126,7 +140,7 @@ export class InventoryPanel extends Panel {
   private away = zeroCounts();
   private held: ItemId | null = null;
   private weapons: Loadout = [null, null];
-  private outfit: Outfit = { head: null, torso: null, back: null };
+  private outfit: Outfit = { head: null, torso: null, back: null, feet: null };
   private spell: SpellId = SPELL_IDS[0];
   /** What is being dragged from the grid or the doll. */
   private dragging: ItemId | null = null;
@@ -484,13 +498,16 @@ export class InventoryPanel extends Panel {
     this.noMatch.hidden = !owned || this.shown.length > 0 || listed.length > 0;
   }
 
-  /** What the outfit worn adds: health and characteristic points. */
-  private showBonus({ bonus, maxHealth }: GameEvents["character:changed"]): void {
+  /** What the outfit worn adds: health, characteristic points and the boots' perks. */
+  private showBonus({ bonus, maxHealth, perks }: GameEvents["character:changed"]): void {
     const health = maxHealth - GAME_CONFIG.health.max;
     const parts: HTMLElement[] = [];
     if (health > 0) parts.push(bonusChip(HEART_ICON, "var(--health)", `+${health}`, "PV"));
     for (const stat of STAT_IDS) {
       if (bonus[stat] > 0) parts.push(bonusChip(STAT_ICONS[stat], STAT_ACCENTS[stat], `+${bonus[stat]}`, STAT_LABELS[stat]));
+    }
+    for (const perk of PERK_IDS) {
+      if (perks[perk] > 0) parts.push(bonusChip(PERK_ICONS[perk], PERK_ACCENTS[perk], `+${Math.round(perks[perk] * 100)} %`, PERK_LABELS[perk]));
     }
     this.bonus.replaceChildren(el("span", "doll__bonus-title", parts.length ? "Bonus de la tenue" : "Aucun bonus de tenue"), ...parts);
   }

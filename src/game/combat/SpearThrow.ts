@@ -149,8 +149,10 @@ export class SpearThrow implements Updatable, Disposable {
   }
 
   update({ dt, elapsed }: FrameContext): void {
-    if (this.chargeTime >= 0) this.updateCharge(dt);
-    if (this.throwTime >= 0) this.updateThrow(dt);
+    // A faster attack charges and throws faster: its timings run on a quicker clock.
+    const attackDt = dt * this.combatPower.attackSpeed();
+    if (this.chargeTime >= 0) this.updateCharge(attackDt);
+    if (this.throwTime >= 0) this.updateThrow(attackDt);
     if (!this.thrown) return;
     if (this.flying) this.fly(dt);
     else this.lie(elapsed);
@@ -184,7 +186,7 @@ export class SpearThrow implements Updatable, Disposable {
   private aim(): void {
     if (!this.weapon || this.chargeTime >= 0 || this.throwTime >= 0 || this.thrower.asleep) return;
     this.chargeTime = 0;
-    this.thrower.aim("throw", this.config.throwDuration);
+    this.thrower.aim("throw", this.config.throwDuration / this.combatPower.attackSpeed());
     this.emitCharge(0);
   }
 

@@ -1,6 +1,6 @@
-import type { StatId } from "@/game/character/stats";
+import type { PerkId, StatId } from "@/game/character/stats";
 import type { Currency } from "@/game/events/GameEvents";
-import { ITEM_IDS, ITEMS, type CosmeticId, type ItemId } from "@/game/items/catalog";
+import { ITEM_IDS, ITEMS, type CosmeticId, type ItemId, type WeaponId, type WeaponType } from "@/game/items/catalog";
 import { RARITY_COLORS, RESOURCES, type ResourceShape, type WalletEntry } from "@/game/items/resources";
 import type { SpellId } from "@/game/magic/spells";
 
@@ -104,7 +104,14 @@ export const SPELL_ICONS: Readonly<Record<SpellId, string>> = {
 /** Accent color of each spell. */
 export const SPELL_ACCENTS: Readonly<Record<SpellId, string>> = { fireball: "#ff8a3d", heal: "#7ee081" };
 
-export const ITEM_ICONS: Record<ItemId, string> = {
+/** A boot seen from the side: its shaft, the foot toward the right, and a mark of its own (`detail`). */
+const bootIcon = (detail: string, shaft = 9) =>
+  svg(
+    `<path d="M7 ${20 - shaft}h6.5v${shaft - 4.5}c3 .3 6 1.3 6.5 3.3V20H7z" fill="currentColor" fill-opacity=".3"/><path d="M7 ${20 - shaft}v9h13M7 ${20 - shaft}h6.5"/>${detail}`,
+  );
+
+/** The icon of every item but the weapons, and of every weapon type (a weapon wears its type's). */
+const ICONS: Record<Exclude<ItemId, WeaponId> | WeaponType, string> = {
   campfire: svg(
     `<path d="M12 3c2 2.8 4.5 4.6 4.5 8a4.5 4.5 0 0 1-9 0c0-1.6.7-2.8 1.7-3.8.2 1.4.9 2.3 1.8 2.8C11 7.6 11.2 5.2 12 3z" fill="currentColor" fill-opacity=".25"/><path d="M4.5 21 19.5 17M19.5 21 4.5 17"/>`,
   ),
@@ -207,10 +214,19 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   runeWings: svg(
     `<path d="M10.5 10c-3-4-6.5-5-8-4.5 0 4 2.5 8 7 9.5zM13.5 10c3-4 6.5-5 8-4.5 0 4-2.5 8-7 9.5z" fill="currentColor" fill-opacity=".3"/><circle cx="12" cy="12" r="2.2"/><path d="M4.5 8.5l3 2.5M19.5 8.5l-3 2.5"/>`,
   ),
+  leatherSandals: svg(`<path d="M4 18.5h16v2H4z" fill="currentColor" fill-opacity=".3"/><path d="M4 18.5h16M8 18.5c0-3 2.5-4 4-4M15 18.5c0-2.5-1.5-3.5-3-4M7 12.5h3"/>`),
+  rangerBoots: bootIcon(`<path d="M6 11h8.5M10 13.5l-.8 2.5"/>`),
+  goblinSlippers: svg(
+    `<path d="M4 15h9c3 0 5-1.5 6-4.5 1 2 .8 5-1 7.5-1.5 2-4 2-6 2H4z" fill="currentColor" fill-opacity=".3"/><path d="M4 20V15h9"/><circle cx="19" cy="9.5" r="1.3"/>`,
+  ),
+  wargBoots: bootIcon(`<path d="M6 11l1-2 1 2 1-2 1 2 1-2 1 2 1-2 1 2"/><circle cx="10" cy="15" r="1" fill="currentColor"/>`, 10),
+  mossBoots: bootIcon(`<circle cx="9" cy="11.5" r="1.4"/><circle cx="16" cy="17.5" r="1.4"/>`, 8),
+  warlordGreaves: bootIcon(`<path d="M10.25 7.5 8.5 4.5h3.5zM7 13h6.5"/><circle cx="10.25" cy="16" r="1"/>`, 12),
+  runeBoots: bootIcon(`<path d="M8.5 12.5l1.5 1.5-1.5 1.5M12 12.5v3M7 19h13"/>`),
 };
 
-/** Accent color of the tile of each item but the outfits, which wear their rarity's color. */
-const ACCENTS: Record<Exclude<ItemId, CosmeticId>, string> = {
+/** Accent color of the tile of each item but the outfits, which wear their rarity's color, and of each weapon type. */
+const ACCENTS: Record<Exclude<ItemId, CosmeticId | WeaponId> | WeaponType, string> = {
   campfire: "#ffb347",
   tent: "#f4845f",
   chair: "#2ec4b6",
@@ -230,11 +246,20 @@ const ACCENTS: Record<Exclude<ItemId, CosmeticId>, string> = {
   chakram: "#dfe7f2",
 };
 
-/** Accent color of each item's tile: outfits wear their rarity's color. */
+export const ITEM_ICONS = Object.fromEntries(
+  ITEM_IDS.map((id) => {
+    const item = ITEMS[id];
+    return [id, item.kind === "weapon" ? ICONS[item.type] : ICONS[item.id]];
+  }),
+) as Readonly<Record<ItemId, string>>;
+
+/** Accent color of each item's tile: outfits wear their rarity's color, a tinted weapon its tint. */
 export const ITEM_ACCENTS = Object.fromEntries(
   ITEM_IDS.map((id) => {
     const item = ITEMS[id];
-    return [id, item.kind === "cosmetic" ? RARITY_COLORS[item.rarity] : ACCENTS[item.id]];
+    if (item.kind === "cosmetic") return [id, RARITY_COLORS[item.rarity]];
+    if (item.kind === "weapon") return [id, item.tint === undefined ? ACCENTS[item.type] : `#${item.tint.toString(16).padStart(6, "0")}`];
+    return [id, ACCENTS[item.id]];
   }),
 ) as Readonly<Record<ItemId, string>>;
 
@@ -253,6 +278,21 @@ export const STAT_ICONS: Readonly<Record<StatId, string>> = {
   intelligence: svg(
     `<path d="M12 21.5c-3.9 0-6.5-2.7-6.5-6.2 0-3.7 3-5.6 3.6-9.8 2.3 1.5 3.3 3.6 3.3 5.5 1-.8 1.6-2 1.7-3.3 2.5 1.9 4.4 4.6 4.4 7.6 0 3.5-2.6 6.2-6.5 6.2z" fill="currentColor" fill-opacity=".35"/><path d="M12 21.5c-1.7 0-2.8-1.2-2.8-2.7 0-1.6 1.3-2.5 2.8-4.3 1.5 1.8 2.8 2.7 2.8 4.3 0 1.5-1.1 2.7-2.8 2.7z"/>`,
   ),
+};
+
+/** The boots' perks: a winged foot (running), a lightning bolt (attacks), a drop (mana), a magnet (loot). */
+export const PERK_ICONS: Readonly<Record<PerkId, string>> = {
+  moveSpeed: svg(`<path d="M9 7h5v8c2.5.3 5 1 5.5 3V20H9z" fill="currentColor" fill-opacity=".3"/><path d="M9 7v13h10.5M3 10h4M2 13.5h5M3 17h4"/>`),
+  attackSpeed: svg(`<path d="M13.5 2.5 5.5 13.5h6l-1 8 8-11h-6z" fill="currentColor" fill-opacity=".35"/>`),
+  manaRegen: svg(`<path d="M12 3.5c3 4 6 7 6 10.5a6 6 0 0 1-12 0c0-3.5 3-6.5 6-10.5z" fill="currentColor" fill-opacity=".35"/><path d="M12 11v6M9 14h6"/>`),
+  pickup: svg(`<path d="M5 4.5v8a7 7 0 0 0 14 0v-8h-4.5v8a2.5 2.5 0 0 1-5 0v-8z" fill="currentColor" fill-opacity=".3"/><path d="M5 8h4.5M14.5 8H19"/>`),
+};
+
+export const PERK_ACCENTS: Readonly<Record<PerkId, string>> = {
+  moveSpeed: "#7ee0b5",
+  attackSpeed: "#ffd166",
+  manaRegen: "#6aa8ff",
+  pickup: "#ff9ccb",
 };
 
 export const STAT_ACCENTS: Readonly<Record<StatId, string>> = {

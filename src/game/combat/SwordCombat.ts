@@ -6,7 +6,7 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, typeWithAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
 import { MELEE, type MeleeProfile } from "./melee";
 import { comboMove, SWING_PHASES, type Blast, type HitEffects, type Strike, type SwingMove } from "./moves";
@@ -147,7 +147,7 @@ export class SwordCombat implements Updatable, Disposable {
     this.queued = false;
     this.step = 0;
     if (!id) return;
-    const profile = (this.profile = MELEE[id]);
+    const profile = (this.profile = MELEE[typeWithAttack(id, "swing")!]);
     this.effects = profile.chill ? { chill: profile.chill } : NO_EFFECTS;
     this.slamEffects = profile.slam ? { stun: profile.slam.stun } : NO_EFFECTS;
     this.weapon = createItemModel(id);
@@ -173,7 +173,7 @@ export class SwordCombat implements Updatable, Disposable {
     this.struck = false;
 
     const { duration, lunge, color } = this.config.moves[move];
-    this.duration = duration / profile.speed;
+    this.duration = duration / (profile.speed * this.power.attackSpeed());
     this.fighter.swing(move, this.duration, lunge);
     this.feedback.swing(move, this.duration, profile.trail ?? color);
     this.events.emit("sword:swung", { move });

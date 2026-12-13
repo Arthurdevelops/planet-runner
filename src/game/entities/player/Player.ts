@@ -7,6 +7,7 @@ import type { CosmeticSlot, WeaponSlot } from "@/game/items/catalog";
 import type { CastGesture } from "@/game/magic/spells";
 import type { Planet } from "@/game/world/planet/Planet";
 import type { CharacterLook } from "@/game/character/appearance";
+import type { Perks } from "@/game/character/stats";
 import { CharacterRig } from "./CharacterRig";
 
 /**
@@ -41,6 +42,8 @@ export class Player implements Updatable {
   constructor(
     private readonly planet: Planet,
     look: CharacterLook,
+    /** The boots' perks: running speed. */
+    private readonly perks: Perks,
     private readonly config = GAME_CONFIG.player,
   ) {
     this.rig = new CharacterRig(look);
@@ -169,7 +172,8 @@ export class Player implements Updatable {
 
   update({ dt }: FrameContext): void {
     const { radius } = this.planet;
-    const { maxSpeed, stopDistance, acceleration } = this.config;
+    const { stopDistance, acceleration } = this.config;
+    const maxSpeed = this.config.maxSpeed * this.perks.perk("moveSpeed");
     const up = this.up.copy(this.position).normalize();
 
     let desiredSpeed = 0;

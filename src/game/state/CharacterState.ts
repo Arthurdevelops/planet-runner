@@ -1,15 +1,18 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable } from "@/core/types";
 import {
+  PERK_IDS,
   pointsAtLevel,
   SPELL_STAT,
   STAT_IDS,
   statMultiplier,
-  WEAPON_STATS,
   xpToNext,
+  zeroPerks,
   zeroStats,
   type CombatPower,
   type Fortune,
+  type PerkId,
+  type Perks,
   type StatId,
 } from "../character/stats";
 import type { GameEventBus } from "../events/GameEvents";
@@ -21,17 +24,20 @@ import type { CharacterSave } from "../save/SaveData";
  * The character's progression: level, experience and characteristics. Every enemy slain (`enemy:hit` with
  * `killed`) earns its `xp`; each level reached grants `pointsPerLevel` points (`character:leveled-up`), which the
  * UI spends in a characteristic (`stats:spend-requested`). The outfit worn (`outfit:changed`) adds its items'
- * points and health. Publishes `character:changed`, and tells the combat systems how hard each weapon hits
- * (`CombatPower`): its characteristic's points, spent and worn, multiply its damage. Luck makes the enemies' resource
- * drops likelier (`Fortune`).
+ * points, health and perks (`Perks`: running speed, attack speed, mana regeneration, loot magnet). Publishes
+ * `character:changed`, and tells the combat systems how hard each weapon hits (`CombatPower`): its element's points,
+ * spent and worn, multiply its damage, and so does its own `power`. Luck makes the enemies' resource drops likelier
+ * (`Fortune`).
  */
-export class CharacterState implements CombatPower, Fortune, Progress, Disposable {
+export class CharacterState implements CombatPower, Fortune, Perks, Progress, Disposable {
   private currentLevel = 1;
   private xp = 0;
   /** Points spent in each characteristic, and added by the outfit worn. */
   private readonly base = zeroStats();
   private readonly bonus = zeroStats();
   private bonusHealth = 0;
+  /** Sum of the perks worn, each capped (`GAME_CONFIG.perks.max`). */
+  private readonly perks = zeroPerks();
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -39,6 +45,7 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
     private readonly config = GAME_CONFIG.progression,
     enemies = GAME_CONFIG.enemies,
     private readonly health = GAME_CONFIG.health,
+    private readonly perkCaps = GAME_CONFIG.perks.max,
   ) {
     this.unsubscribers = [
       events.on("enemy:hit", ({ kind, killed }) => {
@@ -77,7 +84,16 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
   }
 
   weapon(weapon: WeaponId): number {
-    return statMultiplier(this.total(WEAPON_STATS[weapon]), this.config.damagePerPoint);
+    const { stat, power } = ITEMS[weapon];
+    return statMultiplier(this.total(stat), this.config.damagePerPoint) * power;
+  }
+
+  attackSpeed(): number {
+    return this.perk("attackSpeed");
+  }
+
+  perk(perk: PerkId): number {
+    return 1 + this.perks[perk];
   }
 
   spells(): number {
@@ -140,6 +156,7 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
       base: { ...this.base },
       bonus: { ...this.bonus },
       maxHealth: this.maxHealth,
+      perks: { ...this.perks },
     });
   }
 
@@ -147,9 +164,10 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
-  /** Sums the health and points of the outfit items worn. */
+  /** Sums the health, points and perks of the outfit items worn. */
   private wear(outfit: Outfit): void {
     const bonus = zeroStats();
+    const perks = zeroPerks();
     let health = 0;
     for (const slot of COSMETIC_SLOTS) {
       const id = outfit[slot];
@@ -157,9 +175,15 @@ export class CharacterState implements CombatPower, Fortune, Progress, Disposabl
       const item = ITEMS[id];
       health += item.health;
       for (const stat of STAT_IDS) bonus[stat] += item.stats[stat] ?? 0;
+      for (const perk of PERK_IDS) perks[perk] += item.perks[perk] ?? 0;
     }
-    const unchanged = health === this.bonusHealth && STAT_IDS.every((stat) => bonus[stat] === this.bonus[stat]);
+    for (const perk of PERK_IDS) perks[perk] = Math.min(perks[perk], this.perkCaps[perk]);
+    const unchanged =
+      health === this.bonusHealth &&
+      STAT_IDS.every((stat) => bonus[stat] === this.bonus[stat]) &&
+      PERK_IDS.every((perk) => perks[perk] === this.perks[perk]);
     if (unchanged) return;
+    Object.assign(this.perks, perks);
     Object.assign(this.bonus, bonus);
     this.bonusHealth = health;
     this.publish();

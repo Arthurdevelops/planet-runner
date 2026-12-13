@@ -5,7 +5,7 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { spellFocus } from "@/game/combat/melee";
 import type { HeldItemSource } from "@/game/combat/SwordCombat";
-import type { CombatPower } from "@/game/character/stats";
+import type { CombatPower, Perks } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import type { ItemId } from "@/game/items/catalog";
 import type { CastGesture, SpellId } from "./spells";
@@ -83,6 +83,8 @@ export class Spellcasting implements Updatable, Disposable {
     private readonly feedback: HealFeedback,
     held: HeldItemSource,
     private readonly combatPower: CombatPower,
+    /** The boots' perks: mana regeneration. */
+    private readonly perks: Perks,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -99,7 +101,7 @@ export class Spellcasting implements Updatable, Disposable {
   }
 
   update({ dt }: FrameContext): void {
-    this.store.regenerate(dt);
+    this.store.regenerate(dt * this.perks.perk("manaRegen"));
     this.cooldown = Math.max(0, this.cooldown - dt);
     const spell = this.casting;
     if (!spell) return;

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
-import { ITEMS, type ConsumableId, type ItemId } from "./catalog";
+import { ITEMS, isWeapon, type ConsumableId, type ItemId, type WeaponId, type WeaponType } from "./catalog";
 import { OUTFIT_BUILDERS } from "./outfitModels";
 import { WEAPON_BUILDERS } from "./weaponModels";
 
@@ -55,7 +55,7 @@ interface ArrowLook {
 
 /** Builds a fresh model with its own geometries and materials, so it can be disposed on its own. */
 export function createItemModel(id: ItemId): ItemModel {
-  const model = BUILDERS[id]();
+  const model = isWeapon(id) ? createWeaponModel(id) : BUILDERS[id as Exclude<ItemId, WeaponId>]();
   model.object.traverse((child) => {
     const mesh = child as THREE.Mesh;
     // Unlit parts (flames, embers) glow: they neither cast nor receive shadows.
@@ -66,7 +66,7 @@ export function createItemModel(id: ItemId): ItemModel {
   return model;
 }
 
-const BUILDERS: Record<ItemId, () => ItemModel> = {
+const BUILDERS: Record<Exclude<ItemId, WeaponId>, () => ItemModel> = {
   campfire: createCampfire,
   tent: createTent,
   chair: createChair,
@@ -74,13 +74,55 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   manaPotion: () => createPotion("manaPotion"),
   reshapePotion: () => createPotion("reshapePotion"),
   respecPotion: () => createPotion("respecPotion"),
+  ...OUTFIT_BUILDERS,
+};
+
+/** The model of each weapon type; the weapons of a type differ by their tint. */
+const WEAPON_TYPE_BUILDERS: Record<WeaponType, () => ItemModel> = {
   sword: createSword,
   spear: createSpear,
   bow: createBow,
   crossbow: createCrossbow,
   ...WEAPON_BUILDERS,
-  ...OUTFIT_BUILDERS,
 };
+
+/** How far a weapon's tint pulls its colors, and how bright a legendary weapon glows in it. */
+const TINT_STRENGTH = 0.55;
+const LEGENDARY_GLOW = 0.45;
+
+/** The model of `id`'s type, recolored toward its tint; a legendary weapon also glows in it. */
+function createWeaponModel(id: WeaponId): ItemModel {
+  const { type, tint, rarity } = ITEMS[id];
+  const model = WEAPON_TYPE_BUILDERS[type]();
+  if (tint === undefined) return model;
+  const color = new THREE.Color(tint);
+  const legendary = rarity === "legendary";
+  // A material may be shared by several meshes: recolored once.
+  const done = new Set<THREE.Material>();
+  const recolor = (object: THREE.Object3D): void =>
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (done.has(material)) continue;
+        done.add(material);
+        const standard = material as THREE.MeshStandardMaterial;
+        if (!standard.color) continue;
+        standard.color.lerp(color, TINT_STRENGTH);
+        // Legendary: a soft glow all over, the parts already glowing (runes, orbs) taking the tint.
+        if (legendary && standard.isMeshStandardMaterial) {
+          if (standard.emissive.getHex() === 0) {
+            standard.emissive.copy(color);
+            standard.emissiveIntensity = LEGENDARY_GLOW;
+          } else standard.emissive.lerp(color, TINT_STRENGTH);
+        }
+      }
+    });
+  recolor(model.object);
+  // The second dagger rides inside `object` until wielded, but may be handed apart.
+  if (model.offhand && !model.offhand.parent) recolor(model.offhand);
+  return model;
+}
 
 function createCampfire(): ItemModel {
   const object = new THREE.Group();
