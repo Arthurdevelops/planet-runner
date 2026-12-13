@@ -134,13 +134,19 @@ export class CharacterRig {
   private readonly offhandSocket = new THREE.Group();
   /**
    * Where each cosmetic item is worn, in the body frame (+Z front): the head socket is at the head's center,
-   * the torso socket at the body's origin, the back socket at the top of the shoulders (the cape sways from there).
+   * the torso socket at the body's origin, the back socket at the top of the shoulders (the cape sways from there),
+   * the feet socket at the center of the right shoe (it swings with the right leg).
    */
   private readonly outfitSockets: Record<CosmeticSlot, THREE.Group> = {
     head: new THREE.Group(),
     torso: new THREE.Group(),
     back: new THREE.Group(),
+    feet: new THREE.Group(),
   };
+  /** Left shoe: wears a mirrored twin of the boot worn on the right foot. */
+  private readonly leftFootSocket = new THREE.Group();
+  /** The base shoes, hidden under boots. */
+  private readonly shoes: THREE.Mesh[] = [];
   /** Weapons slung across the back (primary, secondary), crossed; each socket's +Y runs along its slant. */
   private readonly sheaths = [new THREE.Group(), new THREE.Group()] as const;
   private runPhase = 0;
@@ -197,11 +203,14 @@ export class CharacterRig {
     this.rightLeg = this.addLimb(0.12, 0.5, pants, -0.14, 0.75);
     this.leftArm = this.addLimb(0.09, 0.42, skin, 0.42, 1.36);
     this.rightArm = this.addLimb(0.09, 0.42, skin, -0.42, 1.36);
-    for (const leg of [this.leftLeg, this.rightLeg]) {
+    const feet = [this.leftFootSocket, this.outfitSockets.feet];
+    [this.leftLeg, this.rightLeg].forEach((leg, index) => {
       const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 10).scale(1, 0.6, 1.4), shoes);
       shoe.position.set(0, -0.72, 0.05);
-      leg.add(shoe);
-    }
+      feet[index].position.copy(shoe.position);
+      leg.add(shoe, feet[index]);
+      this.shoes.push(shoe);
+    });
 
     if ("hair" in config) {
       this.crown = modelFeatures(config, { body: this.body, head, torso, leftArm: this.leftArm, rightArm: this.rightArm });
@@ -280,6 +289,16 @@ export class CharacterRig {
     socket.clear();
     if (object) socket.add(object);
     if (slot === "head" && this.crown) this.crown.visible = !object;
+    if (slot === "feet") {
+      // The left boot: the right one mirrored (sharing its geometries and materials, freed with it).
+      this.leftFootSocket.clear();
+      if (object) {
+        const twin = object.clone();
+        twin.scale.x *= -1;
+        this.leftFootSocket.add(twin);
+      }
+      for (const shoe of this.shoes) shoe.visible = !object;
+    }
     if (slot !== "back") return;
     const depth = SHEATH_DEPTH[object ? 1 : 0];
     this.sheaths.forEach((sheath, index) => (sheath.position.z = depth - 0.04 * index));

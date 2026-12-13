@@ -1058,7 +1058,7 @@ body {
     ".       head    ."
     "back    figure  torso"
     "primary figure  secondary"
-    ".       spell   ."
+    "feet    spell   ."
     "bonus   bonus   bonus";
   align-items: center;
   justify-items: center;
@@ -1080,6 +1080,7 @@ body {
 .doll-slot--primary { grid-area: primary; }
 .doll-slot--secondary { grid-area: secondary; }
 .doll-slot--spell { grid-area: spell; }
+.doll-slot--feet { grid-area: feet; }
 
 .doll__figure {
   grid-area: figure;
@@ -1126,6 +1127,7 @@ body {
 .doll__worn--torso { left: 50%; top: 57%; width: 58px; height: 58px; }
 .doll__worn--primary { left: 17%; top: 69%; width: 48px; height: 48px; }
 .doll__worn--secondary { left: 83%; top: 69%; width: 48px; height: 48px; }
+.doll__worn--feet { left: 50%; top: 92%; width: 44px; height: 44px; }
 
 /* The cape hangs behind the body. */
 .doll__worn--back {

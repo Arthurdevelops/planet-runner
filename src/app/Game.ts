@@ -176,6 +176,7 @@ export class Game implements Disposable {
       magic: this.magic,
       power: this.progression,
       fortune: this.progression,
+      perks: this.progression,
       sounds: this.sounds,
       world,
       saved: this.worlds[world] ?? null,

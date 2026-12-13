@@ -6,16 +6,13 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponOfAttack } from "@/game/items/catalog";
+import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
 import { CHAKRAM_CENTER } from "@/game/items/weaponModels";
 import { projectOnTangent, walkOnSphere } from "@/math/sphere";
 import { SWING_PHASES, type Pierce } from "./moves";
 import type { PierceTarget, ThrownItemStore, Thrower, ThrowTerrain } from "./SpearThrow";
 import type { Shaker } from "./SwordCombat";
-
-/** Weapons flung and caught back (ChakramThrow). */
-type ReturningId = WeaponOfAttack<"return">;
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** The chakram leaves the hand this far ahead of the character. */
@@ -35,13 +32,13 @@ export class ChakramThrow implements Updatable, Disposable {
   /** The chakram in flight. */
   readonly group = new THREE.Group();
 
-  private weaponId: ReturningId | null = null;
+  private weaponId: WeaponId | null = null;
   /** Model in the character's hand. */
   private weapon: ItemModel | null = null;
   /** Seconds into the current throw, or -1 when not throwing. */
   private throwTime = -1;
   /** The chakram out of the hand, and which way it flies. */
-  private thrownId: ReturningId | null = null;
+  private thrownId: WeaponId | null = null;
   private thrown: ItemModel | null = null;
   private returning = false;
   /** Point of the surface under the ring's center, tangent heading, distance flown out, spin angle. */
@@ -89,7 +86,7 @@ export class ChakramThrow implements Updatable, Disposable {
   }
 
   update({ dt }: FrameContext): void {
-    if (this.throwTime >= 0) this.updateThrow(dt);
+    if (this.throwTime >= 0) this.updateThrow(dt * this.combatPower.attackSpeed());
     if (this.thrown) this.fly(dt);
   }
 
@@ -119,7 +116,7 @@ export class ChakramThrow implements Updatable, Disposable {
   private fling(): void {
     if (!this.weapon || this.throwTime >= 0 || this.thrower.asleep) return;
     this.throwTime = 0;
-    this.thrower.aim("throw", this.config.throwDuration);
+    this.thrower.aim("throw", this.config.throwDuration / this.combatPower.attackSpeed());
     this.thrower.hurl();
   }
 

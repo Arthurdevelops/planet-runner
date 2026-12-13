@@ -20,7 +20,7 @@ import { Fireballs } from "@/game/magic/Fireballs";
 import { MagicEffects } from "@/game/magic/MagicEffects";
 import { Spellcasting, type SpellStore, type Vitals } from "@/game/magic/Spellcasting";
 import type { CharacterLook } from "@/game/character/appearance";
-import type { CombatPower, Fortune } from "@/game/character/stats";
+import type { CombatPower, Fortune, Perks } from "@/game/character/stats";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
@@ -51,6 +51,8 @@ export interface PlanetSceneDeps {
   power: CombatPower;
   /** How likely the enemies are to drop their resources, from the character's luck. */
   fortune: Fortune;
+  /** The indirect bonuses of the outfit worn (the boots'): running speed, mana regeneration, loot magnet. */
+  perks: Perks;
   sounds: SoundPlayer;
   /** Which planet to build (`GAME_CONFIG.worlds`). */
   world: WorldId;
@@ -81,7 +83,7 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival, progress, look }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, perks, sounds, world: worldId, saved, arrival, progress, look }: PlanetSceneDeps) {
     const { camera: cameraConfig } = GAME_CONFIG;
     const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
@@ -92,7 +94,7 @@ export class PlanetScene implements GameScene {
     const clearings = world.gateways.map((settings) => gatewayClearing(settings, world.radius));
     if (world.arena) clearings.push(arenaClearing(world.arena, world.radius));
     const planet = new Planet(saved?.seed ?? randomSeed(), world, clearings);
-    const player = new Player(planet, look);
+    const player = new Player(planet, look, perks);
     const gateways = world.gateways.map((settings) => new Gateway(settings, planet, player, this.camera, events, progress));
     const arena = world.arena ? new Arena(world.arena, planet, events) : null;
     // Before anything that reads where the player stands: the camera snaps to it, enemies spawn away from it.
@@ -113,12 +115,12 @@ export class PlanetScene implements GameScene {
     const chakram = new ChakramThrow(player, horde, followCamera, inventory, planet, power, keyboard, pointer, events);
     const magicEffects = new MagicEffects();
     const fireballs = new Fireballs(horde, planet, magicEffects, followCamera, events);
-    const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, inventory, power, keyboard, pointer, events);
+    const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, inventory, power, perks, keyboard, pointer, events);
     // Only on the planets where merchants roam.
     const merchants = (world.merchants as readonly Vendor[]).map((vendor) => new Merchant(planet, player, events, vendor));
     const sleep = new Sleep(player, keyboard, events);
     const gems = new GemField(planet.radius, player, events, world.gems);
-    const loot = new LootDrops(planet.radius, player, events);
+    const loot = new LootDrops(planet.radius, player, events, perks);
     const lighting = new Lighting(player, followCamera, world.lighting);
     const soundDirector = new SoundDirector(sounds, player, this.camera, events);
     if (saved) {

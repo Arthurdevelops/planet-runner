@@ -10,7 +10,9 @@ import type { ItemModel } from "./models";
  * character's left), so it fits the figurine of `CharacterRig`:
  * - head: origin at the head's center (head radius 0.3; the eyes are at y 0.06, z 0.26: keep them clear);
  * - torso: the body's frame (torso from y 0.61 to 1.59, radius 0.3; shoulders at x ±0.42, y 1.36);
- * - back: origin at the top of the shoulders (y 1.5 in the body), the cape hanging down behind.
+ * - back: origin at the top of the shoulders (y 1.5 in the body), the cape hanging down behind;
+ * - feet: one boot, the right one (the rig mirrors it onto the left foot), origin at the center of the shoe
+ *   (half-size 0.14 × 0.084 × 0.2, toe toward +Z); the leg rises from (0, 0, -0.05) along +Y, radius 0.12.
  */
 export const OUTFIT_BUILDERS: Record<CosmeticId, () => ItemModel> = {
   beanie: createBeanie,
@@ -34,6 +36,13 @@ export const OUTFIT_BUILDERS: Record<CosmeticId, () => ItemModel> = {
   warBanner: createWarBanner,
   wargEyeCape: createWargEyeCape,
   runeWings: createRuneWings,
+  leatherSandals: createLeatherSandals,
+  rangerBoots: createRangerBoots,
+  goblinSlippers: createGoblinSlippers,
+  wargBoots: createWargBoots,
+  mossBoots: createMossBoots,
+  warlordGreaves: createWarlordGreaves,
+  runeBoots: createRuneBoots,
 };
 
 const TAU = Math.PI * 2;
@@ -664,5 +673,134 @@ function createRuneWings(config = GAME_CONFIG.cosmetics.runeWings): ItemModel {
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 24), rune);
   band.position.copy(heart.position);
   object.add(heart, band);
+  return { object };
+}
+
+/** Where the leg rises from the shoe, in the feet socket. */
+const SHIN_Z = -0.05;
+
+/**
+ * A boot: a sole-to-ankle shell over the base shoe, and a shaft `height` high around the shin (none: a sandal).
+ * `flare` widens the top of the shaft.
+ */
+function boot(material: THREE.Material, height: number, flare = 1): THREE.Group {
+  const object = new THREE.Group();
+  const foot = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 12).scale(1, 0.62, 1.42), material);
+  object.add(foot);
+  if (height > 0) {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.135 * flare, 0.14, height, 16).translate(0, height / 2, 0), material);
+    shaft.position.z = SHIN_Z;
+    object.add(shaft);
+  }
+  return object;
+}
+
+/** A thick ring around the shin at `y`: a cuff, a strap. */
+function shinRing(radius: number, tube: number, y: number, material: THREE.Material): THREE.Mesh {
+  const mesh = ring(radius, tube, y, material);
+  mesh.position.z = SHIN_Z;
+  return mesh;
+}
+
+/** A sole under the foot, a strap across the toes and another around the ankle. */
+function createLeatherSandals(config = GAME_CONFIG.cosmetics.leatherSandals): ItemModel {
+  const object = new THREE.Group();
+  const leather = createClayMaterial({ color: config.color, roughness: 0.85 });
+  const strap = createClayMaterial({ color: config.strapColor, roughness: 0.85 });
+  const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.035, 18).scale(1, 1, 1.45), leather);
+  sole.position.y = -0.07;
+  const toes = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.022, 8, 20, Math.PI), strap);
+  toes.position.set(0, -0.03, 0.08);
+  toes.rotation.x = -0.2;
+  object.add(sole, toes, shinRing(0.13, 0.02, 0.1, strap));
+  return { object };
+}
+
+/** Supple green leather up the calf, a brown cuff studded with a wolf's fang. */
+function createRangerBoots(config = GAME_CONFIG.cosmetics.rangerBoots): ItemModel {
+  const object = boot(createClayMaterial({ color: config.color, roughness: 0.8 }), 0.26);
+  const cuff = createClayMaterial({ color: config.cuffColor, roughness: 0.85 });
+  object.add(shinRing(0.145, 0.035, 0.25, cuff));
+  const fang = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 8), ivory(config.fangColor));
+  fang.position.set(-0.13, 0.2, SHIN_Z + 0.04);
+  fang.rotation.z = Math.PI;
+  object.add(fang);
+  return { object };
+}
+
+/** Low slippers with long toes curling up, a little bell on each tip. */
+function createGoblinSlippers(config = GAME_CONFIG.cosmetics.goblinSlippers): ItemModel {
+  const object = boot(cloth(config.color), 0.06);
+  const tip = curvedHorn(cloth(config.color), 0.06, 0.2, 0.9, 4);
+  tip.position.set(0, 0, 0.17);
+  tip.rotation.x = Math.PI / 2;
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), gilded(config.tipColor));
+  bell.position.set(0, 0.13, 0.3);
+  object.add(tip, bell);
+  return { object };
+}
+
+/** Dark fur boots with a shaggy cuff and an amber warg eye on the side. */
+function createWargBoots(config = GAME_CONFIG.cosmetics.wargBoots): ItemModel {
+  const object = boot(createClayMaterial({ color: config.color, roughness: 0.9 }), 0.3, 1.1);
+  const fur = createClayMaterial({ color: config.furColor, roughness: 1, flatShading: true });
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * TAU;
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 6), fur);
+    tuft.position.set(Math.cos(angle) * 0.16, 0.3, SHIN_Z + Math.sin(angle) * 0.16);
+    tuft.rotation.set(Math.sin(angle) * 0.5, 0, -Math.cos(angle) * 0.5);
+    object.add(tuft);
+  }
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8).scale(1, 0.7, 0.5), glowing(config.eyeColor, 0.7));
+  eye.position.set(-0.15, 0.15, SHIN_Z);
+  object.add(eye);
+  return { object };
+}
+
+/** Grey troll-hide boots, clumps of moss growing on the toes and the cuff. */
+function createMossBoots(config = GAME_CONFIG.cosmetics.mossBoots): ItemModel {
+  const object = boot(createClayMaterial({ color: config.color, roughness: 0.9 }), 0.22);
+  const moss = createClayMaterial({ color: config.mossColor, roughness: 1, flatShading: true });
+  const clumps = [
+    [0.05, 0.06, 0.12, 0.05],
+    [-0.06, 0.05, 0.1, 0.04],
+    [0.1, 0.24, SHIN_Z, 0.05],
+    [-0.09, 0.23, SHIN_Z + 0.05, 0.045],
+    [0, 0.25, SHIN_Z - 0.12, 0.05],
+  ] as const;
+  for (const [x, y, z, size] of clumps) {
+    const clump = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 0), moss);
+    clump.position.set(x, y, z);
+    object.add(clump);
+  }
+  return { object };
+}
+
+/** Black plate greaves: a pointed knee guard edged in red, the warlord's golden sigil on the shin. */
+function createWarlordGreaves(config = GAME_CONFIG.cosmetics.warlordGreaves): ItemModel {
+  const plate = metal(config.color);
+  const object = boot(plate, 0.34);
+  const trim = metal(config.trimColor);
+  object.add(shinRing(0.145, 0.025, 0.06, trim), shinRing(0.145, 0.025, 0.33, trim));
+  const guard = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 4), plate);
+  guard.position.set(0, 0.4, SHIN_Z + 0.1);
+  guard.rotation.x = 0.3;
+  const sigil = new THREE.Mesh(new THREE.CircleGeometry(0.04, 6), gilded(config.sigilColor));
+  sigil.position.set(0, 0.2, SHIN_Z + 0.143);
+  object.add(guard, sigil);
+  return { object };
+}
+
+/** Carved stone boots, glowing runes up the shin and around the sole. */
+function createRuneBoots(config = GAME_CONFIG.cosmetics.runeBoots): ItemModel {
+  const object = boot(stone(config.color), 0.28);
+  const rune = glowing(config.runeColor, 1.1);
+  object.add(shinRing(0.142, 0.012, 0.12, rune), shinRing(0.142, 0.012, 0.22, rune));
+  const sole = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 6, 28).scale(1, 1.42, 1), rune);
+  sole.rotation.x = Math.PI / 2;
+  sole.position.y = -0.05;
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), rune);
+  gem.position.set(0, 0.17, SHIN_Z + 0.15);
+  object.add(sole, gem);
   return { object };
 }

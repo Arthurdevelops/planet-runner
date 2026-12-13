@@ -194,7 +194,8 @@ export const GAME_CONFIG = {
    * round(`xpBase` × n^`xpGrowth`) of it. Every level reached grants `pointsPerLevel` characteristic points, spent
    * freely in the four characteristics (earth, agility, luck, intelligence). Worn outfit items add their own
    * points (`items.*.stats`) and health (`items.*.health`). Each point of a characteristic makes the weapons it
-   * powers (`weaponStats`) hit `damagePerPoint` harder, and the spells for `spellStat` (fireball damage, healing).
+   * powers (their element, `items.*.stat`) hit `damagePerPoint` harder, and the spells for `spellStat` (fireball
+   * damage, healing).
    */
   progression: {
     maxLevel: 50,
@@ -202,19 +203,6 @@ export const GAME_CONFIG = {
     xpBase: 10,
     xpGrowth: 1.5,
     damagePerPoint: 0.02, // +2 % per point: +10 % for a whole level's points
-    /** Heavy blows and swords hit with earth; quick and flung weapons with agility; piercing and icy ones with luck. */
-    weaponStats: {
-      sword: "earth",
-      battleAxe: "earth",
-      runeHammer: "earth",
-      bow: "agility",
-      twinDaggers: "agility",
-      chakram: "agility",
-      spear: "luck",
-      crossbow: "luck",
-      frostBlade: "luck",
-      mageStaff: "intelligence",
-    },
     spellStat: "intelligence",
     /** Each point of luck makes every resource drop (`enemies.*.drops`) this much likelier: +1 % of its chance. */
     dropChancePerLuck: 0.01,
@@ -652,15 +640,17 @@ export const GAME_CONFIG = {
     beamPulse: 3, // pulses per second of the rarity beams
   },
   /**
-   * Rarity of the resources and of the outfit items crafted from them, colored like the usual loot code:
-   * grey, green, blue, violet. `beam`: height of the column of light standing over a drop of that rarity once
-   * it lies on the ground (0: none). An outfit item of a rarity needs at least one resource of that rarity.
+   * Rarity of the items and resources, colored like the usual loot code: grey, green, blue, violet, orange.
+   * `beam`: height of the column of light standing over a drop of that rarity once it lies on the ground (0: none).
+   * An outfit item of a rarity needs at least one resource of that rarity. Legendary items are weapons only: no
+   * resource is legendary yet.
    */
   rarities: {
     common: { color: 0xb4b4b4, beam: 0 },
     uncommon: { color: 0x5bbf3c, beam: 1.3 },
     rare: { color: 0x3c9cf0, beam: 2.2 },
     epic: { color: 0xb44ff0, beam: 3.4 },
+    legendary: { color: 0xff8c1a, beam: 4.6 },
   },
   /**
    * Resources dropped by slain enemies (`enemies.*.loot` and `enemies.*.drops`), spent at the weapon merchant
@@ -892,6 +882,13 @@ export const GAME_CONFIG = {
     warBanner: { poleColor: 0x5c3a24, clothColor: 0x8a2a2a, emblemColor: 0xffc145, hornColor: 0xd9c49a },
     wargEyeCape: { color: 0x2b2a3a, trimColor: 0xffb02e, eyeColor: 0xffb02e },
     runeWings: { color: 0x8a8494, runeColor: 0x6ff3ff, coreColor: 0xd94f6a },
+    leatherSandals: { color: 0x8a5a3a, strapColor: 0x5c3a24 },
+    rangerBoots: { color: 0x5f7a3a, cuffColor: 0x6b4226, fangColor: 0xf4eedf },
+    goblinSlippers: { color: 0x9bbf52, tipColor: 0xd9c49a },
+    wargBoots: { color: 0x3a3440, furColor: 0x5a4a52, eyeColor: 0xffb02e },
+    mossBoots: { color: 0x7d8f96, mossColor: 0x7fb069 },
+    warlordGreaves: { color: 0x3d3437, trimColor: 0x8a2a2a, sigilColor: 0xffc145 },
+    runeBoots: { color: 0x8a8494, runeColor: 0x6ff3ff },
   },
   /**
    * How every wandering merchant moves: it strolls around, stops when the player comes close, and at trade range
@@ -1171,17 +1168,45 @@ export const GAME_CONFIG = {
     },
   },
   /**
+   * Weapon types: the model, the moves and the way of fighting every weapon of that type shares (the melee
+   * weapons are tuned in `melee`, the shooters in `bow` and `crossbow`). `attack` picks the system that handles
+   * them: "swing" (SwordCombat), "throw" (SpearThrow), "shoot" (BowShot) or "return" (ChakramThrow).
+   */
+  weaponTypes: {
+    sword: { attack: "swing" },
+    spear: { attack: "throw" },
+    bow: { attack: "shoot" },
+    battleAxe: { attack: "swing" },
+    runeHammer: { attack: "swing" },
+    frostBlade: { attack: "swing" },
+    twinDaggers: { attack: "swing" },
+    mageStaff: { attack: "swing" },
+    crossbow: { attack: "shoot" },
+    chakram: { attack: "return" },
+  },
+  /**
+   * Indirect bonuses of some outfit items (`items.*.perks`, the boots'): each one a fraction added to a
+   * multiplier of the character. `moveSpeed`: running speed; `attackSpeed`: how fast every weapon swings, draws
+   * and throws; `manaRegen`: mana regained over time; `pickup`: the reach of the loot's magnet.
+   */
+  perks: {
+    /** Caps on the sum worn, so stacking stays sane. */
+    max: { moveSpeed: 0.4, attackSpeed: 0.4, manaRegen: 1, pickup: 1.5 },
+  },
+  /**
    * Buyable items; key order is the display order at the merchants' stalls. Every item has a `rarity` (see
    * `rarities`), to sort and filter the panels.
    * "placeable" items (basic necessities) are sold by the provisions merchant, carried in both arms and set down on
    * the planet; "consumable" items are sold by the provisions merchant too, piled up in the bag and used from the
    * inventory: their `effect` heals (`amount` of health), restores `amount` of mana, gives back every characteristic
    * point spent (`respec`) or lets the player change their looks (`reshape`);
-   * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
-   * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat, tuned by `melee`), "throw" (SpearThrow),
-   * "shoot" (BowShot, tuned by `bow` or `crossbow`) or "return" (ChakramThrow).
+   * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once. Each one is of a
+   * `type` (see `weaponTypes`: its model and moves) and has its element, the characteristic that powers it (`stat`).
+   * Several weapons share a type with other elements: they are told apart by their `tint`, which recolors the
+   * type's model (a legendary one also glows), and may hit `power` times harder (1 by default).
    * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot`: while worn,
-   * each one adds `health` to the maximum health and its `stats` to the characteristics (see `progression`).
+   * each one adds `health` to the maximum health and its `stats` to the characteristics (see `progression`), and
+   * the boots (`slot: "feet"`) their `perks` (see `perks`).
    * They are crafted from the resources in their `recipe`, and have a `rarity` (see `rarities`).
    * The other items cost a `price` in gems, unless a `currency` says otherwise.
    */
@@ -1193,17 +1218,31 @@ export const GAME_CONFIG = {
     manaPotion: { kind: "consumable", rarity: "common", effect: "mana", amount: 50, price: 4, color: 0x4a8cf0 },
     reshapePotion: { kind: "consumable", rarity: "rare", effect: "reshape", price: 10, color: 0xff7eb6 },
     respecPotion: { kind: "consumable", rarity: "epic", effect: "respec", price: 15, currency: "orbs", color: 0xb44ff0 },
-    sword: { kind: "weapon", rarity: "common", attack: "swing", price: 10 },
-    spear: { kind: "weapon", rarity: "common", attack: "throw", price: 15 },
-    bow: { kind: "weapon", rarity: "common", attack: "shoot", price: 12 },
+    sword: { kind: "weapon", type: "sword", stat: "earth", rarity: "common", price: 10 },
+    spear: { kind: "weapon", type: "spear", stat: "luck", rarity: "common", price: 15 },
+    bow: { kind: "weapon", type: "bow", stat: "agility", rarity: "common", price: 12 },
     // Bought with monster orbs.
-    battleAxe: { kind: "weapon", rarity: "uncommon", attack: "swing", price: 12, currency: "orbs" },
-    runeHammer: { kind: "weapon", rarity: "epic", attack: "swing", price: 20, currency: "orbs" },
-    frostBlade: { kind: "weapon", rarity: "rare", attack: "swing", price: 16, currency: "orbs" },
-    twinDaggers: { kind: "weapon", rarity: "uncommon", attack: "swing", price: 10, currency: "orbs" },
-    mageStaff: { kind: "weapon", rarity: "epic", attack: "swing", price: 18, currency: "orbs" },
-    crossbow: { kind: "weapon", rarity: "rare", attack: "shoot", price: 14, currency: "orbs" },
-    chakram: { kind: "weapon", rarity: "rare", attack: "return", price: 15, currency: "orbs" },
+    battleAxe: { kind: "weapon", type: "battleAxe", stat: "earth", rarity: "uncommon", price: 12, currency: "orbs" },
+    runeHammer: { kind: "weapon", type: "runeHammer", stat: "earth", rarity: "epic", price: 20, currency: "orbs" },
+    frostBlade: { kind: "weapon", type: "frostBlade", stat: "luck", rarity: "rare", price: 16, currency: "orbs" },
+    twinDaggers: { kind: "weapon", type: "twinDaggers", stat: "agility", rarity: "uncommon", price: 10, currency: "orbs" },
+    mageStaff: { kind: "weapon", type: "mageStaff", stat: "intelligence", rarity: "epic", price: 18, currency: "orbs" },
+    crossbow: { kind: "weapon", type: "crossbow", stat: "luck", rarity: "rare", price: 14, currency: "orbs" },
+    chakram: { kind: "weapon", type: "chakram", stat: "agility", rarity: "rare", price: 15, currency: "orbs" },
+    // The same types, with another element.
+    galeSword: { kind: "weapon", type: "sword", stat: "agility", rarity: "uncommon", price: 10, currency: "orbs", tint: 0x7ee0b5 },
+    quakeSpear: { kind: "weapon", type: "spear", stat: "earth", rarity: "uncommon", price: 11, currency: "orbs", tint: 0xc98a4b },
+    stoneChakram: { kind: "weapon", type: "chakram", stat: "earth", rarity: "rare", price: 16, currency: "orbs", tint: 0xb07a45 },
+    arcaneBow: { kind: "weapon", type: "bow", stat: "intelligence", rarity: "rare", price: 15, currency: "orbs", tint: 0x9b6bff },
+    tricksterDaggers: { kind: "weapon", type: "twinDaggers", stat: "luck", rarity: "rare", price: 14, currency: "orbs", tint: 0x6fb8ff },
+    stormAxe: { kind: "weapon", type: "battleAxe", stat: "agility", rarity: "epic", price: 18, currency: "orbs", tint: 0x8fd8ff },
+    runeCrossbow: { kind: "weapon", type: "crossbow", stat: "intelligence", rarity: "epic", price: 18, currency: "orbs", tint: 0xff8a5c },
+    // Legendary: they glow and hit harder.
+    titanSword: { kind: "weapon", type: "sword", stat: "earth", rarity: "legendary", price: 40, currency: "orbs", tint: 0xffb347, power: 1.5 },
+    dawnBow: { kind: "weapon", type: "bow", stat: "agility", rarity: "legendary", price: 40, currency: "orbs", tint: 0xffd166, power: 1.5 },
+    fortuneSpear: { kind: "weapon", type: "spear", stat: "luck", rarity: "legendary", price: 40, currency: "orbs", tint: 0x5fd0ff, power: 1.5 },
+    astralChakram: { kind: "weapon", type: "chakram", stat: "intelligence", rarity: "legendary", price: 45, currency: "orbs", tint: 0xb48cff, power: 1.5 },
+    archmageStaff: { kind: "weapon", type: "mageStaff", stat: "intelligence", rarity: "legendary", price: 45, currency: "orbs", tint: 0xff5fd2, power: 1.5 },
     // Outfit items: crafted from the resources dropped by enemies (`recipe`), by slot then rarity.
     beanie: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { goblinEar: 3, wolfPelt: 2 }, health: 5, stats: { luck: 4 } },
     wolfHood: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { wolfPelt: 6 }, health: 5, stats: { agility: 4 } },
@@ -1226,6 +1265,14 @@ export const GAME_CONFIG = {
     warBanner: { kind: "cosmetic", slot: "back", rarity: "rare", recipe: { tornBanner: 3, goblinHorn: 3 }, health: 20, stats: { earth: 5, luck: 6 } },
     wargEyeCape: { kind: "cosmetic", slot: "back", rarity: "rare", recipe: { wargEye: 2, wargMane: 4 }, health: 20, stats: { luck: 11 } },
     runeWings: { kind: "cosmetic", slot: "back", rarity: "epic", recipe: { trollHeart: 1, golemHeart: 1, runeShard: 4 }, health: 35, stats: { agility: 8, intelligence: 8 } },
+    // Boots: little health, a few points, and an indirect bonus (`perks`).
+    leatherSandals: { kind: "cosmetic", slot: "feet", rarity: "common", recipe: { wolfPelt: 5 }, health: 3, stats: {}, perks: { moveSpeed: 0.06 } },
+    rangerBoots: { kind: "cosmetic", slot: "feet", rarity: "uncommon", recipe: { wolfFang: 3, wolfPelt: 4 }, health: 5, stats: { agility: 3 }, perks: { moveSpeed: 0.12 } },
+    goblinSlippers: { kind: "cosmetic", slot: "feet", rarity: "uncommon", recipe: { goblinHorn: 2, goblinEar: 5 }, health: 5, stats: { luck: 3 }, perks: { pickup: 0.6 } },
+    wargBoots: { kind: "cosmetic", slot: "feet", rarity: "rare", recipe: { wargEye: 1, wargMane: 4 }, health: 10, stats: { agility: 4 }, perks: { attackSpeed: 0.12 } },
+    mossBoots: { kind: "cosmetic", slot: "feet", rarity: "rare", recipe: { trollMoss: 3, orcHair: 3 }, health: 10, stats: { intelligence: 4 }, perks: { manaRegen: 0.4 } },
+    warlordGreaves: { kind: "cosmetic", slot: "feet", rarity: "epic", recipe: { warlordSigil: 1, orcTusk: 2, tornBanner: 2 }, health: 15, stats: { earth: 6 }, perks: { attackSpeed: 0.18, moveSpeed: 0.06 } },
+    runeBoots: { kind: "cosmetic", slot: "feet", rarity: "epic", recipe: { golemHeart: 1, runeShard: 4 }, health: 15, stats: { intelligence: 5 }, perks: { moveSpeed: 0.15, manaRegen: 0.3 } },
   },
   save: {
     storageKey: "planet-runner:save", // localStorage key of the single saved game of older versions (imported once)

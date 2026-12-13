@@ -6,8 +6,9 @@ export const STAT_IDS = ["earth", "agility", "luck", "intelligence"] as const;
 export type StatId = (typeof STAT_IDS)[number];
 export type Stats = Readonly<Record<StatId, number>>;
 
-/** Characteristic that powers each weapon (`GAME_CONFIG.progression.weaponStats`). */
-export const WEAPON_STATS: Readonly<Record<WeaponId, StatId>> = GAME_CONFIG.progression.weaponStats;
+/** The indirect bonuses some outfit items give (the boots'): see `GAME_CONFIG.perks`. */
+export const PERK_IDS = ["moveSpeed", "attackSpeed", "manaRegen", "pickup"] as const;
+export type PerkId = (typeof PERK_IDS)[number];
 /** Characteristic that powers the spells (fireball damage, healing). */
 export const SPELL_STAT: StatId = GAME_CONFIG.progression.spellStat;
 
@@ -17,6 +18,14 @@ export interface CombatPower {
   weapon(weapon: WeaponId): number;
   /** Multiplier of the spells' effect: fireball damage, healing. */
   spells(): number;
+  /** How fast the weapons swing, draw and throw (1: no bonus); every timing of an attack is divided by it. */
+  attackSpeed(): number;
+}
+
+/** The indirect bonuses of the outfit worn (CharacterState). */
+export interface Perks {
+  /** Multiplier given by `perk` (1: no bonus). */
+  perk(perk: PerkId): number;
 }
 
 /** How lucky the character is when an enemy drops its resources (CharacterState). */
@@ -27,6 +36,10 @@ export interface Fortune {
 
 export function zeroStats(): Record<StatId, number> {
   return { earth: 0, agility: 0, luck: 0, intelligence: 0 };
+}
+
+export function zeroPerks(): Record<PerkId, number> {
+  return { moveSpeed: 0, attackSpeed: 0, manaRegen: 0, pickup: 0 };
 }
 
 export function isStatId(value: unknown): value is StatId {

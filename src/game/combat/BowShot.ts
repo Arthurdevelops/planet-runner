@@ -7,14 +7,14 @@ import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere } from "@/math/sphere";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponId, type WeaponOfAttack } from "@/game/items/catalog";
+import { hasAttack, typeWithAttack, type ItemId, type TypeOfAttack, type WeaponId } from "@/game/items/catalog";
 import { BOLT_SCALE, createArrow, createItemModel, type ItemModel } from "@/game/items/models";
 import { SWING_PHASES, type Pierce } from "./moves";
 import type { PierceTarget, Thrower, ThrowTerrain } from "./SpearThrow";
 import type { HeldItemSource, Shaker } from "./SwordCombat";
 
-/** Weapons that shoot (BowShot). */
-type ShooterId = WeaponOfAttack<"shoot">;
+/** Weapon types that shoot (BowShot). */
+type ShooterId = TypeOfAttack<"shoot">;
 
 /** Tuning of a bow or a crossbow; see `GAME_CONFIG.bow`. */
 type ShooterSettings = typeof GAME_CONFIG.bow | typeof GAME_CONFIG.crossbow;
@@ -66,7 +66,9 @@ export class BowShot implements Updatable, Disposable {
   /** Arrows in flight or stuck. */
   readonly group = new THREE.Group();
 
-  private weaponId: ShooterId | null = null;
+  private weaponId: WeaponId | null = null;
+  /** Type of the weapon in hand: its tuning and its pool of arrows. */
+  private shooter: ShooterId = "bow";
   /** Model in the character's hand. */
   private weapon: ItemModel | null = null;
   /** Tuning of the weapon in hand. */
@@ -145,8 +147,10 @@ export class BowShot implements Updatable, Disposable {
   }
 
   update({ dt }: FrameContext): void {
-    if (this.chargeTime >= 0) this.updateCharge(dt);
-    if (this.shotTime >= 0) this.updateShot(dt);
+    // A faster attack draws and shoots faster: its timings run on a quicker clock.
+    const attackDt = dt * this.combatPower.attackSpeed();
+    if (this.chargeTime >= 0) this.updateCharge(attackDt);
+    if (this.shotTime >= 0) this.updateShot(attackDt);
     for (const arrow of this.arrows) {
       if (arrow.state === "flying") this.fly(arrow, dt);
       else if (arrow.state === "stuck") this.fade(arrow, dt);
@@ -171,7 +175,8 @@ export class BowShot implements Updatable, Disposable {
     this.weaponId = id;
     this.shotTime = -1;
     if (!id) return;
-    this.config = this.shooters[id];
+    this.shooter = typeWithAttack(id, "shoot")!;
+    this.config = this.shooters[this.shooter];
     this.weapon = createItemModel(id);
     this.archer.wield(this.weapon.object);
   }
@@ -180,7 +185,7 @@ export class BowShot implements Updatable, Disposable {
   private aim(): void {
     if (!this.weapon || this.chargeTime >= 0 || this.shotTime >= 0 || this.archer.asleep) return;
     this.chargeTime = 0;
-    this.archer.aim("shoot", this.config.shootDuration);
+    this.archer.aim("shoot", this.config.shootDuration / this.combatPower.attackSpeed());
     this.weapon.draw?.(0, true);
     this.emitCharge(0);
   }
@@ -245,7 +250,7 @@ export class BowShot implements Updatable, Disposable {
   /** The arrow leaves the bow, as fast and hard as drawn; the oldest arrow is reused when all are out. */
   private release(): void {
     if (!this.weapon || !this.weaponId) return;
-    const pool = this.pools[this.weaponId];
+    const pool = this.pools[this.shooter];
     const arrow =
       pool.find((candidate) => candidate.state === "idle") ??
       pool.reduce((oldest, candidate) => (candidate.shot < oldest.shot ? candidate : oldest));

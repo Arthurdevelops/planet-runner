@@ -26,6 +26,7 @@ export const RARITY_LABELS: Readonly<Record<Rarity, string>> = {
   uncommon: "Peu commun",
   rare: "Rare",
   epic: "Épique",
+  legendary: "Légendaire",
 };
 
 /** CSS color of each rarity. */

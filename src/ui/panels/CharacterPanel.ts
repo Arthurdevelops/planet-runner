@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import { STAT_IDS, statMultiplier, zeroStats, type StatId, type Stats } from "@/game/character/stats";
+import { STAT_IDS, statMultiplier, zeroPerks, zeroStats, type StatId, type Stats } from "@/game/character/stats";
 import type { GameEvents, GameEventBus } from "@/game/events/GameEvents";
 import { el, icon, keycap } from "../dom";
 import { STAT_ACCENTS, STAT_ICONS } from "../icons";
@@ -67,7 +67,7 @@ export class CharacterPanel extends Panel {
     });
 
     this.unsubscribe = events.on("character:changed", (character) => this.render(character));
-    this.render({ level: 1, xp: 0, xpToNext: 0, unspent: 0, base: zeroStats(), bonus: zeroStats(), maxHealth: 0 });
+    this.render({ level: 1, xp: 0, xpToNext: 0, unspent: 0, base: zeroStats(), bonus: zeroStats(), maxHealth: 0, perks: zeroPerks() });
   }
 
   activate(index: number): void {
