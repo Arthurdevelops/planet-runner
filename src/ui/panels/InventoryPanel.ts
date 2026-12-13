@@ -17,6 +17,7 @@ import {
 } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { ITEM_ACCENTS, ITEM_ICONS } from "../icons";
+import { itemBonus } from "../statTexts";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 interface InventorySlot {
@@ -203,7 +204,7 @@ export class InventoryPanel extends Panel {
     const worn = this.outfit[item.slot] === id;
     button.classList.toggle("slot--worn", worn);
     action.textContent = worn ? "Retirer" : "Porter";
-    detail.textContent = worn ? `${SLOT_LABELS[item.slot]} · portée` : SLOT_LABELS[item.slot];
+    detail.textContent = [SLOT_LABELS[item.slot], worn ? "portée" : "", itemBonus(item)].filter(Boolean).join(" · ");
   }
 
   private refreshPlaceable(id: ItemId, { button, detail, action }: InventorySlot): void {

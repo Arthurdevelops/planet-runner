@@ -2,9 +2,11 @@ import type { Disposable } from "@/core/types";
 import { GAME_CONFIG } from "@/config/game.config";
 import type { EnemyKind, GameEventBus, SpellFailure, WorldId } from "@/game/events/GameEvents";
 import { ITEMS, type ItemDefinition } from "@/game/items/catalog";
-import { el } from "./dom";
+import { el, keyLabel } from "./dom";
 
 const VISIBLE_MS = 1800;
+/** A level reached stays longer, and the victory message of the same blow does not cover it. */
+const LEVEL_UP_MS = 3200;
 /** Arrivals stay on screen a little longer: the veil is lifting. */
 const ARRIVAL_MS = 3200;
 
@@ -39,6 +41,8 @@ const ARRIVALS: Record<WorldId, (label: string) => string> = {
 export class Toast implements Disposable {
   private readonly root = el("div", "toast");
   private hideTimer = 0;
+  /** Until then, the message on screen (a level reached) is not replaced. */
+  private keepUntil = 0;
   private readonly unsubscribers: (() => void)[];
 
   constructor(container: HTMLElement, events: GameEventBus) {
@@ -56,13 +60,25 @@ export class Toast implements Disposable {
       events.on("world:changed", ({ world, arrived }) => {
         if (arrived) this.show(ARRIVALS[world](GAME_CONFIG.worlds[world].label), false, ARRIVAL_MS);
       }),
+      events.on("character:leveled-up", ({ level, points }) =>
+        this.show(
+          `Niveau ${level} ! +${points} points de caractéristique à répartir (${keyLabel(GAME_CONFIG.controls.character)})`,
+          false,
+          LEVEL_UP_MS,
+          true,
+        ),
+      ),
       events.on("sleep:finished", ({ reason }) =>
         this.show(reason === "tent" ? "Nuit réparatrice : santé au maximum" : "Vous reprenez vos esprits…"),
       ),
     ];
   }
 
-  show(message: string, warning = false, duration = VISIBLE_MS): void {
+  /** `keep`: no other message replaces this one while it shows. */
+  show(message: string, warning = false, duration = VISIBLE_MS, keep = false): void {
+    const now = performance.now();
+    if (now < this.keepUntil && !keep) return;
+    if (keep) this.keepUntil = now + duration;
     this.root.textContent = message;
     this.root.classList.toggle("toast--warning", warning);
     this.root.classList.add("toast--visible");

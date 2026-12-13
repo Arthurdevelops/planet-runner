@@ -13,6 +13,7 @@ import {
 } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { CURRENCY_ICONS, ITEM_ACCENTS, ITEM_ICONS } from "../icons";
+import { itemBonus } from "../statTexts";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 export interface ShopPanelOptions {
@@ -73,6 +74,8 @@ export class ShopPanel extends Panel {
 
       const body = el("span", "slot__body");
       body.append(el("span", "slot__name", label), el("span", "slot__desc", description));
+      const item = ITEMS[id];
+      if (item.kind === "cosmetic") body.append(el("span", "slot__desc slot__bonus", itemBonus(item)));
       const cost = el("span", "price");
       cost.append(icon(CURRENCY_ICONS[currency]), String(price));
       const side = el("span", "slot__side");

@@ -1,5 +1,6 @@
 import type { QuaternionTuple, Vector3Tuple } from "three";
 import { GAME_CONFIG } from "@/config/game.config";
+import { isStatId, zeroStats, type Stats } from "../character/stats";
 import type { Balances, WorldId } from "../events/GameEvents";
 import { isSpellId, SPELL_IDS, type SpellId } from "../magic/spells";
 import {
@@ -61,6 +62,13 @@ export interface MagicSave {
   spell: SpellId;
 }
 
+/** Level, experience toward the next one, and the points spent in each characteristic. */
+export interface CharacterSave {
+  level: number;
+  xp: number;
+  stats: Stats;
+}
+
 /**
  * A saved game, stored as JSON: the planet the player is on (`world`) and every planet visited so far
  * (`worlds`). Enemies, gems, dropped loot and the merchant are not saved: they respawn.
@@ -71,6 +79,7 @@ export interface SaveData {
   inventory: InventorySave;
   health: number;
   magic: MagicSave;
+  character: CharacterSave;
   world: WorldId;
   worlds: Partial<Record<WorldId, WorldSave>>;
 }
@@ -79,7 +88,8 @@ export interface SaveData {
  * Checks parsed JSON against the save format; returns null when it is malformed or from an unknown version.
  * Item ids no longer in the catalog are dropped, so a save survives catalog changes; so are planets that
  * no longer exist (a save on one of them resumes on the home planet). Saves from before the monster orbs
- * and the magic start with no orbs, a full mana pool and the first spell.
+ * and the magic start with no orbs, a full mana pool and the first spell; saves from before the levels start
+ * at level 1.
  */
 export function parseSave(value: unknown): SaveData | null {
   if (!isRecord(value)) return null;
@@ -112,6 +122,7 @@ export function parseSave(value: unknown): SaveData | null {
     inventory,
     health,
     magic: parseMagic(value.magic),
+    character: parseCharacter(value.character),
     world,
     worlds,
   };
@@ -177,6 +188,20 @@ function parseMagic(value: unknown): MagicSave {
   return {
     mana: isFiniteNumber(magic.mana) && magic.mana >= 0 ? magic.mana : GAME_CONFIG.mana.max,
     spell: isSpellId(magic.spell) ? magic.spell : SPELL_IDS[0],
+  };
+}
+
+function parseCharacter(value: unknown): CharacterSave {
+  const character = isRecord(value) ? value : {};
+  const saved = isRecord(character.stats) ? character.stats : {};
+  const stats = zeroStats();
+  for (const [stat, points] of Object.entries(saved)) {
+    if (isStatId(stat) && isCount(points)) stats[stat] = points;
+  }
+  return {
+    level: isCount(character.level) && character.level >= 1 ? character.level : 1,
+    xp: isFiniteNumber(character.xp) && character.xp >= 0 ? character.xp : 0,
+    stats,
   };
 }
 

@@ -7,6 +7,8 @@ import { ActionBar } from "./ActionBar";
 import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
 import { ManaBar } from "./ManaBar";
+import { LevelBar } from "./LevelBar";
+import { CharacterPanel } from "./panels/CharacterPanel";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import { DIGIT_KEYS, type Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
@@ -26,6 +28,7 @@ export class Overlay implements Disposable {
   private readonly screenEffects: ScreenEffects;
   private readonly health: HealthBar;
   private readonly mana: ManaBar;
+  private readonly level: LevelBar;
   private readonly hud: Hud;
   private readonly spellSlot: SpellSlot;
   private readonly actionBar: ActionBar;
@@ -52,6 +55,7 @@ export class Overlay implements Disposable {
     this.screenEffects = new ScreenEffects(container, events);
     this.health = new HealthBar(container, events);
     this.mana = new ManaBar(container, events);
+    this.level = new LevelBar(container, events, controls);
     this.hud = new Hud(container, events);
     this.spellSlot = new SpellSlot(container, events, controls);
     this.panels = {
@@ -62,6 +66,7 @@ export class Overlay implements Disposable {
         shortcut: controls.trade,
       }),
       inventory: new InventoryPanel(container, events, close, controls),
+      character: new CharacterPanel(container, events, close, controls),
     };
     this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
@@ -73,6 +78,7 @@ export class Overlay implements Disposable {
     this.unbindKeys = [
       keyboard.onPress(controls.shop, () => this.toggle("shop")),
       keyboard.onPress(controls.inventory, () => this.toggle("inventory")),
+      keyboard.onPress(controls.character, () => this.toggle("character")),
       keyboard.onPress(controls.trade, () => {
         if (this.canTrade) this.toggle("merchant");
       }),
@@ -104,6 +110,7 @@ export class Overlay implements Disposable {
     this.screenEffects.dispose();
     this.health.dispose();
     this.mana.dispose();
+    this.level.dispose();
     this.hud.dispose();
     this.spellSlot.dispose();
     this.actionBar.dispose();

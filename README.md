@@ -119,7 +119,7 @@ graph TD
 | `main.ts` | `app` | Monte le jeu dans le DOM et gère le cleanup HMR. Rien d'autre. |
 | `app/` | tout ce qui est en dessous | `Game` : crée et possède les services de longue durée (Engine, EventBus, entrées, états, boutique, musique, bruitages, Overlay), choisit la scène active et applique la pause. |
 | `scenes/` | `game`, `core`, `config` | Une classe par écran ou niveau : assemble le monde, câble les dépendances et définit l'ordre des systèmes. |
-| `ui/` | `game/events`, `game/items/catalog` et `game/magic/spells` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
+| `ui/` | `game/events`, `game/items/catalog`, `game/magic/spells` et `game/character/stats` (données statiques), `core`, `config` | Overlays HTML/CSS : l'état arrive uniquement par les événements, les actions repartent en événements `*-requested`. |
 | `game/` | `core`, `math`, `config` | Tout le domaine du jeu, sans connaissance du DOM ni de la scène active. |
 | `core/` | `three` uniquement | Moteur : renderer, boucle, resize, bus d'événements, input, utilitaires de dispose. |
 | `math/` | `three` uniquement | Fonctions géométriques pures (sphère, tangentes…). |
@@ -131,7 +131,7 @@ graph TD
 src/
 ├── main.ts                         # point d'entrée : new Game(...).start() + HMR dispose
 ├── app/
-│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, MagicState, Shop, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
+│   ├── Game.ts                     # racine applicative : Engine, EventBus, entrées, WalletState, InventoryState, HealthState, MagicState, CharacterState, Shop, AmbientMusic, SoundEffects, Overlay ; planètes visitées et voyage ("travel:requested" → nouvelle PlanetScene → "world:changed") ; pause ("pause:requested") ; sauvegarde ("save:requested" → "save:finished") et reprise au lancement ; déblocage audio au premier geste
 │   └── SaveSlot.ts                 # emplacement unique de sauvegarde dans le localStorage : load() (validé par parseSave, null si absent ou illisible) / save()
 ├── config/
 │   └── game.config.ts              # GAME_CONFIG : tous les paramètres réglables (dont touches, prix, pose)
@@ -156,10 +156,13 @@ src/
 │   ├── state/
 │   │   ├── WalletState.ts          # soldes par monnaie (gemmes, peaux, orbes) : gagnés au ramassage, dépensés en boutique
 │   │   ├── InventoryState.ts       # objets possédés (sac) + objet porté + armes principale / secondaire (active, dégainée ou non) + tenue portée + objets « au sol » (lance lancée) : held (dérivé), take / assign / switchWeapon / stow / wear, releaseHeld() / retrieve() ; "inventory:changed", "outfit:changed", "weapon:drawn"
-│   │   ├── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" / "player:healed" → soin, "player:fainted" à 0
+│   │   ├── HealthState.ts          # points de vie : "player:hit" → dégâts, "sleep:finished" / "player:healed" → soin, "player:fainted" à 0 ; maximum suivant la tenue ("character:changed" maxHealth)
+│   │   ├── CharacterState.ts       # niveau, expérience ("enemy:hit" killed → enemies.*.xp), points de caractéristique ("stats:spend-requested"), bonus de la tenue ("outfit:changed") ; "character:changed", "character:leveled-up" ; implémente CombatPower (multiplicateur de dégâts par arme et des sorts)
 │   │   └── MagicState.ts           # magie et emplacement de sort : regenerate(dt), gain à chaque ennemi tué ("enemy:hit" killed), trySpend, equip / cycle ("spell:equip-requested") ; "mana:changed" (à chaque point entier), "spell:changed"
+│   ├── character/
+│   │   └── stats.ts                # caractéristiques (StatId, STAT_IDS : terre, agilité, chance, intelligence), WEAPON_STATS / SPELL_STAT, interface CombatPower, statMultiplier, xpToNext, pointsAtLevel
 │   ├── save/
-│   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData : planète courante + WorldSave de chaque planète, InventorySave, MagicSave, PlacedItemSave, SAVE_VERSION) + parseSave (validation, reprise des formats 1 et 2, orbes et magie par défaut)
+│   │   └── SaveData.ts             # format versionné de la sauvegarde (SaveData : planète courante + WorldSave de chaque planète, InventorySave, MagicSave, CharacterSave, PlacedItemSave, SAVE_VERSION) + parseSave (validation, reprise des formats 1 et 2, orbes, magie et niveau 1 par défaut)
 │   ├── items/
 │   │   ├── catalog.ts              # ItemId (PlaceableId, WeaponId, CosmeticId, WeaponOfAttack), ITEMS (prix et monnaie), ITEM_IDS, isPlaceable / isWeapon / isCosmetic / isUnique / hasAttack ; catégories (categoryOf, CATEGORY_LABELS) ; WeaponSlot, Loadout, CosmeticSlot, Outfit ; vendorOf / VENDOR_ITEMS (boutique ou marchand)
 │   │   ├── models.ts               # modèles procéduraux des objets (feu de camp animé, tente, chaise, épée, lance + SPEAR_TIP, arc et arbalète à corde tendue (ItemModel.draw) + flèche createArrow / ARROW_LENGTH, carreau BOLT_SCALE)
@@ -227,23 +230,26 @@ src/
 ├── scenes/
 │   └── PlanetScene.ts              # niveau « planète » (WorldId) : composition + ordre des systèmes ; reprend un WorldSave (graine, joueur, objets posés) ou accueille le joueur par le passage (arrival), et produit un WorldSave (snapshot)
 ├── ui/
-│   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis S/I/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
+│   ├── Overlay.ts                  # racine de composition de l'UI : widgets (dont ManaBar et SpellSlot), raccourcis S/I/P/T/X (maintenu)/M/Échap/chiffres 1 à 9/⌘I, un panneau à la fois ("panel:changed { panel }"), étal du marchand seulement à côté de lui, Échap sans panneau → "pause:requested"
 │   ├── PauseMenu.ts                # écran de pause (« Reprendre », « Sauvegarder la partie » → "save:requested", bascule de la musique), abonné à "pause:changed", "music:changed" et "save:finished" (heure ou échec de la sauvegarde)
 │   ├── PerformancePanel.ts         # panneau de debug ⌘I / Ctrl+I : IPS, graphe des temps de frame, CPU, compteurs de rendu, mémoire
 │   ├── Hud.ts                      # compteurs de gemmes, de peaux et d'orbes, abonnés à "wallet:changed"
 │   ├── HealthBar.ts                # barre de vie, abonnée à "health:changed"
 │   ├── ManaBar.ts                  # barre de magie sous la barre de vie, abonnée à "mana:changed"
+│   ├── LevelBar.ts                 # niveau et barre d'expérience sous la barre de magie, points à répartir (touche P), flash au passage de niveau ("character:changed", "character:leveled-up")
+│   ├── statTexts.ts                # libellés des caractéristiques (STAT_LABELS), armes qu'elles renforcent (statTargets), bonus d'une tenue (itemBonus)
 │   ├── SpellSlot.ts                # emplacement de sort (bas gauche) : sort, coût, touches, magie insuffisante, recharge ("spell:changed", "mana:changed", "spell:cast") ; clic → "spell:equip-requested"
 │   ├── ScreenEffects.ts            # flash rouge des coups + écran de nuit pendant le sommeil + voile de traversée ("travel:started" → "world:changed")
 │   ├── ActionBar.ts                # barre d'aide contextuelle (touches disponibles, « Frapper », « Maintenir pour lancer » ou « Maintenir pour tirer », « Changer d'arme » avec deux armes, « Dormir », « Marchand d'armes ») ; bouton « Maintenir pour rester sur place » (appui maintenu)
 │   ├── ThrowGauge.ts               # jauge de force d'un lancer ou d'un tir, abonnée à "weapon:charge-changed"
-│   ├── Toast.ts                    # message de retour bref (achat selon le type d'objet, pose impossible, ennemi vaincu, sort refusé, arrivée sur une planète)
+│   ├── Toast.ts                    # message de retour bref (achat selon le type d'objet, pose impossible, ennemi vaincu, sort refusé, arrivée sur une planète, niveau atteint)
 │   ├── dom.ts                      # helpers DOM : el, icon, keycap, shortcutKeycaps
 │   ├── icons.ts                    # icônes SVG inline (objets, monnaies CURRENCY_ICONS, sorts SPELL_ICONS, magie, clic droit) + couleurs d'accent des objets et des sorts
 │   └── panels/
 │       ├── Panel.ts                # panneau latéral de base (en-tête, liste qui défile, pied, ouverture) ; DIGIT_KEYS (touches 1 à 9)
 │       ├── ShopPanel.ts            # étal d'un vendeur (boutique ou marchand), par rayons, prix dans leur monnaie → "shop:purchase-requested" (armes et tenues possédées affichées « Possédé »)
-│       └── InventoryPanel.ts       # inventaire en sections : armes (dégainer → "inventory:take-requested", Principale / Secondaire → "loadout:assign-requested", au sol grisées), tenue (porter / retirer → "outfit:wear-requested"), sac (prendre → "inventory:take-requested")
+│       ├── InventoryPanel.ts       # inventaire en sections : armes (dégainer → "inventory:take-requested", Principale / Secondaire → "loadout:assign-requested", au sol grisées), tenue (porter / retirer → "outfit:wear-requested", avec son bonus), sac (prendre → "inventory:take-requested")
+│       └── CharacterPanel.ts       # fiche du personnage (P) : niveau, expérience, vie max, les quatre caractéristiques (réparties + équipement, bonus de dégâts) ; +1 (clic ou chiffre), +5, Tout → "stats:spend-requested"
 └── styles/
     └── main.css                    # #viewport (canvas), #ui (overlay click-through), HUD, barre d'actions, panneaux
 ```
@@ -365,6 +371,15 @@ graph LR
   Spellcasting -- "spell:cast / spell:failed" --> SoundDirector
   Fireballs -- "fireball:exploded" --> SoundDirector
   Horde -- "enemy:hit (killed)" --> MagicState
+  Horde -- "enemy:hit (killed)" --> CharacterState
+  InventoryState -- "outfit:changed" --> CharacterState
+  CharacterPanel -- "stats:spend-requested" --> CharacterState
+  CharacterState -- "character:changed (maxHealth)" --> HealthState
+  CharacterState -- "character:changed" --> LevelBar
+  CharacterState -- "character:changed" --> CharacterPanel
+  CharacterState -- "character:leveled-up" --> Toast
+  CharacterState -- "character:leveled-up" --> SoundDirector
+  SwordCombat -- "weapon() (CombatPower)" --> CharacterState
   MagicState -- "mana:changed" --> ManaBar
   MagicState -- "mana:changed / spell:changed" --> SpellSlot
   MagicState -- "spell:changed" --> SoundDirector
@@ -497,11 +512,11 @@ Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `
 | Nouvel événement | Ajouter une entrée dans `GameEvents`, puis `events.emit(...)` côté producteur et `events.on(...)` côté consommateur (garder la fonction de désabonnement pour `dispose`). |
 | Nouvel état global (vies, inventaire…) | `game/state/` : classe qui écoute ou émet des événements, créée dans `Game`. S'il doit survivre à un rechargement, voir « Nouvelle donnée sauvegardée ». |
 | Nouvelle donnée sauvegardée | Ajouter le champ dans `SaveData` (ou `WorldSave` pour ce qui vit dans la scène : il y en a un par planète visitée) et sa validation dans `parseSave` (ou `parseWorld`), l'écrire dans `Game.save` (ou `PlanetScene.snapshot`) et le relire dans `Game.restore` (ou le constructeur de `PlanetScene`). Si les anciennes sauvegardes ne peuvent plus être lues, incrémenter `SAVE_VERSION` : elles seront ignorées. Tout tirage au hasard qui façonne la planète passe par le `Random` issu de la graine, sinon elle change au rechargement. |
-| Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la boutique ; `kind: "weapon"` avec son prix et son `attack` ; ou `kind: "cosmetic"` avec son prix et son `slot` ; les deux derniers sont vendus par le marchand ; `currency: "pelts"` pour un prix en peaux), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts` (ou `WEAPON_BUILDERS` de `weaponModels.ts`, `OUTFIT_BUILDERS` de `outfitModels.ts`), ainsi que son icône et sa couleur dans `ui/icons.ts`. Pour une arme, ajouter aussi sa façon de pendre dans le dos dans `SLUNG` de `game/systems/Gear.ts`. Le type `ItemId` impose de compléter chaque table. |
+| Nouvel objet achetable | Ajouter son entrée dans `GAME_CONFIG.items` (`kind: "placeable"` avec prix, emprise et échelle portée, vendu par la boutique ; `kind: "weapon"` avec son prix et son `attack` ; ou `kind: "cosmetic"` avec son prix, son `slot`, sa vie `health` et ses points `stats` ; les deux derniers sont vendus par le marchand ; `currency: "pelts"` pour un prix en peaux), ses textes dans `TEXTS` de `game/items/catalog.ts`, son modèle dans `BUILDERS` de `game/items/models.ts` (ou `WEAPON_BUILDERS` de `weaponModels.ts`, `OUTFIT_BUILDERS` de `outfitModels.ts`), ainsi que son icône et sa couleur dans `ui/icons.ts`. Pour une arme, ajouter aussi sa façon de pendre dans le dos dans `SLUNG` de `game/systems/Gear.ts` et sa caractéristique dans `GAME_CONFIG.progression.weaponStats`. Le type `ItemId` impose de compléter chaque table. |
 | Nouvel élément de tenue | `kind: "cosmetic"` et `slot` (`head`, `torso`, `back`) dans `GAME_CONFIG.items`, ses couleurs dans `GAME_CONFIG.cosmetics`, son modèle dans `OUTFIT_BUILDERS` de `game/items/outfitModels.ts`, construit dans le repère de son emplacement (voir l'en-tête du fichier : centre de la tête, repère du corps, haut des épaules). Pour un nouvel emplacement (pieds, mains…), l'ajouter à `COSMETIC_SLOTS` (catalogue), à `outfitSockets` de `CharacterRig`, à `CATEGORY_LABELS` et à `SLOT_LABELS` d'`InventoryPanel`. |
 | Nouveau coup d'épée | Ajouter ses réglages dans `GAME_CONFIG.sword.moves` (durée, dégâts, portée, arc, élan, couleur), sa pose dans `SWINGS` de `CharacterRig.ts`, sa traînée dans `SHAPES` de `combat/SwordTrail.ts`, et sa place dans les combos des armes qui l'utilisent (`GAME_CONFIG.melee`). Le type `SwingMove` impose de compléter chaque table. |
 | Nouvelle monnaie | Ajouter la clé à `Currency` (`GameEvents.ts`) et au solde initial de `WalletState`, la source qui l'émet (pour un butin d'ennemi : `loot` des espèces, `rollLoot` de `Horde`, `COLLECTED`, modèle et altitude dans `LootDrops`), son compteur dans `COUNTERS` de `ui/Hud.ts`, son icône dans `CURRENCY_ICONS`, son nom dans `CURRENCY_NAMES` de `ShopPanel` et sa lecture (avec une valeur par défaut) dans `parseSave`. Un objet se paie dans cette monnaie avec `currency` dans `GAME_CONFIG.items`. |
-| Nouvelle espèce d'ennemi | Ajouter ses réglages dans `GAME_CONFIG.enemies` (mêmes champs d'IA que les autres, `loot` avec ses orbes, `mana` rendue au joueur, couleurs du rig ; `hurtDuration: 0` pour une espèce imperturbable), un rig qui implémente `EnemyRig` (dans `game/entities/enemies/`, pièces partagées par l'espèce ; une variante d'une espèce existante peut n'être qu'un gabarit de plus de `GreenskinRig` ou une échelle de `WolfRig`) et sa fabrique dans `FACTORIES` de `species.ts`, puis ses sons dans `CALLS`, `CRIES`, `IMPACTS` et `VOICES` de `SoundDirector` et son message de victoire dans `VICTORIES` de `ui/Toast.ts`. Le type `EnemyKind` impose de compléter chaque table. La placer sur une planète via `worlds.*.enemies`. |
+| Nouvelle espèce d'ennemi | Ajouter ses réglages dans `GAME_CONFIG.enemies` (mêmes champs d'IA que les autres, `loot` avec ses orbes, `mana` rendue au joueur, `xp` gagnée, couleurs du rig ; `hurtDuration: 0` pour une espèce imperturbable), un rig qui implémente `EnemyRig` (dans `game/entities/enemies/`, pièces partagées par l'espèce ; une variante d'une espèce existante peut n'être qu'un gabarit de plus de `GreenskinRig` ou une échelle de `WolfRig`) et sa fabrique dans `FACTORIES` de `species.ts`, puis ses sons dans `CALLS`, `CRIES`, `IMPACTS` et `VOICES` de `SoundDirector` et son message de victoire dans `VICTORIES` de `ui/Toast.ts`. Le type `EnemyKind` impose de compléter chaque table. La placer sur une planète via `worlds.*.enemies`. |
 | Nouvelle cible frappable (hors ennemis) | Exposer `strike(strike: Strike): number` et `pierce(pierce: Pierce): number` (voir `Horde`) et le passer à `SwordCombat` comme `StrikeTarget` et à `SpearThrow` comme `PierceTarget` (ou composer plusieurs cibles derrière ces interfaces). |
 | Nouvelle planète | Ajouter son entrée dans `GAME_CONFIG.worlds` (apparence, lumière, ennemis, marchand, accords, passage et destination), puis ses textes dans `ARRIVALS` de `ui/Toast.ts` et `JOURNEYS` de `ui/ScreenEffects.ts`. Le type `WorldId` impose de compléter ces tables. Chaque planète a un seul passage ; pour en relier plusieurs, faire de `gateway` une liste et créer un `Gateway` par entrée dans `PlanetScene`. |
 | Nouvelle arme de jet | `attack: "throw"` dans `GAME_CONFIG.items` : `SpearThrow` la prend en charge (réglages de vol dans `GAME_CONFIG.spear`, à scinder par arme le jour où il y en a plusieurs). Son modèle doit avoir sa pointe sur +Y, à `SPEAR_TIP` de l'origine. |
@@ -529,6 +544,14 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-13 — Niveaux et caractéristiques
+- Nouveau dossier `game/character/` (`stats.ts` : `StatId`, `WEAPON_STATS`, `SPELL_STAT`, interface `CombatPower`, courbe d'expérience) et nouvel état global `game/state/CharacterState.ts` (créé dans `Game`, sauvegardé : `CharacterSave` dans `SaveData`, lu avec niveau 1 par défaut, sans changer `SAVE_VERSION`). `Game.start()` publie l'état du personnage d'une nouvelle partie ; à la reprise, le personnage est restauré avant l'inventaire, lui-même avant la santé (la tenue fixe la vie max).
+- `PlanetSceneDeps` gagne `power` (`CombatPower`), transmis à `SwordCombat`, `SpearThrow`, `BowShot`, `ChakramThrow` et `Spellcasting` : les dégâts (et le soin) sont multipliés par `1 + points × progression.damagePerPoint` de la caractéristique de l'arme (ou de l'intelligence pour les sorts) au moment du coup ou du lancer.
+- Nouveaux événements `character:changed`, `character:leveled-up`, `stats:spend-requested` ; `PanelId` gagne `"character"`. `HealthState` suit le maximum publié par `character:changed` (`max` n'est plus constant).
+- Les tenues (`CosmeticItem`) portent `health` et `stats` dans `GAME_CONFIG.items` ; affichés par `ShopPanel` et `InventoryPanel` (`ui/statTexts.ts`).
+- Nouveaux widgets `ui/LevelBar.ts` et `ui/panels/CharacterPanel.ts` (créés par `Overlay`, touche `controls.character`), icônes `STAT_ICONS` / `STAT_ACCENTS`. Le HUD des monnaies descend sous la barre d'expérience.
+- Nouveaux réglages : section `progression`, `enemies.*.xp`, `controls.character`.
 
 ### 2026-12-10 — Armes à orbes
 - Sept nouvelles armes vendues en orbes par le marchand : `battleAxe`, `runeHammer`, `frostBlade`, `twinDaggers`, `mageStaff` (`attack: "swing"`), `crossbow` (`"shoot"`) et `chakram` (nouvelle attaque `"return"`).

@@ -133,6 +133,34 @@ export const GAME_CONFIG = {
     faintRecovery: 50, // health on waking up after fainting
   },
   /**
+   * Character progression: slaying enemies earns experience (`enemies.*.xp`); going from level n to n + 1 takes
+   * round(`xpBase` × n^`xpGrowth`) of it. Every level reached grants `pointsPerLevel` characteristic points, spent
+   * freely in the four characteristics (earth, agility, luck, intelligence). Worn outfit items add their own
+   * points (`items.*.stats`) and health (`items.*.health`). Each point of a characteristic makes the weapons it
+   * powers (`weaponStats`) hit `damagePerPoint` harder, and the spells for `spellStat` (fireball damage, healing).
+   */
+  progression: {
+    maxLevel: 50,
+    pointsPerLevel: 5,
+    xpBase: 10,
+    xpGrowth: 1.5,
+    damagePerPoint: 0.02, // +2 % per point: +10 % for a whole level's points
+    /** Heavy blows and swords hit with earth; quick and flung weapons with agility; piercing and icy ones with luck. */
+    weaponStats: {
+      sword: "earth",
+      battleAxe: "earth",
+      runeHammer: "earth",
+      bow: "agility",
+      twinDaggers: "agility",
+      chakram: "agility",
+      spear: "luck",
+      crossbow: "luck",
+      frostBlade: "luck",
+      mageStaff: "intelligence",
+    },
+    spellStat: "intelligence",
+  },
+  /**
    * Magic: the mana pool fills up over time (`regen` per second) and with every enemy slain (`enemies.*.mana`);
    * casting the spell in the spell slot spends its `cost`.
    */
@@ -179,6 +207,7 @@ export const GAME_CONFIG = {
    * The windup is the player's cue: stepping away before the attack dodges it. Every kind keeps its chase speed
    * below the player's maxSpeed, so running away always works. `loot`: [min, max] of each currency dropped
    * when slain (every kind drops monster orbs). `mana`: mana the player gets back on the killing blow.
+   * `xp`: experience the player earns by slaying it (see `progression`).
    * `callChance`: chance that an enemy stopping while roaming calls out (a wolf howls...).
    * `hurtDuration`: stagger after a hit, which interrupts any attack; 0 for the unstoppable kinds, which keep
    * attacking through the blows (the player has to dodge).
@@ -211,6 +240,7 @@ export const GAME_CONFIG = {
       respawnDelay: 12, // seconds before a slain enemy is replaced elsewhere on the planet
       loot: { pelts: [1, 2], orbs: [1, 1] },
       mana: 8,
+      xp: 4, // experience earned by slaying it
       callChance: 0.12, // howls
       scale: 1,
       furColor: 0x8e8fa3,
@@ -246,6 +276,7 @@ export const GAME_CONFIG = {
       respawnDelay: 20,
       loot: { gems: [3, 5], orbs: [1, 2] },
       mana: 12,
+      xp: 12, // experience earned by slaying it
       callChance: 0.2, // grumbles a war chant
       scale: 1.3,
       skinColor: 0x6f8f4a,
@@ -283,6 +314,7 @@ export const GAME_CONFIG = {
       respawnDelay: 9,
       loot: { gems: [1, 2], orbs: [1, 1] },
       mana: 6,
+      xp: 5, // experience earned by slaying it
       callChance: 0.25, // giggles
       scale: 0.72,
       skinColor: 0x9bbf52,
@@ -320,6 +352,7 @@ export const GAME_CONFIG = {
       respawnDelay: 18,
       loot: { gems: [2, 3], orbs: [2, 3] },
       mana: 12,
+      xp: 14, // experience earned by slaying it
       callChance: 0.15, // howls
       scale: 1.45,
       furColor: 0x3a3440,
@@ -355,6 +388,7 @@ export const GAME_CONFIG = {
       respawnDelay: 35,
       loot: { gems: [5, 8], orbs: [3, 4] },
       mana: 20,
+      xp: 35, // experience earned by slaying it
       callChance: 0.25, // war chant
       scale: 1.5,
       skinColor: 0x55703a,
@@ -392,6 +426,7 @@ export const GAME_CONFIG = {
       respawnDelay: 45,
       loot: { gems: [4, 7], orbs: [3, 5] },
       mana: 25,
+      xp: 40, // experience earned by slaying it
       callChance: 0.2, // grumbles
       scale: 1.9,
       skinColor: 0x7d8f96, // grey-blue, mossy hide
@@ -432,6 +467,7 @@ export const GAME_CONFIG = {
       respawnDelay: 60,
       loot: { gems: [6, 9], orbs: [4, 6] },
       mana: 30,
+      xp: 50, // experience earned by slaying it
       callChance: 0.15, // rumbles
       scale: 1.6,
       stoneColor: 0x8a8494,
@@ -752,6 +788,7 @@ export const GAME_CONFIG = {
     stow: "r",
     sleep: "f",
     trade: "t", // opens the weapon merchant's stall when standing next to him
+    character: "p", // characteristics panel: level, experience, points to spend
     attack: "Space", // physical code, like the digits; a left click attacks (or throws) too; held down, charges a throw
     switchWeapon: "q", // swaps the primary and secondary weapons, like the mouse wheel
     anchor: "x", // held down, the character stays where it stands and only turns toward the cursor (aiming)
@@ -886,7 +923,8 @@ export const GAME_CONFIG = {
    * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once.
    * A weapon's `attack` picks the system that handles it: "swing" (SwordCombat, tuned by `melee`), "throw" (SpearThrow),
    * "shoot" (BowShot, tuned by `bow` or `crossbow`) or "return" (ChakramThrow).
-   * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot` (purely visual).
+   * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot`: while worn,
+   * each one adds `health` to the maximum health and its `stats` to the characteristics (see `progression`).
    * Prices are in gems unless a `currency` says otherwise.
    */
   items: {
@@ -904,15 +942,15 @@ export const GAME_CONFIG = {
     mageStaff: { kind: "weapon", attack: "swing", price: 18, currency: "orbs" },
     crossbow: { kind: "weapon", attack: "shoot", price: 14, currency: "orbs" },
     chakram: { kind: "weapon", attack: "return", price: 15, currency: "orbs" },
-    wizardHat: { kind: "cosmetic", slot: "head", price: 8 },
-    warriorHelmet: { kind: "cosmetic", slot: "head", price: 12 },
-    beanie: { kind: "cosmetic", slot: "head", price: 3 },
-    crown: { kind: "cosmetic", slot: "head", price: 30 },
-    warriorArmor: { kind: "cosmetic", slot: "torso", price: 20 },
-    mageRobe: { kind: "cosmetic", slot: "torso", price: 12 },
-    rangerTunic: { kind: "cosmetic", slot: "torso", price: 8 },
-    heroCape: { kind: "cosmetic", slot: "back", price: 10 },
-    wolfCape: { kind: "cosmetic", slot: "back", price: 6, currency: "pelts" },
+    wizardHat: { kind: "cosmetic", slot: "head", price: 8, health: 5, stats: { intelligence: 6 } },
+    warriorHelmet: { kind: "cosmetic", slot: "head", price: 12, health: 15, stats: { earth: 5 } },
+    beanie: { kind: "cosmetic", slot: "head", price: 3, health: 5, stats: { luck: 3 } },
+    crown: { kind: "cosmetic", slot: "head", price: 30, health: 10, stats: { luck: 8, intelligence: 4 } },
+    warriorArmor: { kind: "cosmetic", slot: "torso", price: 20, health: 30, stats: { earth: 8 } },
+    mageRobe: { kind: "cosmetic", slot: "torso", price: 12, health: 15, stats: { intelligence: 10 } },
+    rangerTunic: { kind: "cosmetic", slot: "torso", price: 8, health: 20, stats: { agility: 8 } },
+    heroCape: { kind: "cosmetic", slot: "back", price: 10, health: 15, stats: { earth: 3, agility: 3 } },
+    wolfCape: { kind: "cosmetic", slot: "back", price: 6, currency: "pelts", health: 10, stats: { agility: 5 } },
   },
   save: {
     storageKey: "planet-runner:save", // localStorage key of the single saved game

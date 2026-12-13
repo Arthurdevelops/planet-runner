@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
+import type { StatId, Stats } from "../character/stats";
 import type { SwingMove } from "../combat/moves";
 import type { CosmeticId, ItemId, Loadout, Outfit, WeaponId, WeaponSlot } from "../items/catalog";
 import type { SpellId } from "../magic/spells";
@@ -9,7 +10,7 @@ import type { SpellId } from "../magic/spells";
 export type SleepReason = "tent" | "faint";
 
 /** Side panels of the UI, one open at a time. */
-export type PanelId = "shop" | "merchant" | "inventory";
+export type PanelId = "shop" | "merchant" | "inventory" | "character";
 
 /** The planets of the universe, linked by gateways. */
 export type WorldId = keyof typeof GAME_CONFIG.worlds;
@@ -111,6 +112,24 @@ export type GameEvents = {
     cause: EnemyHitCause;
     status: EnemyStatus | null;
   };
+  /**
+   * The character's progression: `level`, experience `xp` earned toward the next level (which takes `xpToNext`;
+   * 0 at the maximum level), characteristic points left to spend (`unspent`), points spent in each characteristic
+   * (`base`) and added by the outfit worn (`bonus`), and the maximum health with the outfit's bonus.
+   */
+  "character:changed": {
+    level: number;
+    xp: number;
+    xpToNext: number;
+    unspent: number;
+    base: Stats;
+    bonus: Stats;
+    maxHealth: number;
+  };
+  /** The character reached `level`, earning `points` characteristic points. */
+  "character:leveled-up": { level: number; points: number };
+  /** The UI asks to spend `points` characteristic points in `stat` (fewer if fewer are left). */
+  "stats:spend-requested": { stat: StatId; points: number };
   /** A slain enemy vanished: it drops `loot` (an amount of each currency) at `position`. */
   "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Balances };
   /** An enemy did something audible; `id` tells the enemies apart (each one has its own voice). */

@@ -5,6 +5,7 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere, type Circle } from "@/math/sphere";
+import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, SPEAR_TIP, type ItemModel } from "@/game/items/models";
@@ -114,6 +115,7 @@ export class SpearThrow implements Updatable, Disposable {
     private readonly shaker: Shaker,
     private readonly store: ThrownItemStore,
     private readonly terrain: ThrowTerrain,
+    private readonly combatPower: CombatPower,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -255,7 +257,7 @@ export class SpearThrow implements Updatable, Disposable {
     this.speed = lerp(config.speed[0], config.speed[1], power);
     this.axis.copy(this.heading).multiplyScalar(this.speed).addScaledVector(this.direction, this.climb).normalize();
     this.pass.position.copy(this.direction).multiplyScalar(this.terrain.radius);
-    this.pass.damage = lerp(config.damage[0], config.damage[1], power);
+    this.pass.damage = lerp(config.damage[0], config.damage[1], power) * this.combatPower.weapon(id);
     this.pass.struck.clear();
 
     this.thrower.unwield(weapon.object);
