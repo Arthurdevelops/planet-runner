@@ -4,6 +4,7 @@ import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
+import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
@@ -91,6 +92,7 @@ export class SwordCombat implements Updatable, Disposable {
     private readonly feedback: SwingFeedback,
     private readonly shaker: Shaker,
     store: HeldItemSource,
+    private readonly power: CombatPower,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -178,15 +180,17 @@ export class SwordCombat implements Updatable, Disposable {
   }
 
   private hit(move: SwingMove): void {
-    const { profile } = this;
-    if (this.fighter.asleep || !profile) return;
+    const { profile, weaponId } = this;
+    if (this.fighter.asleep || !profile || !weaponId) return;
     const { reach, arc, damage } = this.config.moves[move];
+    // The weapon's characteristic makes every blow, and its shockwave, hit harder.
+    const power = this.power.weapon(weaponId);
     const { strike } = this;
     strike.origin.copy(this.fighter.position);
     strike.forward.copy(this.fighter.forward);
     strike.reach = reach + profile.reach;
     strike.arc = arc;
-    strike.damage = damage * profile.damage;
+    strike.damage = damage * profile.damage * power;
     strike.effects = this.effects;
     const hits = this.targets.strike(strike);
     if (hits > 0) this.shaker.addTrauma(this.config.shakePerHit * Math.min(strike.damage, 3) * Math.min(hits, 2));
@@ -205,7 +209,7 @@ export class SwordCombat implements Updatable, Disposable {
         const { burst } = this;
         burst.position.copy(slamPoint);
         burst.radius = slam.radius;
-        burst.damage = slam.damage;
+        burst.damage = slam.damage * power;
         burst.effects = this.slamEffects;
         this.targets.blast(burst);
       }

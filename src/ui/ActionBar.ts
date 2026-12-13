@@ -83,6 +83,7 @@ export class ActionBar implements Disposable {
       this.anchor,
       action(controls.shop, "Boutique"),
       action(controls.inventory, "Inventaire"),
+      action(controls.character, "Personnage"),
       action(controls.view, "Vue"),
       action(controls.close, this.closeLabel),
     );

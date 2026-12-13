@@ -5,6 +5,7 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere } from "@/math/sphere";
+import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, type ItemId, type WeaponId, type WeaponOfAttack } from "@/game/items/catalog";
 import { BOLT_SCALE, createArrow, createItemModel, type ItemModel } from "@/game/items/models";
@@ -93,6 +94,7 @@ export class BowShot implements Updatable, Disposable {
     private readonly shaker: Shaker,
     store: HeldItemSource,
     private readonly terrain: ThrowTerrain,
+    private readonly combatPower: CombatPower,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -258,7 +260,7 @@ export class BowShot implements Updatable, Disposable {
     arrow.speed = lerp(config.speed[0], config.speed[1], power);
     arrow.axis.copy(arrow.heading).multiplyScalar(arrow.speed).addScaledVector(arrow.direction, arrow.climb).normalize();
     arrow.pass.position.copy(arrow.direction).multiplyScalar(this.terrain.radius);
-    arrow.pass.damage = lerp(config.damage[0], config.damage[1], power);
+    arrow.pass.damage = lerp(config.damage[0], config.damage[1], power) * this.combatPower.weapon(this.weaponId);
     arrow.pass.struck.clear();
     arrow.pierces = config.pierces;
     arrow.state = "flying";

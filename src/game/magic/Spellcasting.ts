@@ -5,6 +5,7 @@ import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { spellFocus } from "@/game/combat/melee";
 import type { HeldItemSource } from "@/game/combat/SwordCombat";
+import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import type { ItemId } from "@/game/items/catalog";
 import type { CastGesture, SpellId } from "./spells";
@@ -60,7 +61,7 @@ const FIREBALL_AHEAD = 0.7;
  * or the healing restores health (`player:healed`). A cast is refused (`spell:failed`) without enough mana, or
  * when healing at full health; it is ignored while the previous spell cools down or the character is out of action.
  * Knocked out during the gesture, the spell is lost. A magic focus in hand (the mage staff) makes every spell cheaper
- * and stronger (`spell:focus-changed`).
+ * and stronger (`spell:focus-changed`), and so does the spell characteristic (`CombatPower.spells`).
  */
 export class Spellcasting implements Updatable, Disposable {
   /** Seconds before the next cast is possible. */
@@ -81,6 +82,7 @@ export class Spellcasting implements Updatable, Disposable {
     private readonly fireballs: FireballLauncher,
     private readonly feedback: HealFeedback,
     held: HeldItemSource,
+    private readonly combatPower: CombatPower,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -151,9 +153,11 @@ export class Spellcasting implements Updatable, Disposable {
 
   private release(spell: SpellId): void {
     const { position, forward } = this.caster;
-    if (spell === "fireball") this.fireballs.launch(position, forward, FIREBALL_AHEAD, this.power);
+    // The magic focus in hand and the spell characteristic (intelligence) both strengthen the spell.
+    const power = this.power * this.combatPower.spells();
+    if (spell === "fireball") this.fireballs.launch(position, forward, FIREBALL_AHEAD, power);
     else {
-      this.events.emit("player:healed", { amount: Math.round(this.config.heal.amount * this.power) });
+      this.events.emit("player:healed", { amount: Math.round(this.config.heal.amount * power) });
       this.feedback.heal(position);
     }
   }

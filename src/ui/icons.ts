@@ -1,3 +1,4 @@
+import type { StatId } from "@/game/character/stats";
 import type { Currency } from "@/game/events/GameEvents";
 import type { ItemId } from "@/game/items/catalog";
 import type { SpellId } from "@/game/magic/spells";
@@ -139,3 +140,22 @@ export const HEART_ICON = svg(
   `<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>`,
   "currentColor",
 );
+
+/** The four characteristics: a mountain (earth), gusts of wind (agility), a clover (luck), a flame (intelligence). */
+export const STAT_ICONS: Readonly<Record<StatId, string>> = {
+  earth: svg(`<path d="M2.5 19.5 9 8.5l3.6 5.6 2.4-3.4 6.5 8.8z" fill="currentColor" fill-opacity=".35"/><path d="m7.3 11.4 1.7 1.3 1.6-1.4"/>`),
+  agility: svg(`<path d="M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h15a3 3 0 1 1-3 3M3 16.5h6"/>`),
+  luck: svg(
+    `<g fill="currentColor" fill-opacity=".35"><circle cx="9" cy="8.5" r="3.2"/><circle cx="15" cy="8.5" r="3.2"/><circle cx="9" cy="14.5" r="3.2"/><circle cx="15" cy="14.5" r="3.2"/></g><path d="M12 11.5c1.5 4 3.5 7 7 9.5"/>`,
+  ),
+  intelligence: svg(
+    `<path d="M12 21.5c-3.9 0-6.5-2.7-6.5-6.2 0-3.7 3-5.6 3.6-9.8 2.3 1.5 3.3 3.6 3.3 5.5 1-.8 1.6-2 1.7-3.3 2.5 1.9 4.4 4.6 4.4 7.6 0 3.5-2.6 6.2-6.5 6.2z" fill="currentColor" fill-opacity=".35"/><path d="M12 21.5c-1.7 0-2.8-1.2-2.8-2.7 0-1.6 1.3-2.5 2.8-4.3 1.5 1.8 2.8 2.7 2.8 4.3 0 1.5-1.1 2.7-2.8 2.7z"/>`,
+  ),
+};
+
+export const STAT_ACCENTS: Readonly<Record<StatId, string>> = {
+  earth: "#e0a45c",
+  agility: "#7ee0b5",
+  luck: "#6fb8ff",
+  intelligence: "#ff8a5c",
+};

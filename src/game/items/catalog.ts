@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from "@/config/game.config";
+import type { StatId } from "../character/stats";
 import type { Currency } from "../events/GameEvents";
 
 type ItemConfigs = typeof GAME_CONFIG.items;
@@ -8,7 +9,7 @@ type IdsOfKind<Kind> = { [K in ItemId]: ItemConfigs[K]["kind"] extends Kind ? K 
 export type PlaceableId = IdsOfKind<"placeable">;
 /** Items wielded in the hand (sword, spear, bow). */
 export type WeaponId = IdsOfKind<"weapon">;
-/** Items worn by the character, purely for the looks (hats, armors, capes). */
+/** Items worn by the character (hats, armors, capes): they add health and characteristic points. */
 export type CosmeticId = IdsOfKind<"cosmetic">;
 /** How a weapon is used: swung in melee (SwordCombat), thrown (SpearThrow), shot (BowShot) or flung and caught back (ChakramThrow). */
 export type WeaponAttack = ItemConfigs[WeaponId]["attack"];
@@ -53,11 +54,13 @@ export interface WeaponItem extends BaseItem {
   readonly attack: WeaponAttack;
 }
 
-/** Worn in its slot; owned at most once. */
+/** Worn in its slot; owned at most once. While worn, adds `health` to the maximum health and its `stats`. */
 export interface CosmeticItem extends BaseItem {
   readonly id: CosmeticId;
   readonly kind: "cosmetic";
   readonly slot: CosmeticSlot;
+  readonly health: number;
+  readonly stats: Readonly<Partial<Record<StatId, number>>>;
 }
 
 export type ItemDefinition = PlaceableItem | WeaponItem | CosmeticItem;

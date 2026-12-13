@@ -4,6 +4,7 @@ import type { KeyboardInput } from "@/core/input/KeyboardInput";
 import type { PointerInput } from "@/core/input/PointerInput";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
+import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, type ItemId, type WeaponOfAttack } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
@@ -64,6 +65,7 @@ export class ChakramThrow implements Updatable, Disposable {
     private readonly shaker: Shaker,
     private readonly store: ThrownItemStore,
     private readonly terrain: ThrowTerrain,
+    private readonly combatPower: CombatPower,
     keyboard: KeyboardInput,
     pointer: PointerInput,
     private readonly events: GameEventBus,
@@ -146,6 +148,7 @@ export class ChakramThrow implements Updatable, Disposable {
     projectOnTangent(this.heading.copy(forward), up).normalize();
     walkOnSphere(this.ground, this.heading, RELEASE_AHEAD, this.terrain.radius, this.step);
     this.pass.position.copy(this.ground);
+    this.pass.damage = this.config.damage * this.combatPower.weapon(id);
     this.pass.struck.clear();
     this.travelled = 0;
     this.returning = false;

@@ -10,6 +10,7 @@ import { AmbientMusic } from "@/game/audio/AmbientMusic";
 import { SoundEffects } from "@/game/audio/SoundEffects";
 import type { GameEvents, WorldId } from "@/game/events/GameEvents";
 import { Shop } from "@/game/shop/Shop";
+import { CharacterState } from "@/game/state/CharacterState";
 import { HealthState } from "@/game/state/HealthState";
 import { InventoryState } from "@/game/state/InventoryState";
 import { MagicState } from "@/game/state/MagicState";
@@ -38,6 +39,7 @@ export class Game implements Disposable {
   private readonly inventory: InventoryState;
   private readonly health: HealthState;
   private readonly magic: MagicState;
+  private readonly character: CharacterState;
   private readonly shop: Shop;
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
@@ -59,6 +61,7 @@ export class Game implements Disposable {
     this.inventory = new InventoryState(this.events);
     this.health = new HealthState(this.events);
     this.magic = new MagicState(this.events);
+    this.character = new CharacterState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
@@ -78,6 +81,7 @@ export class Game implements Disposable {
     const saved = this.saveSlot.load();
     // States first: the scene's systems read the held item when they are built.
     if (saved) this.restore(saved);
+    else this.character.publish();
     this.enter(saved?.world ?? this.world, false);
     this.engine.start();
   }
@@ -94,6 +98,7 @@ export class Game implements Disposable {
     this.inventory.dispose();
     this.health.dispose();
     this.magic.dispose();
+    this.character.dispose();
     this.wallet.dispose();
     this.keyboard.dispose();
     this.pointer.dispose();
@@ -127,6 +132,7 @@ export class Game implements Disposable {
       inventory: this.inventory,
       health: this.health,
       magic: this.magic,
+      power: this.character,
       sounds: this.sounds,
       world,
       saved: this.worlds[world] ?? null,
@@ -158,14 +164,17 @@ export class Game implements Disposable {
       inventory: this.inventory.snapshot(),
       health: this.health.current,
       magic: this.magic.snapshot(),
+      character: this.character.snapshot(),
       world: this.world,
       worlds: { ...this.worlds, [this.world]: this.scene.snapshot() },
     });
     this.events.emit("save:finished", { saved });
   }
 
-  private restore({ wallet, inventory, health, magic, worlds }: SaveData): void {
+  private restore({ wallet, inventory, health, magic, character, worlds }: SaveData): void {
     this.wallet.restore(wallet);
+    this.character.restore(character);
+    // The outfit sets the maximum health (through the character) before the health is put back.
     this.inventory.restore(inventory);
     this.health.restore(health);
     this.magic.restore(magic);

@@ -159,6 +159,8 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("spell:cast", ({ spell }) => this.cue(spell === "heal" ? "healCast" : "fireballCast", null)),
       events.on("spell:failed", () => this.cue("fizzle", null)),
       events.on("spell:changed", () => this.cue("spellSwitch", null)),
+      // A level reached rings like a warm healing glow, a little higher.
+      events.on("character:leveled-up", () => this.cue("healCast", null, 1, 1.25)),
       events.on("fireball:exploded", ({ position }) => this.cue("fireballBlast", position)),
       events.on("travel:started", () => this.cue("warp", null)),
       events.on("world:changed", ({ arrived }) => {
