@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { StatId } from "../character/stats";
-import type { Currency } from "../events/GameEvents";
+import type { Cost, Rarity } from "./resources";
 
 type ItemConfigs = typeof GAME_CONFIG.items;
 export type ItemId = keyof ItemConfigs;
@@ -34,8 +34,8 @@ export const COSMETIC_SLOTS: readonly CosmeticSlot[] = ["head", "torso", "back"]
 interface BaseItem {
   readonly label: string;
   readonly description: string;
-  readonly price: number;
-  readonly currency: Currency;
+  /** What it takes to get it: a price in a currency, or the resources of an outfit item's recipe. */
+  readonly cost: Cost;
 }
 
 export interface PlaceableItem extends BaseItem {
@@ -54,11 +54,15 @@ export interface WeaponItem extends BaseItem {
   readonly attack: WeaponAttack;
 }
 
-/** Worn in its slot; owned at most once. While worn, adds `health` to the maximum health and its `stats`. */
+/**
+ * Worn in its slot; owned at most once. While worn, adds `health` to the maximum health and its `stats`.
+ * Crafted from resources (its `cost` is its recipe), at least one of its own `rarity`.
+ */
 export interface CosmeticItem extends BaseItem {
   readonly id: CosmeticId;
   readonly kind: "cosmetic";
   readonly slot: CosmeticSlot;
+  readonly rarity: Rarity;
   readonly health: number;
   readonly stats: Readonly<Partial<Record<StatId, number>>>;
 }
@@ -86,6 +90,18 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   crossbow: { label: "Arbalète", description: "Ses carreaux traversent jusqu'à trois ennemis à la suite." },
   chakram: { label: "Chakram", description: "Lancé d'un geste, il tranche à l'aller comme au retour et revient dans ta main." },
   wizardHat: { label: "Chapeau de sorcier", description: "Pointu, étoilé, un brin de travers." },
+  wolfHood: { label: "Capuche de loup", description: "La tête du loup en guise de capuche, crocs compris." },
+  goblinHornHelm: { label: "Casque à cornes de gobelin", description: "Cuir bouilli, cornes biscornues et deux oreilles pendantes." },
+  tuskHelm: { label: "Heaume à défenses d'orc", description: "Un heaume de fer hérissé de défenses, avec sa crête de poils." },
+  runeCrown: { label: "Couronne runique", description: "Taillée dans la pierre d'un golem, ses runes brillent dans le noir." },
+  furVest: { label: "Gilet de fourrure", description: "Peaux de loup cousues main, col bien chaud." },
+  orcBrigandine: { label: "Brigandine en poil d'orc", description: "Rembourrée de poils d'orc, cloutée et ornée d'un collier de crocs." },
+  mossCuirass: { label: "Cuirasse moussue de troll", description: "Des plaques de cuir de troll où la mousse continue de pousser." },
+  warlordArmor: { label: "Armure du seigneur de guerre", description: "Plates noires, défenses aux épaules et l'insigne du seigneur sur le cœur." },
+  wargCape: { label: "Cape de warg", description: "Une crinière sombre et épaisse, fermée par deux agrafes de fer." },
+  warBanner: { label: "Étendard de guerre", description: "La bannière du seigneur de guerre, plantée dans ton dos." },
+  wargEyeCape: { label: "Cape à l'œil de warg", description: "Un œil de warg brodé d'or qui veille sur tes arrières." },
+  runeWings: { label: "Ailes de pierre runique", description: "Deux ailes de pierre portées par un cœur qui bat encore." },
   warriorHelmet: { label: "Casque de guerrier", description: "Du métal, un nasal et deux belles cornes." },
   beanie: { label: "Bonnet à pompon", description: "Tout doux, pour les nuits fraîches." },
   crown: { label: "Couronne dorée", description: "Sertie de gemmes roses. Rien que ça." },
@@ -99,10 +115,16 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
 /** Item ids in display order. */
 export const ITEM_IDS = Object.keys(GAME_CONFIG.items) as ItemId[];
 
-/** Static item catalog: texts plus the tunables from `GAME_CONFIG.items` (prices in gems by default). */
+/** What it takes to get an item: its recipe, or its price in its currency (gems by default). */
+function costOf(config: ItemConfigs[ItemId]): Cost {
+  if ("recipe" in config) return config.recipe;
+  return { ["currency" in config ? config.currency : "gems"]: config.price };
+}
+
+/** Static item catalog: texts plus the tunables from `GAME_CONFIG.items`. */
 export const ITEMS = Object.fromEntries(
-  ITEM_IDS.map((id) => [id, { id, currency: "gems", ...TEXTS[id], ...GAME_CONFIG.items[id] }]),
-) as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem };
+  ITEM_IDS.map((id) => [id, { id, ...TEXTS[id], ...GAME_CONFIG.items[id], cost: costOf(GAME_CONFIG.items[id]) }]),
+) as unknown as { [K in PlaceableId]: PlaceableItem } & { [K in WeaponId]: WeaponItem } & { [K in CosmeticId]: CosmeticItem };
 
 export function isPlaceable(id: ItemId): id is PlaceableId {
   return ITEMS[id].kind === "placeable";

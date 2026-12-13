@@ -19,6 +19,12 @@ export interface CombatPower {
   spells(): number;
 }
 
+/** How lucky the character is when an enemy drops its resources (CharacterState). */
+export interface Fortune {
+  /** The chance of a resource drop, `chance` without luck, raised by the luck points (at most 1). */
+  dropChance(chance: number): number;
+}
+
 export function zeroStats(): Record<StatId, number> {
   return { earth: 0, agility: 0, luck: 0, intelligence: 0 };
 }

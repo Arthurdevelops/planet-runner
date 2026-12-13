@@ -4,6 +4,7 @@ import type { EventBus } from "@/core/EventBus";
 import type { StatId, Stats } from "../character/stats";
 import type { SwingMove } from "../combat/moves";
 import type { CosmeticId, ItemId, Loadout, Outfit, WeaponId, WeaponSlot } from "../items/catalog";
+import type { Cost, ResourceId, WalletEntry } from "../items/resources";
 import type { SpellId } from "../magic/spells";
 
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
@@ -31,12 +32,13 @@ export type EnemyHitCause = "strike" | "pierce" | "blast";
 /** What a weapon left on a surviving enemy: stunned (rune hammer) or chilled (frost blade). */
 export type EnemyStatus = "stunned" | "chilled";
 
-/** Every currency of the wallet: gems (shop), wolf pelts, and the monster orbs every slain enemy drops. */
-export type Currency = "gems" | "pelts" | "orbs";
+/** The currencies of the wallet: gems (shop) and the monster orbs every slain enemy drops. Resources are counted too. */
+export type Currency = "gems" | "orbs";
 
 /** Why a spell could not be cast: not enough mana, or nothing to heal. */
 export type SpellFailure = "mana" | "full-health";
-export type Balances = Readonly<Record<Currency, number>>;
+/** Balance of every currency and resource. */
+export type Balances = Readonly<Record<WalletEntry, number>>;
 
 /**
  * Catalog of every gameplay event: name → payload. Add new events here.
@@ -45,7 +47,8 @@ export type Balances = Readonly<Record<Currency, number>>;
  */
 export type GameEvents = {
   "gem:collected": { position: THREE.Vector3 };
-  "pelt:collected": { position: THREE.Vector3 };
+  /** A resource dropped by an enemy was picked up. */
+  "resource:collected": { resource: ResourceId; position: THREE.Vector3 };
   "orb:collected": { position: THREE.Vector3 };
   "wallet:changed": Balances;
   "shop:purchase-requested": { itemId: ItemId };
@@ -130,8 +133,8 @@ export type GameEvents = {
   "character:leveled-up": { level: number; points: number };
   /** The UI asks to spend `points` characteristic points in `stat` (fewer if fewer are left). */
   "stats:spend-requested": { stat: StatId; points: number };
-  /** A slain enemy vanished: it drops `loot` (an amount of each currency) at `position`. */
-  "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Balances };
+  /** A slain enemy vanished: it drops `loot` (currencies and resources) at `position`. */
+  "enemy:killed": { kind: EnemyKind; position: THREE.Vector3; loot: Cost };
   /** An enemy did something audible; `id` tells the enemies apart (each one has its own voice). */
   "enemy:acted": { kind: EnemyKind; id: number; action: EnemyAction; position: THREE.Vector3 };
   /** A melee move started; `sword:slammed` reports the ground impact of the overhead move. */

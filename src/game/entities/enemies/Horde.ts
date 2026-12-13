@@ -2,7 +2,9 @@ import * as THREE from "three";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
 import type { Blast, HitEffects, Pierce, Strike } from "@/game/combat/moves";
-import type { Balances, EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
+import type { Fortune } from "@/game/character/stats";
+import type { EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
+import type { Cost, WalletEntry } from "@/game/items/resources";
 import { Enemy, type EnemyTerrain, type Prey } from "./Enemy";
 import { createSpecies, type Species } from "./species";
 import { createStatusMarkerFactory } from "./statusMarkers";
@@ -18,7 +20,8 @@ interface Respawn {
  * keeps them from overlapping, emits `player:hit` when an attack lands and `enemy:acted` when an enemy
  * spots the prey, winds up, attacks or calls out (heard by the SoundDirector).
  * Takes sword strikes, spear and arrow passes and fireball blasts (`enemy:hit`), removes slain enemies once their death animation ends
- * (`enemy:killed`, with the loot they drop) and replaces them after their kind's `respawnDelay`.
+ * (`enemy:killed`, with the loot they drop: their sure loot, plus the resources the player's luck earns) and
+ * replaces them after their kind's `respawnDelay`.
  */
 export class Horde implements Updatable, Disposable {
   readonly group = new THREE.Group();
@@ -38,6 +41,7 @@ export class Horde implements Updatable, Disposable {
     private readonly prey: Prey,
     private readonly events: GameEventBus,
     roster: Readonly<Partial<Record<EnemyKind, number>>>,
+    private readonly fortune: Fortune,
   ) {
     for (const [kind, count] of Object.entries(roster) as [EnemyKind, number][]) {
       const species = createSpecies(kind);
@@ -160,7 +164,7 @@ export class Horde implements Updatable, Disposable {
     const [enemy] = this.enemies.splice(index, 1);
     this.group.remove(enemy.object);
     const species = this.species.find((candidate) => candidate.kind === enemy.kind)!;
-    this.events.emit("enemy:killed", { kind: enemy.kind, position: enemy.position.clone(), loot: rollLoot(species) });
+    this.events.emit("enemy:killed", { kind: enemy.kind, position: enemy.position.clone(), loot: rollLoot(species, this.fortune) });
     this.respawns.push({ species, time: enemy.config.respawnDelay });
   }
 
@@ -191,8 +195,15 @@ function statusOf(effects: HitEffects | undefined, killed: boolean): EnemyStatus
   return effects.chill ? "chilled" : null;
 }
 
-function rollLoot({ loot }: Species): Balances {
-  const roll = (range: readonly [number, number] | undefined) =>
-    range ? THREE.MathUtils.randInt(range[0], range[1]) : 0;
-  return { gems: roll(loot.gems), pelts: roll(loot.pelts), orbs: roll(loot.orbs) };
+/** The sure loot of a slain enemy, plus each resource whose drop roll succeeds. */
+function rollLoot({ loot, drops }: Species, fortune: Fortune): Cost {
+  const rolled: Partial<Record<WalletEntry, number>> = {};
+  for (const [entry, [min, max]] of Object.entries(loot) as [WalletEntry, readonly [number, number]][]) {
+    const amount = THREE.MathUtils.randInt(min, max);
+    if (amount > 0) rolled[entry] = amount;
+  }
+  for (const [resource, chance] of Object.entries(drops) as [WalletEntry, number][]) {
+    if (Math.random() < fortune.dropChance(chance)) rolled[resource] = (rolled[resource] ?? 0) + 1;
+  }
+  return rolled;
 }

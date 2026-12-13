@@ -159,6 +159,8 @@ export const GAME_CONFIG = {
       mageStaff: "intelligence",
     },
     spellStat: "intelligence",
+    /** Each point of luck makes every resource drop (`enemies.*.drops`) this much likelier: +1 % of its chance. */
+    dropChancePerLuck: 0.01,
   },
   /**
    * Magic: the mana pool fills up over time (`regen` per second) and with every enemy slain (`enemies.*.mana`);
@@ -205,8 +207,9 @@ export const GAME_CONFIG = {
   /**
    * Enemies, all driven by the same AI: wander → (player close) → chase → (in range) → windup → attack → recover.
    * The windup is the player's cue: stepping away before the attack dodges it. Every kind keeps its chase speed
-   * below the player's maxSpeed, so running away always works. `loot`: [min, max] of each currency dropped
-   * when slain (every kind drops monster orbs). `mana`: mana the player gets back on the killing blow.
+   * below the player's maxSpeed, so running away always works. `loot`: [min, max] of each currency or resource
+   * always dropped when slain (every kind drops monster orbs). `drops`: chance that each resource (see `resources`)
+   * drops too, one at most, raised by the player's luck (`progression.dropChancePerLuck`). `mana`: mana the player gets back on the killing blow.
    * `xp`: experience the player earns by slaying it (see `progression`).
    * `callChance`: chance that an enemy stopping while roaming calls out (a wolf howls...).
    * `hurtDuration`: stagger after a hit, which interrupts any attack; 0 for the unstoppable kinds, which keep
@@ -238,7 +241,8 @@ export const GAME_CONFIG = {
       flashDuration: 0.09, // seconds the enemy turns white when struck
       dyingDuration: 0.9, // topples over, then vanishes in a puff of smoke
       respawnDelay: 12, // seconds before a slain enemy is replaced elsewhere on the planet
-      loot: { pelts: [1, 2], orbs: [1, 1] },
+      loot: { wolfPelt: [1, 2], orbs: [1, 1] },
+      drops: { wolfFang: 0.3 },
       mana: 8,
       xp: 4, // experience earned by slaying it
       callChance: 0.12, // howls
@@ -275,6 +279,7 @@ export const GAME_CONFIG = {
       dyingDuration: 1.1,
       respawnDelay: 20,
       loot: { gems: [3, 5], orbs: [1, 2] },
+      drops: { orcHair: 0.4, orcTusk: 0.12 },
       mana: 12,
       xp: 12, // experience earned by slaying it
       callChance: 0.2, // grumbles a war chant
@@ -313,6 +318,7 @@ export const GAME_CONFIG = {
       dyingDuration: 0.8,
       respawnDelay: 9,
       loot: { gems: [1, 2], orbs: [1, 1] },
+      drops: { goblinEar: 0.65, goblinHorn: 0.35 },
       mana: 6,
       xp: 5, // experience earned by slaying it
       callChance: 0.25, // giggles
@@ -351,6 +357,7 @@ export const GAME_CONFIG = {
       dyingDuration: 1,
       respawnDelay: 18,
       loot: { gems: [2, 3], orbs: [2, 3] },
+      drops: { wargMane: 0.4, wargEye: 0.12 },
       mana: 12,
       xp: 14, // experience earned by slaying it
       callChance: 0.15, // howls
@@ -387,6 +394,7 @@ export const GAME_CONFIG = {
       dyingDuration: 1.3,
       respawnDelay: 35,
       loot: { gems: [5, 8], orbs: [3, 4] },
+      drops: { tornBanner: 0.35, warlordSigil: 0.06 },
       mana: 20,
       xp: 35, // experience earned by slaying it
       callChance: 0.25, // war chant
@@ -425,6 +433,7 @@ export const GAME_CONFIG = {
       dyingDuration: 1.5,
       respawnDelay: 45,
       loot: { gems: [4, 7], orbs: [3, 5] },
+      drops: { trollMoss: 0.3, trollHeart: 0.05 },
       mana: 25,
       xp: 40, // experience earned by slaying it
       callChance: 0.2, // grumbles
@@ -466,6 +475,7 @@ export const GAME_CONFIG = {
       dyingDuration: 1.6,
       respawnDelay: 60,
       loot: { gems: [6, 9], orbs: [4, 6] },
+      drops: { runeShard: 0.5, golemHeart: 0.05 },
       mana: 30,
       xp: 50, // experience earned by slaying it
       callChance: 0.15, // rumbles
@@ -478,7 +488,7 @@ export const GAME_CONFIG = {
   },
   /** Loot popped out of slain enemies: it arcs through the air, lands, then slides toward the player once close. */
   loot: {
-    altitude: { pelts: 0.18, gems: 0.45, orbs: 0.55 }, // resting height above the ground
+    altitude: { gems: 0.45, orbs: 0.55 }, // resting height above the ground (resources: set by their shape)
     popSpeed: 4.5, // initial upward speed when dropped
     scatterSpeed: 1.6, // initial sideways speed when dropped
     gravity: 14,
@@ -486,11 +496,42 @@ export const GAME_CONFIG = {
     magnetSpeed: 9,
     pickupDistance: 0.55,
     gemScale: 0.6, // dropped gems are smaller than the floating ones
-    peltColor: 0x8e8fa3, // matches the wolves' fur
     peltBellyColor: 0xd9d4e0,
     orbColor: 0xb46bff, // monster orbs: a glowing violet pearl wrapped in a swirl
     orbGlowColor: 0x7a2dff,
     orbSwirlColor: 0xf0d8ff,
+    beamPulse: 3, // pulses per second of the rarity beams
+  },
+  /**
+   * Rarity of the resources and of the outfit items crafted from them, colored like the usual loot code:
+   * grey, green, blue, violet. `beam`: height of the column of light standing over a drop of that rarity once
+   * it lies on the ground (0: none). An outfit item of a rarity needs at least one resource of that rarity.
+   */
+  rarities: {
+    common: { color: 0xb4b4b4, beam: 0 },
+    uncommon: { color: 0x5bbf3c, beam: 1.3 },
+    rare: { color: 0x3c9cf0, beam: 2.2 },
+    epic: { color: 0xb44ff0, beam: 3.4 },
+  },
+  /**
+   * Resources dropped by slain enemies (`enemies.*.loot` and `enemies.*.drops`), spent at the weapon merchant
+   * to get outfit items (`items.*.recipe`). `shape`: the model and icon of the drop; `color`: its main color.
+   */
+  resources: {
+    wolfPelt: { rarity: "common", shape: "pelt", color: 0x8e8fa3 }, // matches the wolves' fur
+    goblinEar: { rarity: "common", shape: "ear", color: 0x9bbf52 },
+    wolfFang: { rarity: "uncommon", shape: "fang", color: 0xf4eedf },
+    goblinHorn: { rarity: "uncommon", shape: "horn", color: 0xd9c49a },
+    orcHair: { rarity: "uncommon", shape: "tuft", color: 0x4a3a2c },
+    wargMane: { rarity: "uncommon", shape: "tuft", color: 0x3a3440 },
+    orcTusk: { rarity: "rare", shape: "tusk", color: 0xf0e6cf },
+    wargEye: { rarity: "rare", shape: "eye", color: 0xffb02e },
+    tornBanner: { rarity: "rare", shape: "banner", color: 0x8a2a2a },
+    trollMoss: { rarity: "rare", shape: "moss", color: 0x7fb069 },
+    runeShard: { rarity: "rare", shape: "shard", color: 0x6ff3ff },
+    warlordSigil: { rarity: "epic", shape: "sigil", color: 0xffc145 },
+    trollHeart: { rarity: "epic", shape: "heart", color: 0xd94f6a },
+    golemHeart: { rarity: "epic", shape: "core", color: 0x6ff3ff },
   },
   sword: {
     bladeColor: 0xdfe7f2,
@@ -690,6 +731,18 @@ export const GAME_CONFIG = {
     rangerTunic: { color: 0x5f7a3a, strapColor: 0x6b4226, hoodColor: 0x4c6330 },
     heroCape: { color: 0xc8323c, claspColor: 0xffc145 },
     wolfCape: { color: 0x8e8fa3, furColor: 0xd9d4e0 }, // matches the wolves' fur
+    wolfHood: { color: 0x8e8fa3, furColor: 0xd9d4e0, eyeColor: 0xffc145 },
+    goblinHornHelm: { color: 0x6b4a32, hornColor: 0xd9c49a, earColor: 0x9bbf52 },
+    tuskHelm: { color: 0x6f7682, tuskColor: 0xf0e6cf, hairColor: 0x4a3a2c },
+    runeCrown: { color: 0x8a8494, runeColor: 0x6ff3ff, gemColor: 0x6ff3ff },
+    furVest: { color: 0x8e8fa3, furColor: 0xd9d4e0, strapColor: 0x6b4226 },
+    orcBrigandine: { color: 0x5a4636, studColor: 0xa9b3c1, hairColor: 0x4a3a2c, fangColor: 0xf4eedf },
+    mossCuirass: { color: 0x7d8f96, mossColor: 0x7fb069, strapColor: 0x3a3440 },
+    warlordArmor: { color: 0x3d3437, trimColor: 0x8a2a2a, tuskColor: 0xf0e6cf, sigilColor: 0xffc145 },
+    wargCape: { color: 0x3a3440, furColor: 0x5a4a52, claspColor: 0xa9b3c1 },
+    warBanner: { poleColor: 0x5c3a24, clothColor: 0x8a2a2a, emblemColor: 0xffc145, hornColor: 0xd9c49a },
+    wargEyeCape: { color: 0x2b2a3a, trimColor: 0xffb02e, eyeColor: 0xffb02e },
+    runeWings: { color: 0x8a8494, runeColor: 0x6ff3ff, coreColor: 0xd94f6a },
   },
   /** Wandering weapon merchant: it stops when the player comes close; at trade range its stall opens. */
   merchant: {
@@ -925,7 +978,8 @@ export const GAME_CONFIG = {
    * "shoot" (BowShot, tuned by `bow` or `crossbow`) or "return" (ChakramThrow).
    * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot`: while worn,
    * each one adds `health` to the maximum health and its `stats` to the characteristics (see `progression`).
-   * Prices are in gems unless a `currency` says otherwise.
+   * They are crafted from the resources in their `recipe`, and have a `rarity` (see `rarities`).
+   * The other items cost a `price` in gems, unless a `currency` says otherwise.
    */
   items: {
     campfire: { kind: "placeable", price: 3, footprint: 0.55, carryScale: 0.5 },
@@ -942,15 +996,28 @@ export const GAME_CONFIG = {
     mageStaff: { kind: "weapon", attack: "swing", price: 18, currency: "orbs" },
     crossbow: { kind: "weapon", attack: "shoot", price: 14, currency: "orbs" },
     chakram: { kind: "weapon", attack: "return", price: 15, currency: "orbs" },
-    wizardHat: { kind: "cosmetic", slot: "head", price: 8, health: 5, stats: { intelligence: 6 } },
-    warriorHelmet: { kind: "cosmetic", slot: "head", price: 12, health: 15, stats: { earth: 5 } },
-    beanie: { kind: "cosmetic", slot: "head", price: 3, health: 5, stats: { luck: 3 } },
-    crown: { kind: "cosmetic", slot: "head", price: 30, health: 10, stats: { luck: 8, intelligence: 4 } },
-    warriorArmor: { kind: "cosmetic", slot: "torso", price: 20, health: 30, stats: { earth: 8 } },
-    mageRobe: { kind: "cosmetic", slot: "torso", price: 12, health: 15, stats: { intelligence: 10 } },
-    rangerTunic: { kind: "cosmetic", slot: "torso", price: 8, health: 20, stats: { agility: 8 } },
-    heroCape: { kind: "cosmetic", slot: "back", price: 10, health: 15, stats: { earth: 3, agility: 3 } },
-    wolfCape: { kind: "cosmetic", slot: "back", price: 6, currency: "pelts", health: 10, stats: { agility: 5 } },
+    // Outfit items: crafted from the resources dropped by enemies (`recipe`), by slot then rarity.
+    beanie: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { goblinEar: 3, wolfPelt: 2 }, health: 5, stats: { luck: 4 } },
+    wolfHood: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { wolfPelt: 6 }, health: 5, stats: { agility: 4 } },
+    wizardHat: { kind: "cosmetic", slot: "head", rarity: "uncommon", recipe: { goblinHorn: 3, goblinEar: 3 }, health: 10, stats: { intelligence: 7 } },
+    goblinHornHelm: { kind: "cosmetic", slot: "head", rarity: "uncommon", recipe: { goblinHorn: 4, goblinEar: 4 }, health: 10, stats: { earth: 7 } },
+    warriorHelmet: { kind: "cosmetic", slot: "head", rarity: "rare", recipe: { orcTusk: 2, orcHair: 3 }, health: 20, stats: { earth: 11 } },
+    tuskHelm: { kind: "cosmetic", slot: "head", rarity: "rare", recipe: { orcTusk: 3, orcHair: 5 }, health: 20, stats: { earth: 6, luck: 5 } },
+    crown: { kind: "cosmetic", slot: "head", rarity: "epic", recipe: { trollHeart: 1, runeShard: 3, goblinHorn: 3 }, health: 35, stats: { luck: 8, intelligence: 8 } },
+    runeCrown: { kind: "cosmetic", slot: "head", rarity: "epic", recipe: { golemHeart: 1, runeShard: 6 }, health: 35, stats: { intelligence: 10, luck: 6 } },
+    furVest: { kind: "cosmetic", slot: "torso", rarity: "common", recipe: { wolfPelt: 8 }, health: 5, stats: { earth: 4 } },
+    rangerTunic: { kind: "cosmetic", slot: "torso", rarity: "uncommon", recipe: { wolfFang: 4, wolfPelt: 4 }, health: 10, stats: { agility: 7 } },
+    orcBrigandine: { kind: "cosmetic", slot: "torso", rarity: "uncommon", recipe: { orcHair: 6, wolfFang: 4 }, health: 10, stats: { earth: 7 } },
+    mageRobe: { kind: "cosmetic", slot: "torso", rarity: "rare", recipe: { wargEye: 2, wargMane: 3 }, health: 20, stats: { intelligence: 11 } },
+    warriorArmor: { kind: "cosmetic", slot: "torso", rarity: "rare", recipe: { orcTusk: 3, orcHair: 4, wolfPelt: 4 }, health: 20, stats: { earth: 11 } },
+    mossCuirass: { kind: "cosmetic", slot: "torso", rarity: "rare", recipe: { trollMoss: 4, wargMane: 4 }, health: 20, stats: { earth: 6, agility: 5 } },
+    warlordArmor: { kind: "cosmetic", slot: "torso", rarity: "epic", recipe: { warlordSigil: 1, tornBanner: 3, orcTusk: 3 }, health: 35, stats: { earth: 16 } },
+    wolfCape: { kind: "cosmetic", slot: "back", rarity: "common", recipe: { wolfPelt: 6 }, health: 5, stats: { agility: 4 } },
+    heroCape: { kind: "cosmetic", slot: "back", rarity: "uncommon", recipe: { wolfFang: 3, goblinHorn: 2, wolfPelt: 3 }, health: 10, stats: { earth: 4, agility: 3 } },
+    wargCape: { kind: "cosmetic", slot: "back", rarity: "uncommon", recipe: { wargMane: 5, wolfPelt: 4 }, health: 10, stats: { agility: 7 } },
+    warBanner: { kind: "cosmetic", slot: "back", rarity: "rare", recipe: { tornBanner: 3, goblinHorn: 3 }, health: 20, stats: { earth: 5, luck: 6 } },
+    wargEyeCape: { kind: "cosmetic", slot: "back", rarity: "rare", recipe: { wargEye: 2, wargMane: 4 }, health: 20, stats: { luck: 11 } },
+    runeWings: { kind: "cosmetic", slot: "back", rarity: "epic", recipe: { trollHeart: 1, golemHeart: 1, runeShard: 4 }, health: 35, stats: { agility: 8, intelligence: 8 } },
   },
   save: {
     storageKey: "planet-runner:save", // localStorage key of the single saved game

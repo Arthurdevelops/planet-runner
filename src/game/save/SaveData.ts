@@ -3,6 +3,7 @@ import { GAME_CONFIG } from "@/config/game.config";
 import { isStatId, zeroStats, type Stats } from "../character/stats";
 import type { Balances, WorldId } from "../events/GameEvents";
 import { isSpellId, SPELL_IDS, type SpellId } from "../magic/spells";
+import { WALLET_ENTRIES, zeroBalances } from "../items/resources";
 import {
   COSMETIC_SLOTS,
   isCosmetic,
@@ -89,13 +90,12 @@ export interface SaveData {
  * Item ids no longer in the catalog are dropped, so a save survives catalog changes; so are planets that
  * no longer exist (a save on one of them resumes on the home planet). Saves from before the monster orbs
  * and the magic start with no orbs, a full mana pool and the first spell; saves from before the levels start
- * at level 1.
+ * at level 1; saves from before the resources start with none, but keep their wolf pelts.
  */
 export function parseSave(value: unknown): SaveData | null {
   if (!isRecord(value)) return null;
   const { version, wallet, health } = value;
-  if (!isRecord(wallet) || !isCount(wallet.gems) || !isCount(wallet.pelts)) return null;
-  const orbs = isCount(wallet.orbs) ? wallet.orbs : 0;
+  if (!isRecord(wallet) || !isCount(wallet.gems)) return null;
   const inventory = parseInventory(value.inventory);
   if (!inventory) return null;
   if (!isFiniteNumber(health)) return null;
@@ -118,7 +118,7 @@ export function parseSave(value: unknown): SaveData | null {
 
   return {
     version: SAVE_VERSION,
-    wallet: { gems: wallet.gems, pelts: wallet.pelts, orbs },
+    wallet: parseWallet(wallet),
     inventory,
     health,
     magic: parseMagic(value.magic),
@@ -126,6 +126,17 @@ export function parseSave(value: unknown): SaveData | null {
     world,
     worlds,
   };
+}
+
+/** Every balance of the wallet; the wolf pelts were a currency of their own (`pelts`) before the resources. */
+function parseWallet(wallet: Record<string, unknown>): Balances {
+  const balances = zeroBalances();
+  for (const entry of WALLET_ENTRIES) {
+    const saved = wallet[entry];
+    if (isCount(saved)) balances[entry] = saved;
+  }
+  if (isCount(wallet.pelts)) balances.wolfPelt += wallet.pelts;
+  return balances;
 }
 
 /**

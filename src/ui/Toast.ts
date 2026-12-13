@@ -11,13 +11,13 @@ const LEVEL_UP_MS = 3200;
 const ARRIVAL_MS = 3200;
 
 const VICTORIES: Record<EnemyKind, string> = {
-  wolf: "Loup vaincu ! Ramasse sa peau et son orbe",
-  warg: "Warg abattu ! Ramasse ses gemmes et ses orbes",
-  orc: "Orc terrassé ! Ramasse ses gemmes et ses orbes",
-  goblin: "Gobelin vaincu ! Ramasse ses gemmes et son orbe",
+  wolf: "Loup vaincu ! Ramasse son butin",
+  warg: "Warg abattu ! Ramasse son butin",
+  orc: "Orc terrassé ! Ramasse son butin",
+  goblin: "Gobelin vaincu ! Ramasse son butin",
   warlord: "Seigneur de guerre terrassé ! Un beau butin t'attend",
   troll: "Troll des cavernes abattu ! Un beau butin t'attend",
-  golem: "Golem de pierre brisé ! Ses orbes sont à toi",
+  golem: "Golem de pierre brisé ! Son butin est à toi",
 };
 
 const SPELL_FAILURES: Record<SpellFailure, string> = {
@@ -29,7 +29,7 @@ const SPELL_FAILURES: Record<SpellFailure, string> = {
 const PURCHASES: Record<ItemDefinition["kind"], (label: string) => string> = {
   placeable: (label) => `Ajouté à l'inventaire : ${label}`,
   weapon: (label) => `Nouvelle arme : ${label}`,
-  cosmetic: (label) => `Nouvelle tenue : ${label}`,
+  cosmetic: (label) => `Tenue fabriquée : ${label}`,
 };
 
 const ARRIVALS: Record<WorldId, (label: string) => string> = {

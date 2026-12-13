@@ -9,6 +9,7 @@ import {
   xpToNext,
   zeroStats,
   type CombatPower,
+  type Fortune,
   type StatId,
 } from "../character/stats";
 import type { GameEventBus } from "../events/GameEvents";
@@ -20,9 +21,10 @@ import type { CharacterSave } from "../save/SaveData";
  * `killed`) earns its `xp`; each level reached grants `pointsPerLevel` points (`character:leveled-up`), which the
  * UI spends in a characteristic (`stats:spend-requested`). The outfit worn (`outfit:changed`) adds its items'
  * points and health. Publishes `character:changed`, and tells the combat systems how hard each weapon hits
- * (`CombatPower`): its characteristic's points, spent and worn, multiply its damage.
+ * (`CombatPower`): its characteristic's points, spent and worn, multiply its damage. Luck makes the enemies' resource
+ * drops likelier (`Fortune`).
  */
-export class CharacterState implements CombatPower, Disposable {
+export class CharacterState implements CombatPower, Fortune, Disposable {
   private level = 1;
   private xp = 0;
   /** Points spent in each characteristic, and added by the outfit worn. */
@@ -69,6 +71,10 @@ export class CharacterState implements CombatPower, Disposable {
 
   spells(): number {
     return statMultiplier(this.total(SPELL_STAT), this.config.damagePerPoint);
+  }
+
+  dropChance(chance: number): number {
+    return Math.min(1, chance * (1 + this.total("luck") * this.config.dropChancePerLuck));
   }
 
   gainXp(amount: number): void {

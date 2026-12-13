@@ -4,6 +4,7 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import type { SwingMove } from "@/game/combat/moves";
 import type { EnemyAction, EnemyHitCause, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
 import { hasAttack, vendorOf, type WeaponId } from "@/game/items/catalog";
+import { RESOURCES, type Rarity } from "@/game/items/resources";
 import type { SoundPlayer } from "./SoundEffects";
 import type { SoundId } from "./sounds";
 
@@ -177,9 +178,16 @@ export class SoundDirector implements Updatable, Disposable {
         if (vendorOf(itemId) === "merchant") this.cue("thanks", null);
       }),
       events.on("gem:collected", () => this.onGem()),
-      events.on("pelt:collected", () => this.cue("pelt", null)),
+      events.on("resource:collected", ({ resource }) => this.onResource(RESOURCES[resource].rarity)),
       events.on("orb:collected", () => this.cue("orb", null)),
     ];
+  }
+
+  /** A soft rustle for the common and uncommon resources, a chime for the rare ones, a sparkle on top for the epic. */
+  private onResource(rarity: Rarity): void {
+    if (rarity === "common" || rarity === "uncommon") this.cue("pelt", null, 1, rarity === "common" ? 1 : 1.15);
+    else this.cue("orb", null, 1, rarity === "rare" ? 1.3 : 1.6);
+    if (rarity === "epic") this.cue("healCast", null, 1, 1.5);
   }
 
   update({ dt }: FrameContext): void {

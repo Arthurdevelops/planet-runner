@@ -19,7 +19,7 @@ import { Horde } from "@/game/entities/enemies/Horde";
 import { Fireballs } from "@/game/magic/Fireballs";
 import { MagicEffects } from "@/game/magic/MagicEffects";
 import { Spellcasting, type SpellStore, type Vitals } from "@/game/magic/Spellcasting";
-import type { CombatPower } from "@/game/character/stats";
+import type { CombatPower, Fortune } from "@/game/character/stats";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
@@ -46,6 +46,8 @@ export interface PlanetSceneDeps {
   magic: SpellStore;
   /** How hard each weapon and spell hits, from the character's characteristics. */
   power: CombatPower;
+  /** How likely the enemies are to drop their resources, from the character's luck. */
+  fortune: Fortune;
   sounds: SoundPlayer;
   /** Which planet to build (`GAME_CONFIG.worlds`). */
   world: WorldId;
@@ -72,7 +74,7 @@ export class PlanetScene implements GameScene {
   private readonly player: Player;
   private readonly placement: ItemPlacement;
 
-  constructor({ pointer, keyboard, events, inventory, health, magic, power, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
+  constructor({ pointer, keyboard, events, inventory, health, magic, power, fortune, sounds, world: worldId, saved, arrival }: PlanetSceneDeps) {
     const { camera: cameraConfig } = GAME_CONFIG;
     const world = GAME_CONFIG.worlds[worldId];
     const fog = new THREE.Fog(world.background);
@@ -93,7 +95,7 @@ export class PlanetScene implements GameScene {
     const targeting = new PointerTargeting(pointer, this.camera, planet.ground, player, events);
     const placement = new ItemPlacement(player, inventory, planet, keyboard, events);
     const gear = new Gear(player, inventory, keyboard, pointer, events);
-    const horde = new Horde(planet, player, events, world.enemies);
+    const horde = new Horde(planet, player, events, world.enemies, fortune);
     const combatEffects = new CombatEffects(player.object, events);
     const combat = new SwordCombat(player, horde, combatEffects, followCamera, inventory, power, keyboard, pointer, events);
     const spear = new SpearThrow(player, horde, combatEffects, followCamera, inventory, planet, power, keyboard, pointer, events);

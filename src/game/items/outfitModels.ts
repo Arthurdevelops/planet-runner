@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
+import { curvedHorn } from "@/game/rendering/shapes";
 import type { CosmeticId } from "./catalog";
 import type { ItemModel } from "./models";
 
@@ -12,15 +13,27 @@ import type { ItemModel } from "./models";
  * - back: origin at the top of the shoulders (y 1.5 in the body), the cape hanging down behind.
  */
 export const OUTFIT_BUILDERS: Record<CosmeticId, () => ItemModel> = {
-  wizardHat: createWizardHat,
-  warriorHelmet: createWarriorHelmet,
   beanie: createBeanie,
+  wolfHood: createWolfHood,
+  wizardHat: createWizardHat,
+  goblinHornHelm: createGoblinHornHelm,
+  warriorHelmet: createWarriorHelmet,
+  tuskHelm: createTuskHelm,
   crown: createCrown,
-  warriorArmor: createWarriorArmor,
-  mageRobe: createMageRobe,
+  runeCrown: createRuneCrown,
+  furVest: createFurVest,
   rangerTunic: createRangerTunic,
-  heroCape: createHeroCape,
+  orcBrigandine: createOrcBrigandine,
+  mageRobe: createMageRobe,
+  warriorArmor: createWarriorArmor,
+  mossCuirass: createMossCuirass,
+  warlordArmor: createWarlordArmor,
   wolfCape: createWolfCape,
+  heroCape: createHeroCape,
+  wargCape: createWargCape,
+  warBanner: createWarBanner,
+  wargEyeCape: createWargEyeCape,
+  runeWings: createRuneWings,
 };
 
 const TAU = Math.PI * 2;
@@ -46,6 +59,21 @@ function ring(radius: number, tube: number, y: number, material: THREE.Material,
   mesh.rotation.x = Math.PI / 2;
   mesh.position.y = y;
   return mesh;
+}
+
+/** Lit from within: runes, magic gems and eyes. */
+function glowing(color: number, intensity = 0.9): THREE.MeshPhysicalMaterial {
+  return createClayMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.25, clearcoat: 1 });
+}
+
+/** Rough cut stone, its facets showing. */
+function stone(color: number): THREE.MeshPhysicalMaterial {
+  return createClayMaterial({ color, flatShading: true });
+}
+
+/** Ivory, for horns, tusks and fangs. */
+function ivory(color: number): THREE.MeshPhysicalMaterial {
+  return createClayMaterial({ color, roughness: 0.45, clearcoat: 0.6 });
 }
 
 /** Upper half of a sphere (a dome), open at the bottom. */
@@ -276,5 +304,365 @@ function createWolfCape(config = GAME_CONFIG.cosmetics.wolfCape): ItemModel {
     ear.rotation.z = -side * 0.25;
     object.add(ear);
   }
+  return { object };
+}
+
+/** The wolf's head worn as a hood: furry dome, snout over the forehead, yellow eyes, fangs, ears and a neck flap. */
+function createWolfHood(config = GAME_CONFIG.cosmetics.wolfHood): ItemModel {
+  const object = new THREE.Group();
+  const fur = cloth(config.color);
+  const pale = createClayMaterial({ color: config.furColor });
+  const shell = new THREE.Mesh(dome(0.34).scale(1, 1.05, 1.1), fur);
+  shell.position.set(0, 0.08, -0.02);
+  const rim = ring(0.335, 0.05, 0.1, pale);
+  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 10).scale(1.2, 1, 0.6), fur);
+  flap.position.set(0, -0.08, -0.25);
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 10).scale(0.75, 0.55, 1.2), pale);
+  snout.position.set(0, 0.32, 0.22);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), createClayMaterial({ color: 0x2a2320 }));
+  nose.position.set(0, 0.34, 0.37);
+  object.add(shell, rim, flap, snout, nose);
+  const eye = glowing(config.eyeColor, 0.5);
+  const fang = ivory(0xf4eedf);
+  const earGeometry = new THREE.ConeGeometry(0.075, 0.17, 10);
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeometry, fur);
+    ear.position.set(side * 0.17, 0.44, -0.02);
+    ear.rotation.z = -side * 0.3;
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), eye);
+    glint.position.set(side * 0.09, 0.39, 0.25);
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 8).rotateX(Math.PI), fang);
+    tooth.position.set(side * 0.05, 0.22, 0.34);
+    object.add(ear, glint, tooth);
+  }
+  return { object };
+}
+
+/** Boiled leather cap with two crooked goblin horns and two long green ears drooping on the sides. */
+function createGoblinHornHelm(config = GAME_CONFIG.cosmetics.goblinHornHelm): ItemModel {
+  const object = new THREE.Group();
+  const leather = createClayMaterial({ color: config.color, roughness: 0.85, side: THREE.DoubleSide });
+  const cap = new THREE.Mesh(dome(0.33), leather);
+  cap.position.y = 0.1;
+  object.add(cap, ring(0.33, 0.035, 0.1, leather));
+  const horn = ivory(config.hornColor);
+  const skin = createClayMaterial({ color: config.earColor });
+  const earGeometry = new THREE.ConeGeometry(0.08, 0.32, 12).scale(1, 1, 0.35);
+  for (const side of [-1, 1]) {
+    const spike = curvedHorn(horn, 0.05, 0.3, side * -0.45, 3);
+    spike.position.set(side * 0.14, 0.36, 0.08);
+    spike.rotation.set(0.25, 0, side * -0.35);
+    const ear = new THREE.Mesh(earGeometry, skin);
+    ear.position.set(side * 0.38, 0.02, -0.02);
+    ear.rotation.z = side * -1.9; // pointing out and a little down
+    object.add(spike, ear);
+  }
+  return { object };
+}
+
+/** Iron helm with cheek guards, two orc tusks curling up from them and a crest of dark hair. */
+function createTuskHelm(config = GAME_CONFIG.cosmetics.tuskHelm): ItemModel {
+  const object = new THREE.Group();
+  const iron = metal(config.color);
+  const shell = new THREE.Mesh(dome(0.34), iron);
+  shell.position.y = 0.08;
+  object.add(shell, ring(0.34, 0.03, 0.08, iron));
+  const tusk = ivory(config.tuskColor);
+  const guardGeometry = new THREE.BoxGeometry(0.06, 0.2, 0.18);
+  for (const side of [-1, 1]) {
+    const guard = new THREE.Mesh(guardGeometry, iron);
+    guard.position.set(side * 0.31, -0.02, 0.06);
+    const spike = curvedHorn(tusk, 0.045, 0.32, side * 0.35, 3);
+    spike.position.set(side * 0.31, -0.08, 0.16);
+    spike.rotation.set(0.35, 0, side * -0.2);
+    object.add(guard, spike);
+  }
+  const hair = createClayMaterial({ color: config.hairColor });
+  const strand = new THREE.CapsuleGeometry(0.035, 0.14, 4, 8);
+  for (let i = 0; i < 6; i++) {
+    const angle = -0.75 + i * 0.32; // from the front of the dome over to the back
+    const mesh = new THREE.Mesh(strand, hair);
+    mesh.position.set(0, 0.08 + Math.cos(angle) * 0.36, Math.sin(angle) * 0.36);
+    mesh.rotation.x = angle;
+    object.add(mesh);
+  }
+  return { object };
+}
+
+/** A band of carved golem stone, standing shards on top, glowing runes and a rune gem in front. */
+function createRuneCrown(config = GAME_CONFIG.cosmetics.runeCrown): ItemModel {
+  const object = new THREE.Group();
+  const rock = stone(config.color);
+  const rune = glowing(config.runeColor, 1.1);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.25, 0.14, 8, 1, true), createClayMaterial({ color: config.color, flatShading: true, side: THREE.DoubleSide }));
+  band.position.y = 0.24;
+  object.add(band, ring(0.262, 0.012, 0.31, rune), ring(0.252, 0.012, 0.17, rune));
+  const shard = new THREE.OctahedronGeometry(0.06, 0).scale(0.8, 2, 0.8);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * TAU;
+    const mesh = new THREE.Mesh(shard, rock);
+    mesh.position.set(Math.sin(angle) * 0.25, 0.38, Math.cos(angle) * 0.25);
+    mesh.rotation.z = Math.sin(angle) * -0.25;
+    mesh.rotation.x = Math.cos(angle) * 0.25;
+    object.add(mesh);
+  }
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0).scale(1, 1.3, 0.6), glowing(config.gemColor, 1.3));
+  gem.position.set(0, 0.24, 0.27);
+  object.add(gem);
+  return { object };
+}
+
+/** Wolf-pelt vest: furry body, thick pale collar, fur on the shoulders and a leather belt with toggles. */
+function createFurVest(config = GAME_CONFIG.cosmetics.furVest): ItemModel {
+  const object = new THREE.Group();
+  const fur = cloth(config.color);
+  const pale = createClayMaterial({ color: config.furColor });
+  const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.3, 8, 20), fur);
+  vest.position.y = 1.1;
+  const strap = createClayMaterial({ color: config.strapColor, roughness: 0.9 });
+  object.add(vest, ring(0.23, 0.09, 1.5, pale), ring(0.33, 0.04, 0.82, strap));
+  const shoulder = dome(0.17).scale(1.1, 0.8, 1.1);
+  for (const side of [-1, 1]) {
+    const pad = new THREE.Mesh(shoulder, pale);
+    pad.position.set(side * 0.41, 1.36, 0);
+    object.add(pad);
+  }
+  const toggle = new THREE.CapsuleGeometry(0.018, 0.06, 4, 8).rotateZ(Math.PI / 2);
+  for (const y of [1.0, 1.15, 1.3]) {
+    const mesh = new THREE.Mesh(toggle, ivory(0xf0e6cf));
+    mesh.position.set(0, y, 0.335);
+    object.add(mesh);
+  }
+  return { object };
+}
+
+/** Padded brigandine studded with iron, orc-hair fringes on the shoulders and a necklace of wolf fangs. */
+function createOrcBrigandine(config = GAME_CONFIG.cosmetics.orcBrigandine): ItemModel {
+  const object = new THREE.Group();
+  const leather = cloth(config.color);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.325, 0.3, 8, 20), leather);
+  body.position.y = 1.1;
+  object.add(body, ring(0.33, 0.045, 0.84, createClayMaterial({ color: 0x3a2a1e, roughness: 0.9 })));
+  const studMaterial = metal(config.studColor);
+  const stud = new THREE.SphereGeometry(0.022, 8, 6);
+  for (const y of [0.98, 1.12, 1.26]) {
+    for (let i = -2; i <= 2; i++) {
+      const angle = i * 0.32 + (y === 1.12 ? 0.16 : 0);
+      const mesh = new THREE.Mesh(stud, studMaterial);
+      mesh.position.set(Math.sin(angle) * 0.335, y, Math.cos(angle) * 0.335);
+      object.add(mesh);
+    }
+  }
+  const hair = createClayMaterial({ color: config.hairColor });
+  const strand = new THREE.CapsuleGeometry(0.025, 0.16, 4, 8).translate(0, -0.08, 0);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const mesh = new THREE.Mesh(strand, hair);
+      mesh.position.set(side * (0.33 + i * 0.03), 1.44 - i * 0.02, -0.1 + i * 0.05);
+      mesh.rotation.z = side * 0.35;
+      object.add(mesh);
+    }
+  }
+  // The necklace hangs over the chest, its fangs pointing down.
+  const cord = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.012, 6, 32), createClayMaterial({ color: 0x3a2a1e }));
+  cord.rotation.x = Math.PI / 2 - 0.35;
+  cord.position.set(0, 1.47, 0.03);
+  const fang = ivory(config.fangColor);
+  const fangGeometry = new THREE.ConeGeometry(0.022, 0.08, 8).rotateX(Math.PI);
+  for (let i = -2; i <= 2; i++) {
+    const angle = i * 0.3;
+    const mesh = new THREE.Mesh(fangGeometry, fang);
+    mesh.position.set(Math.sin(angle) * 0.27, 1.4 - Math.abs(i) * 0.02, 0.24 + Math.cos(angle) * 0.07);
+    object.add(mesh);
+  }
+  object.add(cord);
+  return { object };
+}
+
+/** Plates of troll hide crossed by two straps, with moss growing on the shoulders and the chest. */
+function createMossCuirass(config = GAME_CONFIG.cosmetics.mossCuirass): ItemModel {
+  const object = new THREE.Group();
+  const hide = createClayMaterial({ color: config.color, roughness: 0.75, clearcoat: 0.3 });
+  const plate = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 0.3, 8, 20), hide);
+  plate.position.y = 1.12;
+  object.add(plate);
+  const strap = createClayMaterial({ color: config.strapColor, roughness: 0.9 });
+  for (const side of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.025, 8, 40).scale(1.4, 1, 1), strap);
+    loop.rotation.x = Math.PI / 2;
+    const cross = new THREE.Group().add(loop);
+    cross.position.y = 1.1;
+    cross.rotation.z = side * 0.75;
+    object.add(cross);
+  }
+  const moss = createClayMaterial({ color: config.mossColor });
+  const lump = new THREE.SphereGeometry(0.07, 10, 8).scale(1, 0.55, 1);
+  // [x, y, z, scale]: clumps on both shoulders and over the heart.
+  const clumps = [
+    [0.36, 1.45, 0.02, 1.2],
+    [0.42, 1.4, -0.08, 0.9],
+    [-0.36, 1.46, -0.04, 1.1],
+    [-0.3, 1.47, 0.08, 0.8],
+    [0.14, 1.3, 0.31, 1],
+    [0.2, 1.22, 0.29, 0.7],
+    [-0.12, 0.95, 0.32, 0.8],
+  ] as const;
+  for (const [x, y, z, scale] of clumps) {
+    const mesh = new THREE.Mesh(lump, moss);
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(scale);
+    mesh.lookAt(x * 4, y, z * 4); // flat against the body
+    mesh.rotateX(Math.PI / 2);
+    object.add(mesh);
+  }
+  return { object };
+}
+
+/** Black plate with blood-red skirts, tusked pauldrons and the warlord's golden sigil over the heart. */
+function createWarlordArmor(config = GAME_CONFIG.cosmetics.warlordArmor): ItemModel {
+  const object = new THREE.Group();
+  const plateMaterial = metal(config.color);
+  const plate = new THREE.Mesh(new THREE.CapsuleGeometry(0.335, 0.3, 8, 20).scale(1, 1, 1.04), plateMaterial);
+  plate.position.y = 1.12;
+  const red = cloth(config.trimColor);
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.26, 24, 1, true), red);
+  skirt.position.y = 0.68;
+  const gold = gilded(config.sigilColor);
+  const sigil = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 20).rotateX(Math.PI / 2), gold);
+  sigil.position.set(0.12, 1.25, 0.335);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.03, 0), glowing(0xc8323c, 0.7));
+  gem.position.set(0.12, 1.25, 0.36);
+  object.add(plate, skirt, ring(0.34, 0.045, 0.84, red), sigil, gem);
+  const pauldronGeometry = dome(0.19).scale(1.15, 0.8, 1.15);
+  const tusk = ivory(config.tuskColor);
+  for (const side of [-1, 1]) {
+    const pauldron = new THREE.Mesh(pauldronGeometry, plateMaterial);
+    pauldron.position.set(side * 0.42, 1.37, 0);
+    pauldron.add(ring(0.21, 0.022, 0, red));
+    const spike = curvedHorn(tusk, 0.04, 0.26, side * 0.4, 3);
+    spike.position.set(side * 0.06, 0.08, 0);
+    spike.rotation.z = side * -0.5;
+    pauldron.add(spike);
+    object.add(pauldron);
+  }
+  return { object };
+}
+
+/** Thick dark warg mane: shaggy collar, ragged tufts along the hem and two iron clasps. */
+function createWargCape(config = GAME_CONFIG.cosmetics.wargCape): ItemModel {
+  const object = new THREE.Group();
+  const fur = cloth(config.color);
+  const shaggy = createClayMaterial({ color: config.furColor });
+  const collar = ring(0.3, 0.1, 0, shaggy, Math.PI);
+  collar.rotation.x = -Math.PI / 2;
+  object.add(createCape(fur), collar);
+  const tuft = new THREE.ConeGeometry(0.05, 0.16, 8).rotateX(Math.PI);
+  for (let i = 0; i < 9; i++) {
+    const angle = Math.PI / 2 + ((i + 0.5) / 9) * Math.PI; // around the back half, like the cape
+    const mesh = new THREE.Mesh(tuft, i % 2 ? shaggy : fur);
+    mesh.position.set(Math.sin(angle) * 0.44, -1.05 - (i % 2) * 0.03, Math.cos(angle) * 0.44);
+    object.add(mesh);
+  }
+  const iron = metal(config.claspColor);
+  const claspGeometry = new THREE.CylinderGeometry(0.045, 0.045, 0.025, 12).rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const clasp = new THREE.Mesh(claspGeometry, iron);
+    clasp.position.set(side * 0.29, -0.03, 0.06);
+    object.add(clasp);
+  }
+  return { object };
+}
+
+/** The warlord's banner on a pole strapped to the back: swallow-tailed cloth, golden emblem, goblin horns on top. */
+function createWarBanner(config = GAME_CONFIG.cosmetics.warBanner): ItemModel {
+  const object = new THREE.Group();
+  const wood = createClayMaterial({ color: config.poleColor, roughness: 0.85 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.7, 10), wood);
+  pole.position.set(0, 0.15, -0.34);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 8).rotateZ(Math.PI / 2), wood);
+  bar.position.set(0, 0.88, -0.36);
+  const strap = ring(0.32, 0.03, -0.25, createClayMaterial({ color: 0x3a2a1e, roughness: 0.9 }));
+  strap.scale.set(1, 1.2, 1);
+  object.add(pole, bar, strap);
+
+  const shape = new THREE.Shape()
+    .moveTo(-0.28, 0)
+    .lineTo(0.28, 0)
+    .lineTo(0.28, -0.72)
+    .lineTo(0, -0.52)
+    .lineTo(-0.28, -0.72)
+    .closePath();
+  const flag = new THREE.Mesh(new THREE.ShapeGeometry(shape), cloth(config.clothColor));
+  flag.position.set(0, 0.86, -0.39);
+  const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), createClayMaterial({ color: config.emblemColor, roughness: 0.3, metalness: 0.45, side: THREE.DoubleSide }));
+  emblem.position.set(0, 0.56, -0.395);
+  object.add(flag, emblem);
+
+  const horn = ivory(config.hornColor);
+  for (const side of [-1, 1]) {
+    const spike = curvedHorn(horn, 0.035, 0.2, side * -0.5, 3);
+    spike.position.set(side * 0.03, 1.0, -0.34);
+    spike.rotation.z = side * -0.4;
+    object.add(spike);
+  }
+  return { object };
+}
+
+/** Night-blue cape with an amber hem and a great warg eye embroidered in the middle of the back. */
+function createWargEyeCape(config = GAME_CONFIG.cosmetics.wargEyeCape): ItemModel {
+  const object = new THREE.Group();
+  const fabric = cloth(config.color);
+  const trim = gilded(config.trimColor);
+  const collar = ring(0.31, 0.04, 0, trim, Math.PI);
+  collar.rotation.x = -Math.PI / 2;
+  const hem = ring(0.44, 0.025, -1, trim, Math.PI);
+  hem.rotation.x = -Math.PI / 2;
+  object.add(createCape(fabric), collar, hem);
+  // On the cape's surface at that height (radius between 0.31 and 0.44), facing backward.
+  const eye = new THREE.Group();
+  const white = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 10).scale(1.5, 0.75, 0.25), createClayMaterial({ color: 0xf6efe4 }));
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10).scale(1, 1, 0.35), glowing(config.eyeColor, 0.8));
+  iris.position.z = -0.012;
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8).scale(0.4, 1.3, 0.3), createClayMaterial({ color: 0x1a1414 }));
+  pupil.position.z = -0.03;
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 28).scale(1.55, 0.8, 1), trim);
+  eye.add(white, iris, pupil, frame);
+  eye.position.set(0, -0.5, -0.385);
+  object.add(eye);
+  return { object };
+}
+
+/** Two wings of carved stone, veined with glowing runes, around the troll's heart still beating between the shoulders. */
+function createRuneWings(config = GAME_CONFIG.cosmetics.runeWings): ItemModel {
+  const object = new THREE.Group();
+  const rock = stone(config.color);
+  const rune = glowing(config.runeColor, 1.1);
+  // [length, height, rise]: the feathers of a wing, from the top one down.
+  const feathers = [
+    [0.62, 0.13, 0.12],
+    [0.52, 0.12, -0.02],
+    [0.4, 0.11, -0.15],
+  ] as const;
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Group();
+    for (const [length, height, rise] of feathers) {
+      const feather = new THREE.Mesh(new THREE.BoxGeometry(length, height, 0.05).translate(length / 2, 0, 0), rock);
+      feather.position.y = rise;
+      feather.rotation.z = rise * 1.6;
+      const vein = new THREE.Mesh(new THREE.BoxGeometry(length * 0.8, 0.018, 0.02).translate(length * 0.45, 0, 0), rune);
+      vein.position.z = -0.03;
+      feather.add(vein);
+      wing.add(feather);
+    }
+    wing.position.set(side * 0.1, -0.22, -0.32);
+    wing.rotation.set(0, side * 0.35, 0.35);
+    wing.scale.x = side; // mirrored on the right
+    object.add(wing);
+  }
+  const heart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12).scale(1, 1.15, 0.8), glowing(config.coreColor, 0.6));
+  heart.position.set(0, -0.25, -0.33);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 24), rune);
+  band.position.copy(heart.position);
+  object.add(heart, band);
   return { object };
 }

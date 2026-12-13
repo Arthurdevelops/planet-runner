@@ -14,7 +14,6 @@ body {
   --text: #eef2ff;
   --muted: rgba(238, 242, 255, 0.62);
   --gem: #4cc9f0;
-  --pelt: #c9c3d9;
   --orb: #c77dff;
   --mana: #6fb8ff;
   --danger: #ff8a8a;
@@ -81,7 +80,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--gem);
+  color: var(--price, var(--gem));
   font-weight: 700;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -108,10 +107,6 @@ body {
   background: var(--glass);
   backdrop-filter: blur(10px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-}
-
-.counter--pelts {
-  --accent: var(--pelt);
 }
 
 .counter--orbs {
@@ -771,6 +766,71 @@ body {
   50% { box-shadow: 0 0 18px color-mix(in srgb, var(--health-critical) 55%, transparent); }
 }
 
+/* ---------- Loot feed: resources picked up ---------- */
+
+.loot-feed {
+  position: absolute;
+  right: 16px;
+  bottom: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.loot-feed__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, var(--glass-strong)), var(--glass-strong));
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  animation: loot-in 0.35s var(--ease-out);
+}
+
+.loot-feed__line--epic {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.loot-feed__line--bump .loot-feed__text {
+  animation: counter-gain 0.35s var(--ease-out);
+}
+
+.loot-feed__line--out {
+  animation: loot-out 0.3s ease-in forwards;
+}
+
+.loot-feed__icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+
+.loot-feed__rarity {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@keyframes loot-in {
+  from { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes loot-out {
+  to { opacity: 0; transform: translateX(24px); }
+}
+
 /* ---------- Toast ---------- */
 
 .toast {
@@ -874,6 +934,91 @@ body {
   padding-right: 6px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+/* Outfit items wear their rarity: tinted tile, colored edge and label. */
+.slot--rarity {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-left: 3px solid var(--accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), rgba(255, 255, 255, 0.03) 70%);
+}
+
+.slot--rarity:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, transparent), rgba(255, 255, 255, 0.06) 70%);
+}
+
+/* A recipe not yet complete stays readable: it tells which resources are missing. */
+.slot--rarity:disabled:not(.slot--owned) {
+  opacity: 0.72;
+}
+
+.slot__rarity {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.slot__cost {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  max-width: 150px;
+}
+
+.price--missing {
+  color: var(--danger);
+}
+
+.price--missing .icon {
+  color: var(--price);
+  opacity: 0.6;
+}
+
+.resources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.resources[hidden],
+.resource[hidden] {
+  display: none;
+}
+
+.resource {
+  display: grid;
+  grid-template-columns: 22px auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.resource__icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+
+.resource__count {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.resource__name {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .panel__section {

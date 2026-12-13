@@ -8,6 +8,7 @@ import { HealthBar } from "./HealthBar";
 import { Hud } from "./Hud";
 import { ManaBar } from "./ManaBar";
 import { LevelBar } from "./LevelBar";
+import { LootFeed } from "./LootFeed";
 import { CharacterPanel } from "./panels/CharacterPanel";
 import { InventoryPanel } from "./panels/InventoryPanel";
 import { DIGIT_KEYS, type Panel } from "./panels/Panel";
@@ -35,6 +36,7 @@ export class Overlay implements Disposable {
   private readonly spellSlot: SpellSlot;
   private readonly actionBar: ActionBar;
   private readonly toast: Toast;
+  private readonly lootFeed: LootFeed;
   private readonly panels: Readonly<Record<PanelId, Panel>>;
   private readonly throwGauge: ThrowGauge;
   private readonly performance: PerformancePanel;
@@ -73,6 +75,7 @@ export class Overlay implements Disposable {
     };
     this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
+    this.lootFeed = new LootFeed(container, events);
     this.actionBar = new ActionBar(container, events, controls);
     this.performance = new PerformancePanel(container, performance, controls.performance);
     // Mounted last so it covers everything, HUD included.
@@ -119,6 +122,7 @@ export class Overlay implements Disposable {
     this.spellSlot.dispose();
     this.actionBar.dispose();
     this.toast.dispose();
+    this.lootFeed.dispose();
     for (const panel of Object.values(this.panels)) panel.dispose();
     this.throwGauge.dispose();
     this.performance.dispose();
