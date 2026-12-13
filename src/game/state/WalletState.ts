@@ -4,7 +4,7 @@ import { costEntries, WALLET_ENTRIES, zeroBalances, type Cost, type WalletEntry 
 
 /**
  * Balance of every currency and resource: gems are collected on the planets (and dropped by the greenskins, wargs
- * and golems) and spent in the shop, monster orbs are dropped by every slain enemy, and resources (wolf pelts,
+ * and golems) and spent at the merchants, monster orbs are dropped by every slain enemy, and resources (wolf pelts,
  * goblin horns...) by some of them, more or less rarely. Publishes `wallet:changed`.
  */
 export class WalletState implements Disposable {

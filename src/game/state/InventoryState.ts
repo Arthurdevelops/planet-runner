@@ -5,9 +5,11 @@ import {
   isCosmetic,
   isPlaceable,
   isUnique,
+  isWeapon,
   ITEM_IDS,
   ITEMS,
   WEAPON_SLOTS,
+  type ConsumableId,
   type CosmeticId,
   type CosmeticSlot,
   type ItemId,
@@ -21,7 +23,7 @@ import type { InventorySave } from "../save/SaveData";
 
 /**
  * Owned items and what the character has on it:
- * - the bag: a count per placeable; weapons and outfits are owned once (count 1);
+ * - the bag: a count per placeable and per consumable; weapons and outfits are owned once (count 1);
  * - the loadout: a primary and a secondary weapon, one of them `active`. It is in hand when `drawn` and the hands
  *   are not busy carrying a placeable; otherwise it is slung across the back with the other one;
  * - the outfit: the cosmetic item worn in each slot.
@@ -80,8 +82,8 @@ export class InventoryState implements Disposable {
   }
 
   /**
-   * A new item: placeables go to the bag; a weapon takes a free loadout slot (in hand if the active slot was empty);
-   * an outfit is put on if nothing is worn in its slot.
+   * A new item: placeables and consumables go to the bag; a weapon takes a free loadout slot (in hand if the active
+   * slot was empty); an outfit is put on if nothing is worn in its slot.
    */
   add(id: ItemId): void {
     if (isUnique(id) && this.owns(id)) return;
@@ -89,7 +91,7 @@ export class InventoryState implements Disposable {
     if (isCosmetic(id)) {
       const { slot } = ITEMS[id];
       if (!this.worn[slot]) this.setWorn(slot, id);
-    } else if (!isPlaceable(id)) {
+    } else if (isWeapon(id)) {
       const free = WEAPON_SLOTS.find((slot) => !this.loadout[slot]);
       if (free !== undefined) {
         this.loadout[free] = id;
@@ -101,10 +103,12 @@ export class InventoryState implements Disposable {
 
   /**
    * Puts `id` in hand: a placeable comes out of the bag (the one carried goes back); a weapon is drawn
-   * (taking the active slot if it is not in the loadout); an outfit is put on or taken off.
+   * (taking the active slot if it is not in the loadout); an outfit is put on or taken off. A consumable is not
+   * taken in hand: it is used up (`consume`).
    */
   take(id: ItemId): boolean {
     if (isCosmetic(id)) return this.wear(id);
+    if (!isWeapon(id) && !isPlaceable(id)) return false;
     if (isPlaceable(id)) {
       if (this.carried === id) return true;
       if (this.counts[id] === 0) return false;
@@ -164,6 +168,14 @@ export class InventoryState implements Disposable {
     if (!this.carried) return;
     this.carried = null;
     this.publish();
+  }
+
+  /** Uses up one `id` from the bag; false when there is none. */
+  consume(id: ConsumableId): boolean {
+    if (this.counts[id] === 0) return false;
+    this.counts[id]--;
+    this.publish(false);
+    return true;
   }
 
   /** The weapon in hand left it (thrown) but stays owned, and in its loadout slot, until `retrieve`. */

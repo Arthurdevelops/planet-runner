@@ -1,8 +1,10 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import { STAT_IDS } from "@/game/character/stats";
+import { SPELL_STAT, STAT_IDS } from "@/game/character/stats";
 import type { GameEvents, GameEventBus } from "@/game/events/GameEvents";
 import {
+  CATEGORY_LABELS,
   COSMETIC_SLOTS,
+  isConsumable,
   isCosmetic,
   isPlaceable,
   isWeapon,
@@ -21,6 +23,7 @@ import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
 import { HEART_ICON, ITEM_ACCENTS, ITEM_ICONS, SPELL_ACCENTS, SPELL_ICONS, STAT_ACCENTS, STAT_ICONS, WALLET_ICONS } from "../icons";
 import { elementHint, itemBonus, STAT_LABELS } from "../statTexts";
+import { filterableItem, ItemFilter, type Filterable, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 /** The places of the paper doll: the three outfit slots, the two weapons and the spell. */
@@ -48,15 +51,28 @@ const PLACEHOLDERS: Readonly<Record<DollSlot, string>> = {
   spell: SPELL_ICONS.fireball,
 };
 
-type Section = "weapons" | "outfit" | "spells" | "bag" | "resources";
+type Section = "weapons" | "outfit" | "consumables" | "spells" | "bag" | "resources";
 
 const SECTION_TITLES: Readonly<Record<Section, string>> = {
   weapons: "Armes",
   outfit: "Tenues",
+  consumables: "Consommables",
   spells: "Sorts",
   bag: "Objets",
   resources: "Ressources",
 };
+
+/** The types the filter offers: the item categories, then the spells and the resources. */
+const FILTER_TYPES: readonly FilterType[] = [
+  { value: "weapon", label: CATEGORY_LABELS.weapon },
+  { value: "head", label: CATEGORY_LABELS.head },
+  { value: "torso", label: CATEGORY_LABELS.torso },
+  { value: "back", label: CATEGORY_LABELS.back },
+  { value: "consumable", label: CATEGORY_LABELS.consumable },
+  { value: "spell", label: "Sorts" },
+  { value: "placeable", label: CATEGORY_LABELS.placeable },
+  { value: "resource", label: "Ressources" },
+];
 
 /** A chibi figurine, the character's silhouette: big head, round body, arms and legs (viewBox 120 × 200). */
 const SILHOUETTE = `<svg viewBox="0 0 120 200" aria-hidden="true">
@@ -88,11 +104,13 @@ interface Tile {
  * - on the left, the character's silhouette wearing its outfit, with a place around it for each outfit slot,
  *   each weapon and the spell. Clicking a place takes the outfit piece off (`outfit:wear-requested`), draws the
  *   weapon (`inventory:take-requested`) or changes the spell (`spell:equip-requested`). Under it, the outfit's bonus;
- * - on the right, everything owned as tiles, by section: weapons, outfit pieces, spells, objects and resources.
- *   Clicking a tile equips it (a weapon in hand, an outfit piece on, the spell in the slot) or, for an object, takes
- *   it in hand (which closes the panel). A weapon or an outfit piece can also be dragged onto its place: a weapon
- *   dropped on the primary or secondary place becomes that weapon (`loadout:assign-requested`).
- * The first nine tiles answer the number keys.
+ * - on the right, everything owned as tiles, by section: weapons, outfit pieces, consumables, spells, objects and
+ *   resources, under a filter bar (rarity, type, element) that also orders the tiles of each section.
+ *   Clicking a tile equips it (a weapon in hand, an outfit piece on, the spell in the slot), uses a consumable up
+ *   (`item:use-requested`) or, for an object, takes it in hand (which closes the panel). A weapon or an outfit
+ *   piece can also be dragged onto its place: a weapon dropped on the primary or secondary place becomes that
+ *   weapon (`loadout:assign-requested`).
+ * The first nine tiles listed answer the number keys.
  */
 export class InventoryPanel extends Panel {
   private readonly places = new Map<DollSlot, DollPlace>();
@@ -101,6 +119,9 @@ export class InventoryPanel extends Panel {
   private readonly resourceTiles = new Map<ResourceId, { root: HTMLElement; count: HTMLElement }>();
   private readonly bonus = el("div", "doll__bonus");
   private readonly empty: HTMLElement;
+  private readonly noMatch = el("p", "panel__empty", "Rien ne correspond à ces filtres.");
+  private readonly filter = new ItemFilter(FILTER_TYPES, () => this.refresh());
+  private balances: Readonly<Record<ResourceId, number>> = Object.fromEntries(RESOURCE_IDS.map((id) => [id, 0])) as Record<ResourceId, number>;
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
@@ -139,8 +160,8 @@ export class InventoryPanel extends Panel {
 
     const bag = el("div", "bag");
     this.empty = el("p", "panel__empty");
-    this.empty.append("Pas encore d'arme ni de tenue. Achète des objets dans la boutique", keycap(controls.shop));
-    bag.append(this.empty);
+    this.empty.append("Pas encore d'objet. Achète-en aux marchands ambulants, à côté d'eux", keycap(controls.trade));
+    bag.append(this.empty, this.noMatch);
     for (const section of Object.keys(SECTION_TITLES) as Section[]) {
       const title = el("h3", "panel__section", SECTION_TITLES[section]);
       const grid = el("div", "bag__grid");
@@ -151,7 +172,9 @@ export class InventoryPanel extends Panel {
     for (const id of SPELL_IDS) this.sections.get("spells")!.grid.append(this.createSpellTile(id));
     for (const id of RESOURCE_IDS) this.sections.get("resources")!.grid.append(this.createResourceTile(id));
 
-    this.list.append(doll, bag);
+    const side = el("div", "inventory__side");
+    side.append(this.filter.root, bag);
+    this.list.append(doll, side);
     this.refresh();
     this.unsubscribers = [
       events.on("inventory:changed", ({ counts, held, away, weapons }) => {
@@ -169,7 +192,10 @@ export class InventoryPanel extends Panel {
         this.spell = spell;
         this.refresh();
       }),
-      events.on("wallet:changed", (balances) => this.showResources(balances)),
+      events.on("wallet:changed", (balances) => {
+        this.balances = balances;
+        this.showResources(balances);
+      }),
       events.on("character:changed", (character) => this.showBonus(character)),
     ];
   }
@@ -233,12 +259,15 @@ export class InventoryPanel extends Panel {
     const iconBox = icon(ITEM_ICONS[id], "tile__icon");
     markElement(iconBox, id);
     root.append(iconBox, el("span", "tile__name", item.label), detail, key, el("span", "tile__check", "✓"));
+    const rarity = `${item.label} · ${RARITY_LABELS[item.rarity]}`;
     if (item.kind === "cosmetic") {
       root.classList.add("tile--rarity");
-      root.title = `${item.label} · ${RARITY_LABELS[item.rarity]} · ${itemBonus(item)}`;
-    } else root.title = item.kind === "weapon" ? `${item.label} · ${elementHint(id)}` : item.label;
+      root.title = `${rarity} · ${itemBonus(item)}`;
+    } else if (item.kind === "weapon") root.title = `${rarity} · ${elementHint(id)}`;
+    else if (item.kind === "consumable") root.title = `${rarity} : ${item.description}`;
+    else root.title = rarity;
     root.addEventListener("click", () => this.pick(id));
-    if (!isPlaceable(id)) {
+    if (isWeapon(id) || isCosmetic(id)) {
       root.draggable = true;
       root.addEventListener("dragstart", (event) => this.startDrag(event, id));
       root.addEventListener("dragend", () => this.endDrag());
@@ -330,6 +359,10 @@ export class InventoryPanel extends Panel {
       if (this.counts[id] > 0) this.events.emit("outfit:wear-requested", { itemId: id });
       return;
     }
+    if (isConsumable(id)) {
+      if (this.counts[id] > 0) this.events.emit("item:use-requested", { itemId: id });
+      return;
+    }
     if (id === this.held || this.counts[id] === 0 || this.away[id] > 0) return;
     this.events.emit("inventory:take-requested", { itemId: id });
     // An object is carried in both arms to be set down: the panel makes way.
@@ -339,16 +372,21 @@ export class InventoryPanel extends Panel {
   private refresh(): void {
     this.refreshDoll();
     const owned = ITEM_IDS.filter((id) => this.counts[id] > 0 || this.held === id);
-    // In the order of the sections (the sort keeps the catalog order inside each one).
-    this.shown = [...owned, ...SPELL_IDS].sort(
-      (a, b) => SECTION_ORDER.indexOf(sectionOfTile(a)) - SECTION_ORDER.indexOf(sectionOfTile(b)),
+    const listed = [...owned, ...SPELL_IDS].filter((id) => this.filter.matches(entryOf(id)));
+    // In the order of the sections, each one in the order of the filter.
+    this.shown = SECTION_ORDER.flatMap((section) =>
+      this.filter.sort(
+        listed.filter((id) => sectionOfTile(id) === section),
+        entryOf,
+      ),
     );
     this.empty.hidden = owned.length > 0;
-    for (const section of ["weapons", "outfit", "bag"] as const) {
+    for (const section of ["weapons", "outfit", "consumables", "spells", "bag"] as const) {
       const { title, grid } = this.sections.get(section)!;
-      const any = owned.some((id) => sectionOf(id) === section);
-      title.hidden = !any;
-      grid.hidden = !any;
+      const ids = this.shown.filter((id) => sectionOfTile(id) === section);
+      title.hidden = ids.length === 0;
+      grid.hidden = ids.length === 0;
+      grid.append(...ids.map((id) => this.tiles.get(id)!.root));
     }
     for (const [id, tile] of this.tiles) {
       const index = this.shown.indexOf(id);
@@ -357,6 +395,7 @@ export class InventoryPanel extends Panel {
       tile.key.textContent = String(index + 1);
       this.refreshTile(id, tile);
     }
+    this.showResources(this.balances);
   }
 
   private refreshTile(id: ItemId | SpellId, { root, detail }: Tile): void {
@@ -375,6 +414,8 @@ export class InventoryPanel extends Panel {
       root.classList.toggle("tile--equipped", role >= 0);
       root.disabled = isAway;
       detail.textContent = isAway ? "Au sol" : id === this.held ? "En main" : role >= 0 ? DOLL_LABELS[WEAPON_DOLL_SLOTS[role as WeaponSlot]] : "Dans le sac";
+    } else if (item.kind === "consumable") {
+      detail.textContent = `×${this.counts[id]} · Cliquer pour boire`;
     } else {
       const isHeld = this.held === id;
       root.classList.toggle("tile--equipped", isHeld);
@@ -422,18 +463,25 @@ export class InventoryPanel extends Panel {
     }
   }
 
-  /** The resources owned, from the most common; the section is hidden while there are none. */
+  /**
+   * The resources owned that pass the filters, from the most common (or in the order of the filter); the section is
+   * hidden while there are none. Tells when nothing at all passes the filters.
+   */
   private showResources(balances: Readonly<Record<ResourceId, number>>): void {
-    let any = false;
-    for (const [id, { root, count }] of this.resourceTiles) {
-      const amount = balances[id];
-      root.hidden = amount === 0;
-      count.textContent = `×${amount}`;
-      any ||= amount > 0;
-    }
     const { title, grid } = this.sections.get("resources")!;
-    title.hidden = !any;
-    grid.hidden = !any;
+    const listed = this.filter.sort(
+      RESOURCE_IDS.filter((id) => balances[id] > 0 && this.filter.matches(resourceEntry(id))),
+      resourceEntry,
+    );
+    for (const [id, { root, count }] of this.resourceTiles) {
+      root.hidden = !listed.includes(id);
+      count.textContent = `×${balances[id]}`;
+    }
+    grid.append(...listed.map((id) => this.resourceTiles.get(id)!.root));
+    title.hidden = listed.length === 0;
+    grid.hidden = listed.length === 0;
+    const owned = ITEM_IDS.some((id) => this.counts[id] > 0 || this.held === id);
+    this.noMatch.hidden = !owned || this.shown.length > 0 || listed.length > 0;
   }
 
   /** What the outfit worn adds: health and characteristic points. */
@@ -448,11 +496,21 @@ export class InventoryPanel extends Panel {
   }
 }
 
-const SECTION_ORDER: readonly Section[] = ["weapons", "outfit", "spells", "bag", "resources"];
+const SECTION_ORDER: readonly Section[] = ["weapons", "outfit", "consumables", "spells", "bag", "resources"];
 
 function sectionOf(id: ItemId): Section {
   if (isWeapon(id)) return "weapons";
+  if (isConsumable(id)) return "consumables";
   return isCosmetic(id) ? "outfit" : "bag";
+}
+
+/** A tile as the filters see it: spells have no rarity, and are tied to the characteristic that powers them. */
+function entryOf(id: ItemId | SpellId): Filterable {
+  return isSpell(id) ? { rarity: null, type: "spell", elements: [SPELL_STAT] } : filterableItem(id);
+}
+
+function resourceEntry(id: ResourceId): Filterable {
+  return { rarity: RESOURCES[id].rarity, type: "resource", elements: [] };
 }
 
 function sectionOfTile(id: ItemId | SpellId): Section {

@@ -1412,11 +1412,27 @@ button.tile:hover:not(:disabled) {
   font-weight: 600;
 }
 
+/* The right half of the inventory: the filter bar, then the grid. */
+.inventory__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.inventory__side .bag {
+  flex: 1;
+}
+
 /* Small screens: the silhouette above, the grid below, everything scrolls. */
 @media (max-width: 820px) {
   .panel--wide .inventory {
     grid-template-columns: 1fr;
     overflow-y: auto;
+  }
+
+  .inventory__side {
+    min-height: auto;
   }
 
   .doll {
@@ -1446,7 +1462,7 @@ button.tile:hover:not(:disabled) {
 }
 
 .slot__rarity {
-  color: var(--accent);
+  color: var(--rarity, var(--accent));
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -2503,4 +2519,120 @@ button.tile:hover:not(:disabled) {
   .start__body .preview {
     grid-row: 1;
   }
+}
+
+/* ---------- Filter bar: rarity, type, element and sort, over the lists of the panels ---------- */
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.panel--wide .filter {
+  margin-bottom: 0;
+}
+
+.filter__field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.filter__label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.filter__select {
+  appearance: none;
+  padding: 5px 26px 5px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 9px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eef2ff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right 8px center / 12px,
+    rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter__select:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.filter__select:focus-visible {
+  outline: 2px solid var(--gem);
+  outline-offset: 1px;
+}
+
+.filter__select option {
+  background: #1a2140;
+  color: var(--text);
+}
+
+.filter__reset {
+  all: unset;
+  padding: 5px 10px;
+  border-radius: 9px;
+  color: var(--gem);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter__reset:hover {
+  background: rgba(76, 201, 240, 0.12);
+}
+
+.filter__reset[hidden] {
+  display: none;
+}
+
+/* ---------- Metamorphosis potion: the figurine on the left, the choices on the right ---------- */
+
+.panel--wide .metamorphosis {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(360px, 1.2fr);
+  gap: 22px;
+}
+
+.metamorphosis__stage {
+  display: grid;
+  min-height: 0;
+}
+
+.metamorphosis__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.metamorphosis__form .start__form {
+  flex: 1;
+}
+
+@media (max-width: 820px) {
+  .panel--wide .metamorphosis {
+    grid-template-columns: 1fr;
+    grid-template-rows: 200px 1fr;
+  }
+}
+
+/* In a side sheet, the four lists share two rows. */
+.panel:not(.panel--wide) .filter__field {
+  flex: 1 1 40%;
+}
+
+.panel:not(.panel--wide) .filter__select {
+  width: 100%;
 }

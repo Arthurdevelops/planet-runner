@@ -3,7 +3,7 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import type { SwingMove } from "@/game/combat/moves";
 import type { EnemyAction, EnemyHitCause, EnemyKind, GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, vendorOf, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, vendorOf, VENDORS, type Vendor, type WeaponId } from "@/game/items/catalog";
 import { RESOURCES, type Rarity } from "@/game/items/resources";
 import type { SoundPlayer } from "./SoundEffects";
 import type { SoundId } from "./sounds";
@@ -178,16 +178,20 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("world:changed", ({ arrived }) => {
         if (arrived) this.cue("arrive", null);
       }),
-      events.on("merchant:changed", ({ canTrade }) => {
-        if (canTrade) this.cue("greet", null);
+      // Each merchant speaks with its own voice.
+      events.on("merchant:changed", ({ vendor, canTrade }) => {
+        if (canTrade) this.cue("greet", null, 1, voiceOf(vendor));
       }),
       events.on("panel:changed", ({ panel }) => {
-        if (panel === "merchant") this.cue("talk", null);
+        const vendor = VENDORS.find((id) => id === panel);
+        if (vendor) this.cue("talk", null, 1, voiceOf(vendor));
       }),
       events.on("item:purchased", ({ itemId }) => {
         this.cue("coins", null);
-        if (vendorOf(itemId) === "merchant") this.cue("thanks", null);
+        this.cue("thanks", null, 1, voiceOf(vendorOf(itemId)));
       }),
+      events.on("item:used", () => this.cue("potion", null)),
+      events.on("item:use-failed", () => this.cue("fizzle", null)),
       events.on("gem:collected", () => this.onGem()),
       events.on("resource:collected", ({ resource }) => this.onResource(RESOURCES[resource].rarity)),
       events.on("orb:collected", () => this.cue("orb", null)),
@@ -292,4 +296,9 @@ export class SoundDirector implements Updatable, Disposable {
     this.lastGem = this.time;
     this.cue("gem", null, 1, 2 ** (gemScale[this.gemStreak] / 12));
   }
+}
+
+/** Pitch of a merchant's gibberish. */
+function voiceOf(vendor: Vendor): number {
+  return GAME_CONFIG.merchants[vendor].voice;
 }

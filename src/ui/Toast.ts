@@ -1,7 +1,7 @@
 import type { Disposable } from "@/core/types";
 import { GAME_CONFIG } from "@/config/game.config";
-import type { EnemyKind, GameEventBus, SpellFailure, WorldId } from "@/game/events/GameEvents";
-import { ITEMS, type ItemDefinition } from "@/game/items/catalog";
+import type { ConsumableFailure, EnemyKind, GameEventBus, SpellFailure, WorldId } from "@/game/events/GameEvents";
+import { ITEMS, type ConsumableEffect, type ItemDefinition } from "@/game/items/catalog";
 import { el, keyLabel } from "./dom";
 
 const VISIBLE_MS = 1800;
@@ -26,9 +26,24 @@ const SPELL_FAILURES: Record<SpellFailure, string> = {
   "full-health": "Santé déjà au maximum",
 };
 
+const CONSUMABLE_FAILURES: Record<ConsumableFailure, string> = {
+  "full-health": "Santé déjà au maximum",
+  "full-mana": "Magie déjà au maximum",
+  "nothing-spent": "Aucun point de caractéristique à oublier",
+};
+
+/** What each consumable did. */
+const USES: Record<ConsumableEffect, string> = {
+  heal: "Glou glou… tes blessures se referment",
+  mana: "Glou glou… ta magie revient",
+  respec: `Tout est oublié : tes points sont à répartir de nouveau (${keyLabel(GAME_CONFIG.controls.character)})`,
+  reshape: "Métamorphose réussie !",
+};
+
 /** Purchase message of each kind of item: weapons take a loadout slot, outfits are put on if the slot is free. */
 const PURCHASES: Record<ItemDefinition["kind"], (label: string) => string> = {
   placeable: (label) => `Ajouté à l'inventaire : ${label}`,
+  consumable: (label) => `Ajouté à l'inventaire : ${label}`,
   weapon: (label) => `Nouvelle arme : ${label}`,
   cosmetic: (label) => `Tenue fabriquée : ${label}`,
 };
@@ -60,6 +75,8 @@ export class Toast implements Disposable {
       ),
       events.on("boss:summoned", () => this.show(`${GAME_CONFIG.boss.name} appelle des renforts !`, true)),
       events.on("spell:failed", ({ reason }) => this.show(SPELL_FAILURES[reason], true)),
+      events.on("item:used", ({ itemId }) => this.show(USES[ITEMS[itemId].effect], false, LEVEL_UP_MS)),
+      events.on("item:use-failed", ({ reason }) => this.show(CONSUMABLE_FAILURES[reason], true)),
       events.on("enemy:hit", ({ kind, killed }) => {
         if (killed) this.show(VICTORIES[kind]);
       }),

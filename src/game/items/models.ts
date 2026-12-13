@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GAME_CONFIG } from "@/config/game.config";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
-import type { ItemId } from "./catalog";
+import { ITEMS, type ConsumableId, type ItemId } from "./catalog";
 import { OUTFIT_BUILDERS } from "./outfitModels";
 import { WEAPON_BUILDERS } from "./weaponModels";
 
@@ -10,6 +10,7 @@ import { WEAPON_BUILDERS } from "./weaponModels";
  * Weapons: origin in the middle of the grip, blade along +Y (the bow: limbs along ±Y, belly toward +Z; the crossbow:
  * stock along +Z, prod along ±X).
  * Cosmetic items: in the frame of the character's socket they are worn in (see `outfitModels.ts`).
+ * Consumables (potion bottles): origin in the middle of the bottle, neck along +Y.
  */
 export interface ItemModel {
   readonly object: THREE.Group;
@@ -69,6 +70,10 @@ const BUILDERS: Record<ItemId, () => ItemModel> = {
   campfire: createCampfire,
   tent: createTent,
   chair: createChair,
+  healthPotion: () => createPotion("healthPotion"),
+  manaPotion: () => createPotion("manaPotion"),
+  reshapePotion: () => createPotion("reshapePotion"),
+  respecPotion: () => createPotion("respecPotion"),
   sword: createSword,
   spear: createSpear,
   bow: createBow,
@@ -181,6 +186,22 @@ function createTent(): ItemModel {
   groundSheet.position.set(0, 0.015, 0.1);
 
   object.add(groundSheet, canvas, door, ridge);
+  return { object };
+}
+
+/** A round glass bottle of colored liquid, corked, with a glint of light inside. */
+function createPotion(id: ConsumableId): ItemModel {
+  const object = new THREE.Group();
+  const { color } = ITEMS[id];
+  const glass = createClayMaterial({ color: 0xe8f4ff, roughness: 0.15, clearcoat: 1, transparent: true, opacity: 0.45 });
+  const liquid = createClayMaterial({ color, roughness: 0.3, emissive: color, emissiveIntensity: 0.35, clearcoat: 0.8 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), glass);
+  const inside = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 12, 0, Math.PI * 2, Math.PI * 0.3, Math.PI * 0.7), liquid);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.1, 14), glass);
+  neck.position.y = 0.16;
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.06, 12), createClayMaterial({ color: 0xb07a4f, roughness: 0.9 }));
+  cork.position.y = 0.23;
+  object.add(body, inside, neck, cork);
   return { object };
 }
 

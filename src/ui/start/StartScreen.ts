@@ -2,37 +2,10 @@ import { GAME_CONFIG } from "@/config/game.config";
 import type { Disposable } from "@/core/types";
 import type { PlayedCharacter } from "@/app/Game";
 import type { RosterEntry, SaveRoster } from "@/app/SaveRoster";
-import {
-  BASE_OUTFITS,
-  BODY_TYPES,
-  cleanName,
-  COLOR_FIELDS,
-  DEFAULT_APPEARANCE,
-  FACIAL_HAIR,
-  HAIR_STYLES,
-  lookOf,
-  randomAppearance,
-  type Appearance,
-} from "@/game/character/appearance";
+import { cleanName, DEFAULT_APPEARANCE, lookOf, randomAppearance, type Appearance } from "@/game/character/appearance";
 import { el } from "../dom";
+import { AppearanceForm, button, hex } from "./AppearanceForm";
 import { CharacterPreview } from "./CharacterPreview";
-
-/** The choices of the creation form, in order: a style picked by name, or a color picked in a palette. */
-type Field =
-  | { readonly kind: "style"; readonly key: "body" | "hair" | "facialHair" | "outfit"; readonly label: string; readonly options: Readonly<Record<string, string>> }
-  | { readonly kind: "color"; readonly key: keyof typeof COLOR_FIELDS; readonly label: string };
-
-const FIELDS: readonly Field[] = [
-  { kind: "style", key: "body", label: "Silhouette", options: BODY_TYPES },
-  { kind: "color", key: "skin", label: "Couleur de peau" },
-  { kind: "style", key: "hair", label: "Coiffure", options: HAIR_STYLES },
-  { kind: "color", key: "hairColor", label: "Couleur des cheveux" },
-  { kind: "style", key: "facialHair", label: "Pilosité", options: FACIAL_HAIR },
-  { kind: "color", key: "eyes", label: "Yeux" },
-  { kind: "style", key: "outfit", label: "Habits de base", options: BASE_OUTFITS },
-  { kind: "color", key: "top", label: "Couleur du haut" },
-  { kind: "color", key: "bottom", label: "Couleur du bas" },
-];
 
 const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
@@ -50,10 +23,9 @@ export class StartScreen implements Disposable {
   private readonly list = el("div", "start__list");
   private readonly playButton = el("button", "start__primary", "Jouer");
   private readonly nameInput = el("input", "start__name");
-  private readonly choices = new Map<string, HTMLButtonElement[]>();
+  private readonly form = new AppearanceForm((appearance) => this.preview.show(lookOf(appearance)));
   private entries: RosterEntry[] = [];
   private selected: RosterEntry | null = null;
-  private appearance: Appearance = { ...DEFAULT_APPEARANCE };
   /** The card whose delete button asks for confirmation. */
   private confirming: string | null = null;
 
@@ -81,14 +53,12 @@ export class StartScreen implements Disposable {
     this.nameInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.create();
     });
-    const form = el("div", "start__form");
-    for (const field of FIELDS) form.append(this.createField(field));
-    const random = button("start__secondary", "Aléatoire", () => this.setAppearance(randomAppearance()));
+    const random = button("start__secondary", "Aléatoire", () => this.form.set(randomAppearance()));
     const back = button("start__secondary start__back", "← Retour", () => this.showRoster());
     const create = button("start__primary", "Commencer l'aventure", () => this.create());
     const createActions = el("div", "start__actions");
     createActions.append(back, random, create);
-    this.createView.append(el("h2", "start__heading", "Nouveau personnage"), this.nameInput, form, createActions);
+    this.createView.append(el("h2", "start__heading", "Nouveau personnage"), this.nameInput, this.form.root, createActions);
 
     const panel = el("div", "start__panel");
     panel.append(this.rosterView, this.createView);
@@ -128,7 +98,7 @@ export class StartScreen implements Disposable {
     // The way back only leads somewhere if there is a character to go back to.
     this.createView.querySelector<HTMLElement>(".start__back")!.hidden = this.entries.length === 0;
     this.nameInput.value = "";
-    this.setAppearance({ ...DEFAULT_APPEARANCE });
+    this.form.set({ ...DEFAULT_APPEARANCE });
     this.nameInput.focus();
   }
 
@@ -187,56 +157,8 @@ export class StartScreen implements Disposable {
 
   private create(): void {
     const name = cleanName(this.nameInput.value) || "Aventurier";
-    this.onPlay({ id: this.roster.createId(), profile: { name, appearance: { ...this.appearance } } });
+    this.onPlay({ id: this.roster.createId(), profile: { name, appearance: this.form.appearance } });
   }
-
-  /** One choice of the form: its label, then a button per style or a swatch per color. */
-  private createField(field: Field): HTMLElement {
-    const row = el("div", "start-field");
-    const options = el("div", `start-field__options start-field__options--${field.kind}`);
-    const buttons: HTMLButtonElement[] = [];
-    if (field.kind === "style") {
-      for (const [value, label] of Object.entries(field.options)) {
-        buttons.push(button("start-chip", label, () => this.setAppearance({ ...this.appearance, [field.key]: value })));
-      }
-    } else {
-      GAME_CONFIG.appearance[COLOR_FIELDS[field.key]].forEach((color, index) => {
-        const swatch = button("start-swatch", "", () => this.setAppearance({ ...this.appearance, [field.key]: index }));
-        swatch.style.setProperty("--swatch", hex(color));
-        swatch.setAttribute("aria-label", `${field.label} ${index + 1}`);
-        buttons.push(swatch);
-      });
-    }
-    options.append(...buttons);
-    this.choices.set(field.key, buttons);
-    row.append(el("span", "start-field__label", field.label), options);
-    return row;
-  }
-
-  /** Marks the chosen options and shows the figurine as it now looks. */
-  private setAppearance(appearance: Appearance): void {
-    this.appearance = appearance;
-    for (const field of FIELDS) {
-      const buttons = this.choices.get(field.key)!;
-      const chosen = field.kind === "style" ? Object.keys(field.options).indexOf(appearance[field.key]) : appearance[field.key];
-      buttons.forEach((choice, index) => {
-        choice.classList.toggle("start-chip--chosen", index === chosen);
-        choice.setAttribute("aria-pressed", String(index === chosen));
-      });
-    }
-    this.preview.show(lookOf(appearance));
-  }
-}
-
-function button(className: string, text: string, onClick: () => void): HTMLButtonElement {
-  const element = el("button", className, text);
-  element.type = "button";
-  element.addEventListener("click", onClick);
-  return element;
-}
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, "0")}`;
 }
 
 /** Three dots of a character's colors (skin, hair, top), to tell the cards apart at a glance. */

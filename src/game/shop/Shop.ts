@@ -1,6 +1,6 @@
 import type { Disposable } from "@/core/types";
 import type { GameEventBus } from "../events/GameEvents";
-import { isUnique, ITEMS, vendorOf, type ItemId } from "../items/catalog";
+import { isUnique, ITEMS, vendorOf, type ItemId, type Vendor } from "../items/catalog";
 import type { Cost } from "../items/resources";
 
 export interface Wallet {
@@ -17,10 +17,12 @@ export interface ItemReceiver {
 /**
  * Handles `shop:purchase-requested`: pays the item's cost with the wallet (a price in a currency, or the resources
  * of an outfit item's recipe), delivers to the inventory.
- * Weapons and outfits sell once. Merchant items only sell while the player stands at the merchant (`merchant:changed`).
+ * Weapons and outfits sell once. Every item is sold by a wandering merchant: only while the player stands at that
+ * merchant (`merchant:changed`).
  */
 export class Shop implements Disposable {
-  private canTrade = false;
+  /** The merchants the player stands at. */
+  private readonly trading = new Set<Vendor>();
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -30,13 +32,16 @@ export class Shop implements Disposable {
   ) {
     this.unsubscribers = [
       events.on("shop:purchase-requested", ({ itemId }) => this.buy(itemId)),
-      events.on("merchant:changed", ({ canTrade }) => (this.canTrade = canTrade)),
+      events.on("merchant:changed", ({ vendor, canTrade }) => {
+        if (canTrade) this.trading.add(vendor);
+        else this.trading.delete(vendor);
+      }),
     ];
   }
 
   buy(id: ItemId): boolean {
     const item = ITEMS[id];
-    if (vendorOf(id) === "merchant" && !this.canTrade) return false;
+    if (!this.trading.has(vendorOf(id))) return false;
     if (isUnique(id) && this.inventory.owns(id)) return false;
     if (!this.wallet.trySpend(item.cost)) return false;
     this.inventory.add(id);

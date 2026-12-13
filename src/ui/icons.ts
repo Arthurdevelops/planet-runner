@@ -8,6 +8,12 @@ import type { SpellId } from "@/game/magic/spells";
 const svg = (body: string, fill = "none") =>
   `<svg viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
+/** A round potion bottle, its liquid filled, with a mark of its own (`detail`) on the glass. */
+const potion = (detail: string) =>
+  svg(
+    `<path d="M6.5 15a5.5 5.5 0 0 0 11 0z" fill="currentColor" fill-opacity=".45"/><path d="M10 3.5h4M10.5 3.5v4.2a6 6 0 1 0 3 0V3.5"/>${detail}`,
+  );
+
 export const GEM_ICON = svg(
   `<path d="M12 2.5 19 10l-7 11.5L5 10z" fill="currentColor" fill-opacity=".35"/><path d="M5 10h14M12 2.5 9.5 10l2.5 11.5L14.5 10z"/>`,
 );
@@ -106,6 +112,10 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   chair: svg(
     `<path d="M7.5 3.5h9l-.8 8.5H8.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.5 12h13M7 12l10 8.5M17 12 7 20.5M5.5 12V9.5M18.5 12V9.5"/>`,
   ),
+  healthPotion: potion(`<path d="M12 11.5v3M10.5 13h3"/>`),
+  manaPotion: potion(`<path d="M12 10.5l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z"/>`),
+  reshapePotion: potion(`<path d="M10 13.5c.8-1.6 3.2-1.6 4 0M10.5 11h0M13.5 11h0"/>`),
+  respecPotion: potion(`<path d="M10.2 12a1.9 1.9 0 1 1 1.8 2.3M12 14.3v-1"/>`),
   sword: svg(
     `<path d="M19.5 3.5 20 4l-.5 3.5L10 17l-3-3 9.5-9.5z" fill="currentColor" fill-opacity=".25"/><path d="M5 12l7 7M8.5 15.5 4 20M3.5 19l1.5 1.5"/>`,
   ),
@@ -204,6 +214,10 @@ const ACCENTS: Record<Exclude<ItemId, CosmeticId>, string> = {
   campfire: "#ffb347",
   tent: "#f4845f",
   chair: "#2ec4b6",
+  healthPotion: "#ff6b7f",
+  manaPotion: "#6aa8ff",
+  reshapePotion: "#ff9ccb",
+  respecPotion: "#c98cff",
   sword: "#bfe9ff",
   spear: "#ffe08a",
   bow: "#e0b483",

@@ -9,6 +9,7 @@ import { Overlay } from "@/ui/Overlay";
 import { AmbientMusic } from "@/game/audio/AmbientMusic";
 import { SoundEffects } from "@/game/audio/SoundEffects";
 import type { GameEvents, WorldId } from "@/game/events/GameEvents";
+import { Consumables } from "@/game/consumables/Consumables";
 import { Shop } from "@/game/shop/Shop";
 import { CharacterState } from "@/game/state/CharacterState";
 import { HealthState } from "@/game/state/HealthState";
@@ -16,7 +17,7 @@ import { InventoryState } from "@/game/state/InventoryState";
 import { MagicState } from "@/game/state/MagicState";
 import { WalletState } from "@/game/state/WalletState";
 import { SAVE_VERSION, type SaveData, type WorldSave } from "@/game/save/SaveData";
-import { lookOf, type Profile } from "@/game/character/appearance";
+import { lookOf, type Appearance, type Profile } from "@/game/character/appearance";
 import type { SaveRoster } from "./SaveRoster";
 
 /** The character played: its id in the roster, its name and looks. */
@@ -35,7 +36,9 @@ export interface GameMounts {
 /**
  * Application root: owns the long-lived services shared by every scene, and the planets.
  * It keeps every planet visited (`worlds`) so that going back through a gateway finds it as it was left,
- * and swaps the planet scene when the player goes through one (`travel:requested`).
+ * and swaps the planet scene when the player goes through one (`travel:requested`). It owns the character's
+ * profile too: a metamorphosis potion changes its looks (`appearance:changed`), and the planet is rebuilt around
+ * the new figurine.
  */
 export class Game implements Disposable {
   readonly events = new EventBus<GameEvents>();
@@ -48,6 +51,7 @@ export class Game implements Disposable {
   private readonly magic: MagicState;
   private readonly progression: CharacterState;
   private readonly shop: Shop;
+  private readonly consumables: Consumables;
   private readonly overlay: Overlay;
   private readonly music: AmbientMusic;
   private readonly sounds: SoundEffects;
@@ -61,6 +65,8 @@ export class Game implements Disposable {
   private paused = false;
   /** Every sound of the game (music and effects) is off. */
   private muted = false;
+  /** The character's name and looks (a metamorphosis potion changes the looks). */
+  private profile: Profile;
 
   /**
    * @param character who is played: their saved game is resumed, or a new game starts (and is saved at once)
@@ -73,6 +79,7 @@ export class Game implements Disposable {
     private readonly roster: SaveRoster,
     private readonly onQuit: () => void,
   ) {
+    this.profile = character.profile;
     this.engine = new Engine({ container: mounts.viewport, ...GAME_CONFIG.engine });
     this.pointer = new PointerInput(this.engine.canvas);
     this.keyboard = new KeyboardInput();
@@ -82,6 +89,9 @@ export class Game implements Disposable {
     this.magic = new MagicState(this.events);
     this.progression = new CharacterState(this.events);
     this.shop = new Shop(this.events, this.wallet, this.inventory);
+    this.consumables = new Consumables(this.events, this.inventory, this.health, this.magic, this.progression, {
+      reshape: (appearance) => this.reshape(appearance),
+    });
     this.overlay = new Overlay(mounts.ui, this.events, this.keyboard, this.engine);
     this.music = new AmbientMusic(this.events);
     this.sounds = new SoundEffects(this.events);
@@ -110,6 +120,7 @@ export class Game implements Disposable {
     // States first: the scene's systems read the held item when they are built.
     if (saved) this.restore(saved);
     else this.progression.publish();
+    this.events.emit("appearance:changed", { appearance: this.profile.appearance });
     this.enter(saved?.world ?? this.world, null);
     this.engine.start();
     // A new character joins the roster right away.
@@ -125,6 +136,7 @@ export class Game implements Disposable {
     this.engine.dispose();
     this.overlay.dispose();
     this.shop.dispose();
+    this.consumables.dispose();
     this.inventory.dispose();
     this.health.dispose();
     this.magic.dispose();
@@ -169,7 +181,7 @@ export class Game implements Disposable {
       saved: this.worlds[world] ?? null,
       arrival,
       progress: this.progression,
-      look: lookOf(this.character.profile.appearance),
+      look: lookOf(this.profile.appearance),
     });
     this.engine.setScene(this.scene);
     this.events.emit("world:changed", { world, arrived: arrival !== null });
@@ -190,11 +202,26 @@ export class Game implements Disposable {
     });
   }
 
+  /**
+   * New looks: the figurine is rebuilt with the whole planet, as it was left (enemies, gems and loot respawn),
+   * once the current frame is over; then the game is saved.
+   */
+  private reshape(appearance: Appearance): void {
+    this.profile = { ...this.profile, appearance };
+    this.events.emit("appearance:changed", { appearance });
+    queueMicrotask(() => {
+      if (!this.scene) return;
+      this.worlds[this.world] = this.scene.snapshot();
+      this.enter(this.world, null);
+      this.save();
+    });
+  }
+
   private save(): void {
     if (!this.scene) return;
     const saved = this.roster.save(this.character.id, {
       version: SAVE_VERSION,
-      profile: this.character.profile,
+      profile: this.profile,
       savedAt: Date.now(),
       wallet: this.wallet.snapshot(),
       inventory: this.inventory.snapshot(),

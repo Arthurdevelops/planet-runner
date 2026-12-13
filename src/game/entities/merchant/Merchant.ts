@@ -4,6 +4,7 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, pushOutOfCircle, pushOutOfCircles, turnTowards, walkOnSphere, type Circle } from "@/math/sphere";
 import { CharacterRig } from "@/game/entities/player/CharacterRig";
 import type { GameEventBus } from "@/game/events/GameEvents";
+import type { Vendor } from "@/game/items/catalog";
 import { createItemModel } from "@/game/items/models";
 import { createClayMaterial } from "@/game/rendering/clayMaterial";
 
@@ -21,7 +22,8 @@ export interface MerchantTerrain {
   readonly obstacles: readonly Circle[];
 }
 
-type MerchantConfig = typeof GAME_CONFIG.merchant;
+/** How a merchant looks: its clothes, hat, backpack and the item in hand. */
+type MerchantLook = (typeof GAME_CONFIG.merchants)[Vendor];
 
 /** Share of the run cycle played while strolling: a calm walk, not a sprint. */
 const WALK_INTENSITY = 0.45;
@@ -29,10 +31,11 @@ const WALK_INTENSITY = 0.45;
 const SIGN_HEIGHT = 2.6;
 
 /**
- * Wandering weapon merchant: a clay figurine with a hat, a backpack full of spears and a spear in hand.
+ * A wandering merchant (`vendor`): a clay figurine with a hat and a backpack. The weapon merchant carries spare
+ * spears and a spear in hand; the provisions merchant, potion bottles and a potion in hand.
  * It strolls around the planet, stops and turns toward the customer when they come close,
- * and emits `merchant:changed` when trading becomes possible or not (the UI opens the stall,
- * the Shop accepts weapon purchases only then).
+ * and emits `merchant:changed` when trading becomes possible or not (the UI opens its stall,
+ * the Shop accepts its items' purchases only then).
  */
 export class Merchant implements Updatable, Disposable {
   readonly object = new THREE.Group();
@@ -61,19 +64,22 @@ export class Merchant implements Updatable, Disposable {
     private readonly terrain: MerchantTerrain,
     private readonly customer: Customer,
     private readonly events: GameEventBus,
+    readonly vendor: Vendor,
     private readonly config = GAME_CONFIG.merchant,
+    look: MerchantLook = GAME_CONFIG.merchants[vendor],
   ) {
-    this.rig = new CharacterRig(config);
-    for (const accessory of createAccessories(config)) this.rig.attach(accessory);
-    this.rig.wield(createItemModel("spear").object);
-    this.sign = createSign(config.signColor);
+    this.rig = new CharacterRig(look);
+    for (const accessory of createAccessories(look)) this.rig.attach(accessory);
+    this.rig.wield(createItemModel(look.wields).object);
+    this.sign = createSign(look.signColor);
     this.sign.position.y = SIGN_HEIGHT;
     this.object.add(this.rig.root, this.sign);
 
-    // Starts a short walk away from the customer, so they meet early.
+    // Starts a short walk away from the customer, so they meet early; each merchant on its own side.
     const home = this.up.copy(customer.position).normalize();
-    const axis = projectOnTangent(new THREE.Vector3().randomDirection(), home).normalize();
-    this.position.copy(home).applyAxisAngle(axis, config.spawnAngle).setLength(terrain.radius);
+    const reference = Math.abs(home.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const axis = projectOnTangent(reference, home).normalize().applyAxisAngle(home, look.spawnHeading);
+    this.position.copy(home).applyAxisAngle(axis, look.spawnAngle).setLength(terrain.radius);
     this.up.copy(this.position).normalize();
     projectOnTangent(this.forward.randomDirection(), this.up).normalize();
     this.sync();
@@ -128,7 +134,7 @@ export class Merchant implements Updatable, Disposable {
   private setCanTrade(canTrade: boolean): void {
     if (canTrade === this.canTrade) return;
     this.canTrade = canTrade;
-    this.events.emit("merchant:changed", { canTrade });
+    this.events.emit("merchant:changed", { vendor: this.vendor, canTrade });
   }
 
   private pickWanderLeg(): void {
@@ -147,8 +153,11 @@ export class Merchant implements Updatable, Disposable {
   }
 }
 
-/** Wide-brimmed hat and a backpack with spare spears sticking out, in the figurine's body frame (+Z front). */
-function createAccessories(config: MerchantConfig): THREE.Object3D[] {
+/**
+ * Wide-brimmed hat and a backpack with spare spears (or potion bottles) sticking out, in the figurine's body frame
+ * (+Z front).
+ */
+function createAccessories(config: MerchantLook): THREE.Object3D[] {
   const hatMaterial = createClayMaterial({ color: config.hatColor });
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.04, 28), hatMaterial);
   brim.position.y = 1.88;
@@ -166,6 +175,18 @@ function createAccessories(config: MerchantConfig): THREE.Object3D[] {
   );
   pack.position.set(0, 1.1, -0.38);
 
+  const spare = config.pack === "spears" ? createSpareSpears() : createSpareBottles();
+  const accessories = [brim, crown, band, pack, spare];
+  for (const accessory of accessories) {
+    accessory.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) child.castShadow = true;
+    });
+  }
+  return accessories;
+}
+
+/** Two spare spears sticking out of the backpack. */
+function createSpareSpears(): THREE.Group {
   const spare = new THREE.Group();
   const wood = createClayMaterial({ color: GAME_CONFIG.spear.shaftColor, roughness: 0.9 });
   const metal = createClayMaterial({ color: GAME_CONFIG.spear.headColor, roughness: 0.3, metalness: 0.5, clearcoat: 1 });
@@ -178,14 +199,25 @@ function createAccessories(config: MerchantConfig): THREE.Object3D[] {
     shaft.rotation.set(-0.25, 0, side * 0.18);
     spare.add(shaft);
   }
+  return spare;
+}
 
-  const accessories = [brim, crown, band, pack, spare];
-  for (const accessory of accessories) {
-    accessory.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) child.castShadow = true;
-    });
+/** Three potion bottles peeking out of the top of the backpack. */
+function createSpareBottles(): THREE.Group {
+  const spare = new THREE.Group();
+  const placements = [
+    { id: "healthPotion", x: -0.12, tilt: 0.3 },
+    { id: "manaPotion", x: 0.02, tilt: -0.05 },
+    { id: "respecPotion", x: 0.14, tilt: -0.35 },
+  ] as const;
+  for (const { id, x, tilt } of placements) {
+    const bottle = createItemModel(id).object;
+    bottle.scale.setScalar(0.8);
+    bottle.position.set(x, 1.4, -0.42);
+    bottle.rotation.set(-0.2, 0, tilt);
+    spare.add(bottle);
   }
-  return accessories;
+  return spare;
 }
 
 /** Golden coin spinning above the head, so the merchant can be spotted from afar. */

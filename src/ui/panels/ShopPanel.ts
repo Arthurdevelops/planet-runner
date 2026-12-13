@@ -5,6 +5,7 @@ import {
   costEntries,
   CURRENCIES,
   isCurrency,
+  RARITY_COLORS,
   RARITY_LABELS,
   RESOURCES,
   zeroBalances,
@@ -17,7 +18,6 @@ import {
   ITEM_IDS,
   ITEMS,
   VENDOR_ITEMS,
-  type ItemCategory,
   type ItemId,
   type Vendor,
 } from "@/game/items/catalog";
@@ -25,14 +25,21 @@ import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
 import { ITEM_ACCENTS, ITEM_ICONS, STAT_ACCENTS, WALLET_COLORS, WALLET_ICONS } from "../icons";
 import { itemBonus, STAT_LABELS, weaponElement } from "../statTexts";
+import { filterableItem, ItemFilter, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
 export interface ShopPanelOptions {
-  /** Whose items are listed: the shop's basic necessities or the merchant's weapons and outfits. */
+  /** Whose items are listed: the provisions merchant's or the weapon merchant's. */
   vendor: Vendor;
   title: string;
   /** Key that toggles the panel, shown next to the title. */
   shortcut: string;
+}
+
+interface Slot {
+  readonly root: HTMLButtonElement;
+  /** The number key that buys it, while it is among the first nine listed. */
+  readonly key: HTMLElement;
 }
 
 /** One entry of an item's cost: a price, or a resource of a recipe shown as "owned/needed". */
@@ -44,16 +51,22 @@ interface CostChip {
 }
 
 /**
- * Lists a vendor's items, grouped by category when there are several (weapons, hats, armors, capes);
- * a click (or its number key, for the first nine) sends `shop:purchase-requested`. Each price is shown in its
- * currency, and the header shows the balance of every currency the vendor takes. Outfit items wear their rarity's
- * color and list the resources of their recipe, each as "owned/needed".
+ * Lists a vendor's items, grouped by category when there are several (objects, consumables, weapons, hats, armors,
+ * capes); a filter bar narrows them by rarity, type and element, and groups them along one of them instead.
+ * A click (or its number key, for the first nine listed) sends `shop:purchase-requested`. Each price is shown in its
+ * currency, and the header shows the balance of every currency the vendor takes. Every item shows its rarity;
+ * outfit items wear its color and list the resources of their recipe, each as "owned/needed".
  * Owned weapons and outfits, even lying in the world, are sold out.
  */
 export class ShopPanel extends Panel {
   private readonly items: readonly ItemId[];
   private readonly currencies: readonly Currency[];
-  private readonly slots = new Map<ItemId, HTMLButtonElement>();
+  private readonly types: readonly FilterType[];
+  private readonly filter: ItemFilter;
+  private readonly empty = el("p", "panel__empty", "Aucun objet ne correspond à ces filtres.");
+  /** The items listed, in order: the number keys buy the first nine. */
+  private shown: ItemId[] = [];
+  private readonly slots = new Map<ItemId, Slot>();
   private readonly chips = new Map<ItemId, CostChip[]>();
   private balances: Balances = zeroBalances();
   private counts = zeroCounts();
@@ -72,25 +85,24 @@ export class ShopPanel extends Panel {
     this.items = VENDOR_ITEMS[vendor];
     this.currencies = CURRENCIES.filter((currency) => this.items.some((id) => (ITEMS[id].cost[currency] ?? 0) > 0));
     this.footer.append("Les achats rejoignent l'inventaire", keycap(controls.inventory));
+    const categories = [...new Set(this.items.map(categoryOf))];
+    this.types = categories.map((category) => ({ value: category, label: CATEGORY_LABELS[category] }));
+    this.filter = new ItemFilter(this.types, () => this.render());
+    this.root.insertBefore(this.filter.root, this.list);
 
-    const grouped = new Set(this.items.map(categoryOf)).size > 1;
-    let category: ItemCategory | null = null;
-    this.items.forEach((id, index) => {
+    for (const id of this.items) {
       const { label, description, cost } = ITEMS[id];
-      if (grouped && categoryOf(id) !== category) {
-        category = categoryOf(id);
-        this.list.append(el("h3", "panel__section", CATEGORY_LABELS[category]));
-      }
       const slot = el("button", "slot");
       slot.type = "button";
       slot.style.setProperty("--accent", ITEM_ACCENTS[id]);
 
       const body = el("span", "slot__body");
-      body.append(el("span", "slot__name", label), el("span", "slot__desc", description));
       const item = ITEMS[id];
+      const rarity = el("span", "slot__rarity", RARITY_LABELS[item.rarity]);
+      rarity.style.setProperty("--rarity", RARITY_COLORS[item.rarity]);
+      body.append(rarity, el("span", "slot__name", label), el("span", "slot__desc", description));
       if (item.kind === "cosmetic") {
         slot.classList.add("slot--rarity");
-        body.prepend(el("span", "slot__rarity", RARITY_LABELS[item.rarity]));
         body.append(el("span", "slot__desc slot__bonus", itemBonus(item)));
       }
       const chips = costEntries(cost).map(([entry, amount]) => createChip(entry, amount));
@@ -98,8 +110,8 @@ export class ShopPanel extends Panel {
       const costs = el("span", "slot__cost");
       costs.append(...chips.map((chip) => chip.root));
       const side = el("span", "slot__side");
-      side.append(costs, el("span", "slot__owned", "Possédé"));
-      if (index < DIGIT_KEYS) side.append(keycap(`Digit${index + 1}`));
+      const key = keycap("Digit1");
+      side.append(costs, el("span", "slot__owned", "Possédé"), key);
 
       const iconBox = icon(ITEM_ICONS[id], "slot__icon");
       markElement(iconBox, id);
@@ -112,10 +124,10 @@ export class ShopPanel extends Panel {
       }
       slot.append(iconBox, body, side);
       slot.addEventListener("click", () => this.buy(id));
-      this.list.append(slot);
-      this.slots.set(id, slot);
-    });
+      this.slots.set(id, { root: slot, key });
+    }
 
+    this.render();
     this.refresh();
     this.unsubscribers = [
       events.on("wallet:changed", (balances) => {
@@ -133,7 +145,7 @@ export class ShopPanel extends Panel {
   }
 
   activate(index: number): void {
-    const id = this.items[index];
+    const id = this.shown[index];
     if (id) this.buy(id);
   }
 
@@ -158,6 +170,29 @@ export class ShopPanel extends Panel {
     return isUnique(id) && (this.counts[id] > 0 || this.held === id || this.away[id] > 0);
   }
 
+  /** Lists the items that pass the filters, in the chosen order, under a heading per group when there are several. */
+  private render(): void {
+    this.shown = this.filter.sort(
+      this.items.filter((id) => this.filter.matches(filterableItem(id))),
+      filterableItem,
+    );
+    const groups = new Set(this.shown.map((id) => this.filter.groupOf(filterableItem(id))));
+    const children: HTMLElement[] = [];
+    let group: string | null = null;
+    this.shown.forEach((id, index) => {
+      const heading = this.filter.groupOf(filterableItem(id));
+      if (groups.size > 1 && heading !== group) {
+        group = heading;
+        children.push(el("h3", "panel__section", heading));
+      }
+      const { root, key } = this.slots.get(id)!;
+      key.hidden = index >= DIGIT_KEYS;
+      key.textContent = String(index + 1);
+      children.push(root);
+    });
+    this.list.replaceChildren(...(children.length ? children : [this.empty]));
+  }
+
   private refresh(): void {
     this.headerExtra.replaceChildren(
       ...this.currencies.map((currency: Currency) => {
@@ -167,7 +202,7 @@ export class ShopPanel extends Panel {
         return balance;
       }),
     );
-    for (const [id, slot] of this.slots) {
+    for (const [id, { root: slot }] of this.slots) {
       const missing = this.missing(id);
       const soldOut = this.isSoldOut(id);
       slot.disabled = soldOut || missing.length > 0;
@@ -184,7 +219,7 @@ export class ShopPanel extends Panel {
   }
 
   private flash(id: ItemId): void {
-    const slot = this.slots.get(id);
+    const slot = this.slots.get(id)?.root;
     if (!slot) return;
     slot.classList.remove("slot--flash");
     void slot.offsetWidth; // restart the CSS animation

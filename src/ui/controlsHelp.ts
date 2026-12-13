@@ -13,8 +13,7 @@ const CONTROL_LABELS: Readonly<Record<ControlId, string>> = {
   place: "Poser l'objet porté",
   stow: "Ranger l'objet porté",
   sleep: "Dormir près d'une tente",
-  trade: "Commercer avec le marchand d'armes, à côté de lui",
-  shop: "Boutique",
+  trade: "Commercer avec le marchand à côté de soi (armes ou provisions)",
   inventory: "Inventaire",
   character: "Personnage : niveau et caractéristiques",
   view: "Changer de vue",
@@ -53,7 +52,6 @@ const GROUPS: readonly { title: string; rows: readonly HelpRow[] }[] = [
   {
     title: "Menus et affichage",
     rows: [
-      { control: "shop" },
       { control: "inventory" },
       { control: "character" },
       { digits: true, label: "Choisir une ligne du panneau ouvert" },

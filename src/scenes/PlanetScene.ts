@@ -24,6 +24,7 @@ import type { CombatPower, Fortune } from "@/game/character/stats";
 import { Merchant } from "@/game/entities/merchant/Merchant";
 import { Player } from "@/game/entities/player/Player";
 import type { GameEventBus, WorldId } from "@/game/events/GameEvents";
+import type { Vendor } from "@/game/items/catalog";
 import { createAmbientOcclusion } from "@/game/rendering/ambientOcclusion";
 import type { WorldSave } from "@/game/save/SaveData";
 import { Gear, type GearStore } from "@/game/systems/Gear";
@@ -64,7 +65,7 @@ export interface PlanetSceneDeps {
 }
 
 /**
- * Composition root of a planet level: builds the world `world` (its look, enemies, merchant, gateways and arena),
+ * Composition root of a planet level: builds the world `world` (its look, enemies, merchants, gateways and arena),
  * wires dependencies, orders updates.
  */
 export class PlanetScene implements GameScene {
@@ -113,8 +114,8 @@ export class PlanetScene implements GameScene {
     const magicEffects = new MagicEffects();
     const fireballs = new Fireballs(horde, planet, magicEffects, followCamera, events);
     const spellcasting = new Spellcasting(player, magic, health, fireballs, magicEffects, inventory, power, keyboard, pointer, events);
-    // Only on the planets where the weapon merchant roams.
-    const merchant = world.merchant ? new Merchant(planet, player, events) : null;
+    // Only on the planets where merchants roam.
+    const merchants = (world.merchants as readonly Vendor[]).map((vendor) => new Merchant(planet, player, events, vendor));
     const sleep = new Sleep(player, keyboard, events);
     const gems = new GemField(planet.radius, player, events, world.gems);
     const loot = new LootDrops(planet.radius, player, events);
@@ -148,7 +149,7 @@ export class PlanetScene implements GameScene {
       lighting.group,
       createStarfield(world.starColor),
     );
-    if (merchant) this.scene.add(merchant.object);
+    for (const merchant of merchants) this.scene.add(merchant.object);
     if (arena) this.scene.add(arena.object);
 
     this.systems = [
@@ -165,7 +166,7 @@ export class PlanetScene implements GameScene {
       spellcasting,
       fireballs,
       horde,
-      ...(merchant ? [merchant] : []),
+      ...merchants,
       sleep,
       followCamera,
       gems,
@@ -188,7 +189,7 @@ export class PlanetScene implements GameScene {
       bow,
       chakram,
       spellcasting,
-      ...(merchant ? [merchant] : []),
+      ...merchants,
       combatEffects,
       horde,
       ...(arena ? [arena] : []),

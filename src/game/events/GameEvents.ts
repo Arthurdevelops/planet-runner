@@ -3,15 +3,16 @@ import type { GAME_CONFIG } from "@/config/game.config";
 import type { EventBus } from "@/core/EventBus";
 import type { StatId, Stats } from "../character/stats";
 import type { SwingMove } from "../combat/moves";
-import type { CosmeticId, ItemId, Loadout, Outfit, WeaponId, WeaponSlot } from "../items/catalog";
+import type { Appearance } from "../character/appearance";
+import type { ConsumableId, CosmeticId, ItemId, Loadout, Outfit, Vendor, WeaponId, WeaponSlot } from "../items/catalog";
 import type { Cost, ResourceId, WalletEntry } from "../items/resources";
 import type { SpellId } from "../magic/spells";
 
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
 export type SleepReason = "tent" | "faint";
 
-/** Side panels of the UI, one open at a time. */
-export type PanelId = "shop" | "merchant" | "inventory" | "character";
+/** Side panels of the UI, one open at a time: a merchant's stall, the inventory, the character, the new looks. */
+export type PanelId = Vendor | "inventory" | "character" | "appearance";
 
 /** The planets of the universe, linked by gateways. */
 export type WorldId = keyof typeof GAME_CONFIG.worlds;
@@ -32,11 +33,13 @@ export type EnemyHitCause = "strike" | "pierce" | "blast";
 /** What a weapon left on a surviving enemy: stunned (rune hammer) or chilled (frost blade). */
 export type EnemyStatus = "stunned" | "chilled";
 
-/** The currencies of the wallet: gems (shop) and the monster orbs every slain enemy drops. Resources are counted too. */
+/** The currencies of the wallet: gems (spent at the merchants) and the monster orbs every slain enemy drops. Resources are counted too. */
 export type Currency = "gems" | "orbs";
 
 /** Why a spell could not be cast: not enough mana, or nothing to heal. */
 export type SpellFailure = "mana" | "full-health";
+/** Why a consumable was not used: nothing to heal, a full mana pool, no characteristic point spent. */
+export type ConsumableFailure = "full-health" | "full-mana" | "nothing-spent";
 /** Balance of every currency and resource. */
 export type Balances = Readonly<Record<WalletEntry, number>>;
 
@@ -73,8 +76,20 @@ export type GameEvents = {
   /** The UI asks to put on a cosmetic item, or to take it off when it is already worn. */
   "outfit:wear-requested": { itemId: CosmeticId };
   "outfit:changed": { outfit: Outfit };
-  /** Whether the player stands close enough to the weapon merchant to trade; emitted only when it changes. */
-  "merchant:changed": { canTrade: boolean };
+  /** Whether the player stands close enough to the merchant `vendor` to trade; emitted only when it changes. */
+  "merchant:changed": { vendor: Vendor; canTrade: boolean };
+  /** The UI asks to use up a consumable of the inventory. */
+  "item:use-requested": { itemId: ConsumableId };
+  /** A consumable was used up (its effect applied). */
+  "item:used": { itemId: ConsumableId };
+  /** A consumable was not used: it would do nothing. */
+  "item:use-failed": { itemId: ConsumableId; reason: ConsumableFailure };
+  /** A metamorphosis potion was uncorked: the UI shows the looks to choose; the potion is used up on confirmation. */
+  "appearance:edit-started": Record<string, never>;
+  /** The UI asks for new looks (a metamorphosis potion is used up). */
+  "appearance:change-requested": { appearance: Appearance };
+  /** The character now looks like `appearance`. */
+  "appearance:changed": { appearance: Appearance };
   /** Whether the carried item fits at its preview spot; emitted only when it changes. */
   "placement:changed": { canPlace: boolean };
   "placement:blocked": { itemId: ItemId };
