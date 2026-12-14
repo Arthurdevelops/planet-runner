@@ -644,13 +644,27 @@ export const GAME_CONFIG = {
    * `beam`: height of the column of light standing over a drop of that rarity once it lies on the ground (0: none).
    * An outfit item of a rarity needs at least one resource of that rarity. Legendary items are weapons only: no
    * resource is legendary yet.
+   * A weapon of a rarity hits `weaponPower` times harder, and its element's effect (`elements`) has `effect` times its
+   * strength (0: none). A legendary weapon also has an effect of its own (`items.*.melee`, `volley`, `recall`, `bounces`).
    */
   rarities: {
-    common: { color: 0xb4b4b4, beam: 0 },
-    uncommon: { color: 0x5bbf3c, beam: 1.3 },
-    rare: { color: 0x3c9cf0, beam: 2.2 },
-    epic: { color: 0xb44ff0, beam: 3.4 },
-    legendary: { color: 0xff8c1a, beam: 4.6 },
+    common: { color: 0xb4b4b4, beam: 0, weaponPower: 1, effect: 0 },
+    uncommon: { color: 0x5bbf3c, beam: 1.3, weaponPower: 1.05, effect: 0.5 },
+    rare: { color: 0x3c9cf0, beam: 2.2, weaponPower: 1.1, effect: 1 },
+    epic: { color: 0xb44ff0, beam: 3.4, weaponPower: 1.2, effect: 1.5 },
+    legendary: { color: 0xff8c1a, beam: 4.6, weaponPower: 1.5, effect: 2 },
+  },
+  /**
+   * What a weapon's element does to the enemies it hits, at strength 1 (a rare weapon; see `rarities.*.effect`).
+   * Earth: a chance (`chance` × strength) to daze the enemy for `duration` seconds. Agility: the wound bleeds, dealing
+   * `share` × strength of the hit's damage again over `duration` seconds. Luck: a chance (`chance` × strength) of a
+   * critical hit, `multiplier` times the damage. Intelligence: `mana` × strength of mana regained per enemy hit.
+   */
+  elements: {
+    earth: { chance: 0.12, duration: 0.9 },
+    agility: { share: 0.3, duration: 3 },
+    luck: { chance: 0.12, multiplier: 2 },
+    intelligence: { mana: 1.5 },
   },
   /**
    * Resources dropped by slain enemies (`enemies.*.loot` and `enemies.*.drops`), spent at the weapon merchant
@@ -734,7 +748,7 @@ export const GAME_CONFIG = {
     speed: [14, 26] as const, // horizontal speed, world units per second (~17 units of range at min, ~35 at max)
     lift: [0.8, 1.1] as const, // initial upward speed
     gravity: 3,
-    damage: [1, 3] as const,
+    damage: [1.2, 4] as const,
     hitRadius: 0.35, // half-width of the arrow's path that hits enemies
     pierces: 1, // stops in the first enemy hit
     shakePerHit: 0.15,
@@ -782,11 +796,11 @@ export const GAME_CONFIG = {
   melee: {
     sword: { combo: [["slash"], ["backslash"], ["overhead", "spin"]], damage: 1, reach: 0, speed: 1, trail: null },
     /** Heavy, slow, wide swings: every blow sweeps all around. */
-    battleAxe: { combo: [["spin"], ["spin"], ["overhead"]], damage: 1.5, reach: 0.3, speed: 0.75, trail: 0xff8a5c },
+    battleAxe: { combo: [["spin"], ["spin"], ["overhead"]], damage: 1.25, reach: 0.3, speed: 0.75, trail: 0xff8a5c },
     /** Its overhead blow shakes the ground: the runes burst out in a stunning shockwave. */
     runeHammer: {
       combo: [["slash"], ["overhead"]],
-      damage: 1.5,
+      damage: 1.3,
       reach: 0.1,
       speed: 0.8,
       trail: 0x6ff3ff,
@@ -804,7 +818,7 @@ export const GAME_CONFIG = {
     /** One in each hand: a flurry of quick, light cuts. */
     twinDaggers: {
       combo: [["slash"], ["backslash"], ["slash"], ["backslash"], ["spin"]],
-      damage: 0.8,
+      damage: 0.7,
       reach: -0.35,
       speed: 1.7,
       trail: 0xc7a6ff,
@@ -1203,7 +1217,11 @@ export const GAME_CONFIG = {
    * "weapon" items are sold by the weapon merchant, wielded in the right hand and owned only once. Each one is of a
    * `type` (see `weaponTypes`: its model and moves) and has its element, the characteristic that powers it (`stat`).
    * Several weapons share a type with other elements: they are told apart by their `tint`, which recolors the
-   * type's model (a legendary one also glows), and may hit `power` times harder (1 by default).
+   * type's model (a legendary one also glows). Its rarity sets how hard it hits and how strong its element's effect is
+   * (see `rarities`). A legendary weapon has an effect of its
+   * own: `melee` overrides parts of its type's profile (see `melee`), `volley` shoots several arrows fanned out
+   * `spread` radians apart, `recall` brings a thrown weapon back to the hand that many seconds after it lands,
+   * `bounces` sends a chakram on from an enemy hit to the nearest other one within `bounceRange`, that many times.
    * "cosmetic" items are sold by the weapon merchant too, owned only once and worn in their `slot`: while worn,
    * each one adds `health` to the maximum health and its `stats` to the characteristics (see `progression`), and
    * the boots (`slot: "feet"`) their `perks` (see `perks`).
@@ -1238,11 +1256,44 @@ export const GAME_CONFIG = {
     stormAxe: { kind: "weapon", type: "battleAxe", stat: "agility", rarity: "epic", price: 18, currency: "orbs", tint: 0x8fd8ff },
     runeCrossbow: { kind: "weapon", type: "crossbow", stat: "intelligence", rarity: "epic", price: 18, currency: "orbs", tint: 0xff8a5c },
     // Legendary: they glow and hit harder.
-    titanSword: { kind: "weapon", type: "sword", stat: "earth", rarity: "legendary", price: 40, currency: "orbs", tint: 0xffb347, power: 1.5 },
-    dawnBow: { kind: "weapon", type: "bow", stat: "agility", rarity: "legendary", price: 40, currency: "orbs", tint: 0xffd166, power: 1.5 },
-    fortuneSpear: { kind: "weapon", type: "spear", stat: "luck", rarity: "legendary", price: 40, currency: "orbs", tint: 0x5fd0ff, power: 1.5 },
-    astralChakram: { kind: "weapon", type: "chakram", stat: "intelligence", rarity: "legendary", price: 45, currency: "orbs", tint: 0xb48cff, power: 1.5 },
-    archmageStaff: { kind: "weapon", type: "mageStaff", stat: "intelligence", rarity: "legendary", price: 45, currency: "orbs", tint: 0xff5fd2, power: 1.5 },
+    /** Its overhead blow, the last of its combo, sends a shockwave. */
+    titanSword: {
+      kind: "weapon",
+      type: "sword",
+      stat: "earth",
+      rarity: "legendary",
+      price: 40,
+      currency: "orbs",
+      tint: 0xffb347,
+      melee: { slam: { radius: 3, damage: 2, stun: 1.2, color: 0xffb347 } },
+    },
+    /** Three arrows at once, fanned out. */
+    dawnBow: { kind: "weapon", type: "bow", stat: "agility", rarity: "legendary", price: 40, currency: "orbs", tint: 0xffd166, volley: { arrows: 3, spread: 0.2 } },
+    /** Comes back to the hand by itself. */
+    fortuneSpear: { kind: "weapon", type: "spear", stat: "luck", rarity: "legendary", price: 40, currency: "orbs", tint: 0x5fd0ff, recall: 0.6 },
+    /** Bounces from enemy to enemy before coming back. */
+    astralChakram: {
+      kind: "weapon",
+      type: "chakram",
+      stat: "intelligence",
+      rarity: "legendary",
+      price: 45,
+      currency: "orbs",
+      tint: 0xb48cff,
+      bounces: 3,
+      bounceRange: 8,
+    },
+    /** A stronger focus; every third spell leaves no cooldown behind. */
+    archmageStaff: {
+      kind: "weapon",
+      type: "mageStaff",
+      stat: "intelligence",
+      rarity: "legendary",
+      price: 45,
+      currency: "orbs",
+      tint: 0xff5fd2,
+      melee: { focus: { cost: 0.5, power: 1.6, echo: 3 } },
+    },
     // Outfit items: crafted from the resources dropped by enemies (`recipe`), by slot then rarity.
     beanie: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { goblinEar: 3, wolfPelt: 2 }, health: 5, stats: { luck: 4 } },
     wolfHood: { kind: "cosmetic", slot: "head", rarity: "common", recipe: { wolfPelt: 6 }, health: 5, stats: { agility: 4 } },

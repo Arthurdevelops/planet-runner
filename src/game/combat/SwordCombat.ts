@@ -6,9 +6,10 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, typeWithAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
-import { MELEE, type MeleeProfile } from "./melee";
+import { weaponEffects } from "./elements";
+import { meleeProfile, type MeleeProfile } from "./melee";
 import { comboMove, SWING_PHASES, type Blast, type HitEffects, type Strike, type SwingMove } from "./moves";
 
 /** Character able to wield a sword. */
@@ -147,8 +148,8 @@ export class SwordCombat implements Updatable, Disposable {
     this.queued = false;
     this.step = 0;
     if (!id) return;
-    const profile = (this.profile = MELEE[typeWithAttack(id, "swing")!]);
-    this.effects = profile.chill ? { chill: profile.chill } : NO_EFFECTS;
+    const profile = (this.profile = meleeProfile(id)!);
+    this.effects = weaponEffects(id);
     this.slamEffects = profile.slam ? { stun: profile.slam.stun } : NO_EFFECTS;
     this.weapon = createItemModel(id);
     this.fighter.wield(this.weapon.object, this.weapon.offhand);

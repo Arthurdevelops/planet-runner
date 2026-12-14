@@ -28,10 +28,10 @@ export type EnemyKind = keyof typeof GAME_CONFIG.enemies;
 export type EnemyAction = "alert" | "windup" | "attack" | "call";
 
 /** What hurt an enemy: a sword sweep, a thrown weapon or an arrow passing through, or a fireball's burst. */
-export type EnemyHitCause = "strike" | "pierce" | "blast";
+export type EnemyHitCause = "strike" | "pierce" | "blast" | "bleed";
 
-/** What a weapon left on a surviving enemy: stunned (rune hammer) or chilled (frost blade). */
-export type EnemyStatus = "stunned" | "chilled";
+/** What a weapon left on a surviving enemy: stunned (rune hammer, earth), chilled (frost blade) or bleeding (agility). */
+export type EnemyStatus = "stunned" | "chilled" | "bleeding";
 
 /** The currencies of the wallet: gems (spent at the merchants) and the monster orbs every slain enemy drops. Resources are counted too. */
 export type Currency = "gems" | "orbs";
@@ -140,6 +140,10 @@ export type GameEvents = {
     killed: boolean;
     cause: EnemyHitCause;
     status: EnemyStatus | null;
+    /** A critical hit (a luck weapon's). */
+    critical: boolean;
+    /** Mana the hit gives back (an intelligence weapon's). */
+    mana: number;
   };
   /**
    * The character's progression: `level`, experience `xp` earned toward the next level (which takes `xpToNext`;

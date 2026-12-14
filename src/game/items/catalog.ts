@@ -1,5 +1,6 @@
 import { GAME_CONFIG } from "@/config/game.config";
 import type { PerkId, StatId } from "../character/stats";
+import type { MeleeProfile } from "../combat/melee";
 import type { Cost, Rarity } from "./resources";
 
 type ItemConfigs = typeof GAME_CONFIG.items;
@@ -62,7 +63,10 @@ export interface PlaceableItem extends BaseItem {
 
 /**
  * Wielded in the right hand; owned at most once. Fights like every weapon of its `type`; its element (`stat`)
- * makes it hit harder. `tint` recolors the type's model; `power` multiplies its damage.
+ * makes it hit harder and gives its hits an effect, as strong as its rarity. `tint` recolors the type's model;
+ * `power` multiplies its damage (its rarity's `weaponPower`). The legendary effects: `melee` overrides parts of the type's
+ * melee profile, `volley` fans out several arrows, `recall` brings a thrown weapon back, `bounces` sends a chakram
+ * from enemy to enemy.
  */
 export interface WeaponItem extends BaseItem {
   readonly id: WeaponId;
@@ -72,6 +76,11 @@ export interface WeaponItem extends BaseItem {
   readonly stat: StatId;
   readonly tint?: number;
   readonly power: number;
+  readonly melee?: Partial<MeleeProfile>;
+  readonly volley?: { readonly arrows: number; readonly spread: number };
+  readonly recall?: number;
+  readonly bounces?: number;
+  readonly bounceRange?: number;
 }
 
 /**
@@ -137,11 +146,20 @@ const TEXTS: Record<ItemId, Pick<ItemDefinition, "label" | "description">> = {
   tricksterDaggers: { label: "Dagues du filou", description: "Deux lames bleutées qui frappent là où la chance les mène." },
   stormAxe: { label: "Hache tempête", description: "Une hache vive comme l'orage, taillée pour les guerriers agiles." },
   runeCrossbow: { label: "Arbalète runique", description: "Des runes de visée gravées sur l'arbrier : l'intelligence ne rate jamais." },
-  titanSword: { label: "Épée du Titan", description: "Forgée dans le cœur d'une montagne. Chaque coup fait trembler le sol." },
-  dawnBow: { label: "Arc de l'Aube", description: "Tendu d'un rayon de soleil, il tire plus vite que le vent." },
-  fortuneSpear: { label: "Lance de la Fortune", description: "Elle trouve toujours la faille : la chance incarnée." },
-  astralChakram: { label: "Chakram astral", description: "Un anneau d'étoiles qui revient toujours à la main qui l'a pensé." },
-  archmageStaff: { label: "Bâton de l'Archimage", description: "Le bâton des maîtres : les sorts y coulent comme de l'eau." },
+  titanSword: {
+    label: "Épée du Titan",
+    description: "Forgée dans le cœur d'une montagne : le dernier coup de chaque combo libère une onde de choc qui étourdit.",
+  },
+  dawnBow: { label: "Arc de l'Aube", description: "Tendu d'un rayon de soleil, il décoche trois flèches en éventail." },
+  fortuneSpear: { label: "Lance de la Fortune", description: "La chance incarnée : une fois plantée, elle revient seule dans ta main." },
+  astralChakram: {
+    label: "Chakram astral",
+    description: "Un anneau d'étoiles qui rebondit d'ennemi en ennemi, jusqu'à trois fois, avant de revenir.",
+  },
+  archmageStaff: {
+    label: "Bâton de l'Archimage",
+    description: "Le bâton des maîtres : sorts encore moins chers et plus forts, et un sort sur trois sans temps de recharge.",
+  },
   wizardHat: { label: "Chapeau de sorcier", description: "Pointu, étoilé, un brin de travers." },
   wolfHood: { label: "Capuche de loup", description: "La tête du loup en guise de capuche, crocs compris." },
   goblinHornHelm: { label: "Casque à cornes de gobelin", description: "Cuir bouilli, cornes biscornues et deux oreilles pendantes." },
@@ -181,9 +199,11 @@ function costOf(config: ItemConfigs[ItemId]): Cost {
   return { ["currency" in config ? config.currency : "gems"]: config.price };
 }
 
-/** What the config leaves out: a weapon's attack (from its type) and power, an outfit item's perks. */
+/** What the config leaves out: a weapon's attack (from its type) and power (from its rarity), an outfit item's perks. */
 function defaultsOf(config: ItemConfigs[ItemId]): object {
-  if (config.kind === "weapon") return { power: 1, attack: GAME_CONFIG.weaponTypes[config.type].attack };
+  if (config.kind === "weapon") {
+    return { power: GAME_CONFIG.rarities[config.rarity].weaponPower, attack: GAME_CONFIG.weaponTypes[config.type].attack };
+  }
   if (config.kind === "cosmetic") return { perks: {} };
   return {};
 }

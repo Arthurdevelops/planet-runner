@@ -1,4 +1,5 @@
 import { PERK_IDS, STAT_IDS, type PerkId, type StatId } from "@/game/character/stats";
+import { weaponEffects } from "@/game/combat/elements";
 import { isWeapon, ITEM_IDS, ITEMS, type CosmeticItem, type ItemId, type WeaponId } from "@/game/items/catalog";
 
 export const STAT_LABELS: Readonly<Record<StatId, string>> = {
@@ -58,6 +59,25 @@ export function perkText(perk: PerkId, bonus: number): string {
 /** The characteristic (element) powering an item, if it is a weapon. */
 export function weaponElement(id: ItemId): StatId | null {
   return isWeapon(id) ? ITEMS[id].stat : null;
+}
+
+/** "18 %" */
+function percent(share: number): string {
+  return `${Math.round(share * 100)} %`;
+}
+
+/**
+ * What the hits of a weapon do besides the damage, from its element and as strong as its rarity:
+ * "Effet : 12 % de chances d'étourdir", or "" for a common weapon or an item that is not a weapon.
+ */
+export function weaponEffect(id: ItemId): string {
+  if (!isWeapon(id)) return "";
+  const { daze, bleed, crit, mana } = weaponEffects(id);
+  if (daze) return `Effet : ${percent(daze.chance)} de chances d'étourdir`;
+  if (bleed) return `Effet : saignement, +${percent(bleed.share)} des dégâts en ${bleed.duration} s`;
+  if (crit) return `Effet : ${percent(crit.chance)} de coups critiques (×${crit.multiplier})`;
+  if (mana) return `Effet : +${mana.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} magie par ennemi touché`;
+  return "";
 }
 
 /** "Élément : Terre (la Terre augmente ses dégâts)", or "" for an item that is not a weapon. */

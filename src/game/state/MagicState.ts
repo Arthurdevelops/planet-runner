@@ -6,7 +6,8 @@ import type { MagicSave } from "../save/SaveData";
 
 /**
  * Mana and the spell slot. The pool refills over time (`regenerate`, driven by the scene's Spellcasting system)
- * and with every enemy slain (`enemy:hit` with `killed`, `enemies.*.mana`); casting spends it (`trySpend`).
+ * and with every enemy slain (`enemy:hit` with `killed`, `enemies.*.mana`) or hit by an intelligence weapon
+ * (`enemy:hit` `mana`); casting spends it (`trySpend`).
  * The spell slot holds one spell at a time (`equip`, `cycle`, or `spell:equip-requested` from the UI).
  * Publishes `mana:changed` (when the whole part of the pool changes, so not every frame) and `spell:changed`.
  */
@@ -26,8 +27,9 @@ export class MagicState implements Disposable {
   ) {
     this.mana = config.max;
     this.unsubscribers = [
-      events.on("enemy:hit", ({ kind, killed }) => {
-        if (killed) this.gain(enemies[kind].mana);
+      events.on("enemy:hit", ({ kind, killed, mana }) => {
+        const gained = mana + (killed ? enemies[kind].mana : 0);
+        if (gained > 0) this.gain(gained);
       }),
       events.on("spell:equip-requested", ({ spell }) => this.equip(spell)),
     ];

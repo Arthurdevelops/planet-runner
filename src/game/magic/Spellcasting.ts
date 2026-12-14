@@ -61,7 +61,8 @@ const FIREBALL_AHEAD = 0.7;
  * or the healing restores health (`player:healed`). A cast is refused (`spell:failed`) without enough mana, or
  * when healing at full health; it is ignored while the previous spell cools down or the character is out of action.
  * Knocked out during the gesture, the spell is lost. A magic focus in hand (the mage staff) makes every spell cheaper
- * and stronger (`spell:focus-changed`), and so does the spell characteristic (`CombatPower.spells`).
+ * and stronger (`spell:focus-changed`), and so does the spell characteristic (`CombatPower.spells`). With an echoing
+ * focus (the archmage's staff), every `echo`th spell cast leaves no cooldown.
  */
 export class Spellcasting implements Updatable, Disposable {
   /** Seconds before the next cast is possible. */
@@ -72,6 +73,9 @@ export class Spellcasting implements Updatable, Disposable {
   /** Share of the mana a spell costs, and multiplier of its effect, with the weapon in hand. */
   private costRatio = 1;
   private power = 1;
+  /** Every `echo`th spell leaves no cooldown (0: never); spells cast with the current focus. */
+  private echo = 0;
+  private casts = 0;
   private focusPublished = false;
   private readonly unsubscribers: (() => void)[];
 
@@ -125,6 +129,11 @@ export class Spellcasting implements Updatable, Disposable {
     const focus = spellFocus(held);
     const cost = focus?.cost ?? 1;
     const power = focus?.power ?? 1;
+    const echo = focus?.echo ?? 0;
+    if (echo !== this.echo) {
+      this.echo = echo;
+      this.casts = 0;
+    }
     if (this.focusPublished && cost === this.costRatio && power === this.power) return;
     this.focusPublished = true;
     this.costRatio = cost;
@@ -145,12 +154,13 @@ export class Spellcasting implements Updatable, Disposable {
       this.events.emit("spell:failed", { spell, reason: "mana" });
       return;
     }
-    this.cooldown = cooldown;
+    const echoed = this.echo > 0 && ++this.casts % this.echo === 0;
+    this.cooldown = echoed ? 0 : cooldown;
     this.casting = spell;
     this.castTime = 0;
     const [gesture, color] = GESTURES[spell];
     this.caster.cast(gesture, castDuration, color);
-    this.events.emit("spell:cast", { spell, cooldown });
+    this.events.emit("spell:cast", { spell, cooldown: this.cooldown });
   }
 
   private release(spell: SpellId): void {

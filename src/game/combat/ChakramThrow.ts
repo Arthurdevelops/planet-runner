@@ -6,15 +6,23 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { disposeObject3D } from "@/core/utils/dispose";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, ITEMS, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, type ItemModel } from "@/game/items/models";
 import { CHAKRAM_CENTER } from "@/game/items/weaponModels";
 import { projectOnTangent, walkOnSphere } from "@/math/sphere";
+import { weaponEffects } from "./elements";
 import { SWING_PHASES, type Pierce } from "./moves";
 import type { PierceTarget, ThrownItemStore, Thrower, ThrowTerrain } from "./SpearThrow";
 import type { Shaker } from "./SwordCombat";
 
+/** What a chakram goes through, and where a bouncing one goes next: the nearest enemy not hit yet. */
+export interface BounceTarget extends PierceTarget {
+  nearest(position: THREE.Vector3, range: number, exclude: ReadonlySet<unknown>, out: THREE.Vector3): boolean;
+}
+
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+/** A bouncing chakram flies this far past its new target before turning back, if it bounces no more. */
+const BOUNCE_OVERSHOOT = 1.5;
 /** The chakram leaves the hand this far ahead of the character. */
 const RELEASE_AHEAD = 0.5;
 /** Radius of the ring against obstacles. */
@@ -27,6 +35,8 @@ const RING_RADIUS = CHAKRAM_CENTER;
  * At the end of its range, or on an obstacle, it turns back and homes in on the thrower, slicing through the
  * enemies again (it flies over the obstacles on the way back), and returns to the hand by itself
  * (`chakram:caught`): back in hand, or slung across the back if another weapon was drawn meanwhile.
+ * A bouncing chakram (the astral chakram) goes on from an enemy hit on the way out to the nearest enemy not hit yet
+ * within `bounceRange`, up to `bounces` times, before turning back.
  */
 export class ChakramThrow implements Updatable, Disposable {
   /** The chakram in flight. */
@@ -46,6 +56,9 @@ export class ChakramThrow implements Updatable, Disposable {
   private readonly heading = new THREE.Vector3();
   private travelled = 0;
   private spin = 0;
+  /** Bounces left on the way out. */
+  private bounces = 0;
+  private readonly bounceTarget = new THREE.Vector3();
   private readonly pass: { -readonly [K in keyof Pierce]: Pierce[K] };
   /** Reused payload: its position is the point under the chakram. */
   private readonly catchEvent: { position: THREE.Vector3 };
@@ -58,7 +71,7 @@ export class ChakramThrow implements Updatable, Disposable {
 
   constructor(
     private readonly thrower: Thrower,
-    private readonly targets: PierceTarget,
+    private readonly targets: BounceTarget,
     private readonly shaker: Shaker,
     private readonly store: ThrownItemStore,
     private readonly terrain: ThrowTerrain,
@@ -146,9 +159,11 @@ export class ChakramThrow implements Updatable, Disposable {
     walkOnSphere(this.ground, this.heading, RELEASE_AHEAD, this.terrain.radius, this.step);
     this.pass.position.copy(this.ground);
     this.pass.damage = this.config.damage * this.combatPower.weapon(id);
+    this.pass.effects = weaponEffects(id);
     this.pass.struck.clear();
     this.travelled = 0;
     this.returning = false;
+    this.bounces = ITEMS[id].bounces ?? 0;
 
     this.thrower.unwield(weapon.object);
     // Handed over to the flight before the inventory update, so equip() does not dispose it.
@@ -184,8 +199,22 @@ export class ChakramThrow implements Updatable, Disposable {
     this.pass.position.copy(this.ground);
     const hits = this.targets.pierce(this.pass);
     if (hits > 0) this.shaker.addTrauma(config.shakePerHit * Math.min(hits, 3));
+    if (hits > 0 && !this.returning && this.bounces > 0) this.bounce();
     this.spin += config.spin * dt;
     this.place();
+  }
+
+  /** Heads for the nearest enemy not hit yet, if one is in reach. */
+  private bounce(): void {
+    const range = (this.thrownId && ITEMS[this.thrownId].bounceRange) || 0;
+    if (!this.targets.nearest(this.ground, range, this.pass.struck, this.bounceTarget)) return;
+    const up = this.up.copy(this.ground).normalize();
+    projectOnTangent(this.toThrower.copy(this.bounceTarget).sub(this.ground), up);
+    const distance = this.toThrower.length();
+    if (distance < 1e-4) return;
+    this.heading.copy(this.toThrower).divideScalar(distance);
+    this.travelled = Math.max(0, this.config.range - distance - BOUNCE_OVERSHOOT);
+    this.bounces--;
   }
 
   /** Every enemy may be sliced again on the way back. */

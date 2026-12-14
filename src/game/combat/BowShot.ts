@@ -7,8 +7,9 @@ import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere } from "@/math/sphere";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, typeWithAttack, type ItemId, type TypeOfAttack, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, ITEMS, typeWithAttack, type ItemId, type TypeOfAttack, type WeaponId } from "@/game/items/catalog";
 import { BOLT_SCALE, createArrow, createItemModel, type ItemModel } from "@/game/items/models";
+import { weaponEffects } from "./elements";
 import { SWING_PHASES, type Pierce } from "./moves";
 import type { PierceTarget, Thrower, ThrowTerrain } from "./SpearThrow";
 import type { HeldItemSource, Shaker } from "./SwordCombat";
@@ -247,9 +248,22 @@ export class BowShot implements Updatable, Disposable {
     if (this.shotTime >= shootDuration) this.shotTime = -1;
   }
 
-  /** The arrow leaves the bow, as fast and hard as drawn; the oldest arrow is reused when all are out. */
+  /**
+   * The arrow leaves the bow, as fast and hard as drawn; the oldest arrow is reused when all are out. A volley bow
+   * (the Dawn bow) looses several at once, fanned out around the aim.
+   */
   private release(): void {
     if (!this.weapon || !this.weaponId) return;
+    const volley = ITEMS[this.weaponId].volley;
+    const arrows = volley?.arrows ?? 1;
+    for (let i = 0; i < arrows; i++) this.fire(volley ? (i - (arrows - 1) / 2) * volley.spread : 0);
+    this.weapon.draw?.(0, false);
+    this.events.emit("bow:shot", { power: this.power });
+  }
+
+  /** Sends an arrow off, `yaw` radians to the left of the aim. */
+  private fire(yaw: number): void {
+    const weaponId = this.weaponId!;
     const pool = this.pools[this.shooter];
     const arrow =
       pool.find((candidate) => candidate.state === "idle") ??
@@ -260,13 +274,15 @@ export class BowShot implements Updatable, Disposable {
 
     arrow.direction.copy(position).addScaledVector(forward, RELEASE_AHEAD).normalize();
     projectOnTangent(arrow.heading.copy(forward), arrow.direction).normalize();
+    if (yaw !== 0) arrow.heading.applyAxisAngle(arrow.direction, yaw);
     arrow.altitude = config.releaseHeight;
     arrow.climb = lerp(config.lift[0], config.lift[1], power);
     arrow.speed = lerp(config.speed[0], config.speed[1], power);
     arrow.axis.copy(arrow.heading).multiplyScalar(arrow.speed).addScaledVector(arrow.direction, arrow.climb).normalize();
     arrow.pass.position.copy(arrow.direction).multiplyScalar(this.terrain.radius);
-    arrow.pass.damage = lerp(config.damage[0], config.damage[1], power) * this.combatPower.weapon(this.weaponId);
+    arrow.pass.damage = lerp(config.damage[0], config.damage[1], power) * this.combatPower.weapon(weaponId);
     arrow.pass.struck.clear();
+    arrow.pass.effects = weaponEffects(weaponId);
     arrow.pierces = config.pierces;
     arrow.state = "flying";
     arrow.age = 0;
@@ -274,9 +290,6 @@ export class BowShot implements Updatable, Disposable {
     arrow.object.visible = true;
     arrow.object.scale.copy(arrow.scale);
     this.place(arrow);
-
-    this.weapon.draw?.(0, false);
-    this.events.emit("bow:shot", { power });
   }
 
   private fly(arrow: Arrow, dt: number): void {

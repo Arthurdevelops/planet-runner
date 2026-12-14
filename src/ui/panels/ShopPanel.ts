@@ -24,7 +24,7 @@ import {
 import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
 import { ITEM_ACCENTS, ITEM_ICONS, STAT_ACCENTS, WALLET_COLORS, WALLET_ICONS } from "../icons";
-import { itemBonus, STAT_LABELS, weaponElement } from "../statTexts";
+import { itemBonus, STAT_LABELS, weaponEffect, weaponElement } from "../statTexts";
 import { filterableItem, ItemFilter, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -121,6 +121,8 @@ export class ShopPanel extends Panel {
         const tag = el("span", "slot__desc slot__element", `Élément : ${STAT_LABELS[element]}`);
         tag.style.setProperty("--element", STAT_ACCENTS[element]);
         body.append(tag);
+        const effect = weaponEffect(id);
+        if (effect) body.append(el("span", "slot__desc slot__effect", effect));
       }
       slot.append(iconBox, body, side);
       slot.addEventListener("click", () => this.buy(id));
