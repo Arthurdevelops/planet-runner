@@ -83,7 +83,7 @@ const VOICES: Readonly<Record<EnemyKind, number>> = {
 };
 
 /** Sound of a weapon meeting an enemy; a fireball's burst is heard on its own (`fireball:exploded`). */
-const WEAPON_HITS: Readonly<Record<EnemyHitCause, SoundId | null>> = { strike: "slash", pierce: "pierce", blast: null };
+const WEAPON_HITS: Readonly<Record<EnemyHitCause, SoundId | null>> = { strike: "slash", pierce: "pierce", blast: null, bleed: null };
 
 /** Spread of the enemies' voices around their kind's average pitch: each one keeps its own. */
 const VOICE_RANGE = 0.22;
@@ -150,9 +150,11 @@ export class SoundDirector implements Updatable, Disposable {
       events.on("weapon:drawn", () => this.cue("weaponDraw", null)),
       events.on("outfit:changed", () => this.cue("dress", null)),
       events.on("enemy:acted", ({ kind, id, action, position }) => this.enemyCall(kind, id, action, position)),
-      events.on("enemy:hit", ({ kind, position, killed, cause, status }) => {
+      events.on("enemy:hit", ({ kind, position, killed, cause, status, critical }) => {
         const hit = WEAPON_HITS[cause];
         if (hit) this.cue(hit, position);
+        // A critical hit lands with a heavy thud on top.
+        if (critical) this.cue("clubHit", position, 1, 1.4);
         if (status === "chilled") this.cue("frost", position);
         this.cue(CRIES[kind][killed ? 1 : 0], position, 1, VOICES[kind]);
       }),

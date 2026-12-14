@@ -132,6 +132,9 @@ export class Enemy {
   /** Seconds left slowed down by frost, and the share of its speed it keeps meanwhile. */
   private chillTime = 0;
   private chillSlow = 1;
+  /** A bleeding wound: health lost per second, for `bleedTime` more seconds. */
+  private bleedTime = 0;
+  private bleedRate = 0;
   /** Tangent push received when struck, fading over time. */
   private readonly impulse = new THREE.Vector3();
   private readonly preyCircle = { position: new THREE.Vector3(), radius: 0 };
@@ -221,16 +224,40 @@ export class Enemy {
     const killed = this.health <= 0;
     // A stun takes even an unstoppable enemy out of its attack; a plain hit does not cut a stun short.
     const stagger = Math.max(config.hurtDuration, stun, this.state === "hurt" ? this.timer : 0);
-    if (killed) this.enter("dying", config.dyingDuration);
+    if (killed) this.die();
     else if (stagger > 0) this.enter("hurt", stagger);
     else if (this.state === "wander") this.enter("chase");
-    if (killed || stagger > 0) this.speed = 0;
-    if (stun > 0) this.markers.daze.visible = true;
-    if (killed) {
-      this.markers.daze.visible = false;
-      this.chillTime = 0;
-    }
+    if (stagger > 0) this.speed = 0;
+    if (stun > 0 && !killed) this.markers.daze.visible = true;
     return killed;
+  }
+
+  /** Opens a wound losing `amount` of health over `duration` seconds; a stronger wound replaces a weaker one. */
+  bleed(amount: number, duration: number): void {
+    if (!this.alive || amount <= 0 || duration <= 0) return;
+    const rate = amount / duration;
+    if (this.bleedTime > 0 && this.bleedRate * this.bleedTime > amount) return;
+    this.bleedRate = rate;
+    this.bleedTime = duration;
+  }
+
+  /** The wound bleeds for `dt` seconds; returns true when it kills the enemy. */
+  bleedOut(dt: number): boolean {
+    if (this.bleedTime <= 0 || !this.alive) return false;
+    const step = Math.min(dt, this.bleedTime);
+    this.bleedTime -= step;
+    this.health -= this.bleedRate * step;
+    if (this.health > 0) return false;
+    this.die();
+    return true;
+  }
+
+  private die(): void {
+    this.enter("dying", this.config.dyingDuration);
+    this.speed = 0;
+    this.markers.daze.visible = false;
+    this.chillTime = 0;
+    this.bleedTime = 0;
   }
 
   /** Advances the AI, movement and animation. Returns what the enemy did this frame, if anything. */

@@ -18,6 +18,9 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const SPARK_COLORS = [0xffffff, 0xfff1b8, 0xffd166, 0xff9f6b].map((hex) => new THREE.Color(hex));
 /** Shards of ice bursting out of an enemy chilled by the frost blade. */
 const FROST_COLORS = [0xffffff, 0xdff7ff, 0xbfefff, 0x8fd8ff].map((hex) => new THREE.Color(hex));
+/** Golden sparks of a critical hit; red drops of a bleeding wound. */
+const CRITICAL_COLORS = [0xffffff, 0xffe27a, 0xffc145, 0xff8c1a].map((hex) => new THREE.Color(hex));
+const BLEED_COLORS = [0xff6b6b, 0xe0435a, 0xb8243c, 0x8a1a2c].map((hex) => new THREE.Color(hex));
 const SMOKE_COLORS = [0xf6f2ec, 0xe4dfe8, 0xd3cfdc].map((hex) => new THREE.Color(hex));
 const DUST_COLOR = new THREE.Color(0xd8c3a5);
 const STAR_COLOR = new THREE.Color(0xffe27a);
@@ -87,9 +90,11 @@ export class CombatEffects implements Updatable, Disposable {
     this.group.add(this.sparks.mesh, this.puffs.mesh);
 
     this.unsubscribers = [
-      events.on("enemy:hit", ({ position, killed, status }) =>
-        this.impact(position, killed, status === "chilled" ? FROST_COLORS : SPARK_COLORS),
-      ),
+      events.on("enemy:hit", ({ position, killed, status, critical, cause }) => {
+        if (cause === "bleed") return;
+        const colors = critical ? CRITICAL_COLORS : status === "chilled" ? FROST_COLORS : status === "bleeding" ? BLEED_COLORS : SPARK_COLORS;
+        this.impact(position, killed || critical, colors);
+      }),
       events.on("enemy:killed", ({ position }) => this.vanish(position)),
       events.on("enemy:acted", ({ kind, action, position }) => {
         if (kind === "golem" && action === "attack") this.slam(position);

@@ -4,7 +4,7 @@ import type { Disposable, FrameContext, Updatable } from "@/core/types";
 import { projectOnTangent, randomDirectionAwayFrom } from "@/math/sphere";
 import type { Blast, HitEffects, Pierce, Strike } from "@/game/combat/moves";
 import type { Fortune } from "@/game/character/stats";
-import type { EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
+import type { EnemyHitCause, EnemyKind, EnemyStatus, GameEventBus } from "@/game/events/GameEvents";
 import type { Cost, WalletEntry } from "@/game/items/resources";
 import { Enemy, type BossTraits, type EnemyTerrain, type Prey } from "./Enemy";
 import { createSpecies, type Species } from "./species";
@@ -27,6 +27,8 @@ interface BossFight {
   engaged: boolean;
   enraged: boolean;
 }
+
+const NO_EFFECTS: HitEffects = {};
 
 /** A slain enemy waiting to be replaced. */
 interface Respawn {
@@ -58,6 +60,8 @@ export class Horde implements Updatable, Disposable {
   private readonly direction = new THREE.Vector3();
   /** Reinforcements called by the boss: not replaced once slain. */
   private readonly summoned = new Set<Enemy>();
+  /** Reused: the effects of the hit being landed, once rolled. */
+  private readonly resolved: { stun: number; chill: HitEffects["chill"] } = { stun: 0, chill: undefined };
   private boss: BossFight | null = null;
 
   /**
@@ -84,6 +88,17 @@ export class Horde implements Updatable, Disposable {
     this.separate();
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
+      if (enemy.bleedOut(dt)) {
+        this.events.emit("enemy:hit", {
+          kind: enemy.kind,
+          position: enemy.position.clone(),
+          killed: true,
+          cause: "bleed",
+          status: null,
+          critical: false,
+          mana: 0,
+        });
+      }
       const cue = enemy.update(dt, this.prey);
       if (cue === "strike") {
         this.events.emit("player:hit", { damage: enemy.config.damage, from: enemy.position.clone(), by: enemy.kind });
@@ -123,31 +138,41 @@ export class Horde implements Updatable, Disposable {
       if (distance > reach + colliderRadius) continue;
       // The enemy's body widens the sweep: an enemy at the edge of the arc is still grazed.
       if (distance > 1e-6 && this.offset.angleTo(forward) > arc + Math.atan2(colliderRadius, distance)) continue;
-      const killed = enemy.strike(damage, origin, effects);
-      this.events.emit("enemy:hit", {
-        kind: enemy.kind,
-        position: enemy.position.clone(),
-        killed,
-        cause: "strike",
-        status: statusOf(effects, killed),
-      });
+      this.hit(enemy, damage, origin, effects, "strike");
       hits++;
     }
     return hits;
   }
 
   /** Applies a thrown weapon's pass to every living enemy it reaches for the first time; returns how many were hit. */
-  pierce({ position, from, radius, damage, struck }: Pierce): number {
+  pierce({ position, from, radius, damage, struck, effects }: Pierce): number {
     let hits = 0;
     for (const enemy of this.enemies) {
       if (!enemy.alive || struck.has(enemy)) continue;
       if (enemy.position.distanceTo(position) > radius + enemy.config.colliderRadius) continue;
       struck.add(enemy);
-      const killed = enemy.strike(damage, from);
-      this.events.emit("enemy:hit", { kind: enemy.kind, position: enemy.position.clone(), killed, cause: "pierce", status: null });
+      this.hit(enemy, damage, from, effects, "pierce");
       hits++;
     }
     return hits;
+  }
+
+  /**
+   * Copies into `out` the position of the living enemy nearest to `position`, within `range` and not in `exclude`;
+   * false when there is none (a bouncing chakram's next target).
+   */
+  nearest(position: THREE.Vector3, range: number, exclude: ReadonlySet<unknown>, out: THREE.Vector3): boolean {
+    let best = range;
+    let found = false;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || exclude.has(enemy)) continue;
+      const distance = enemy.position.distanceTo(position);
+      if (distance >= best) continue;
+      best = distance;
+      out.copy(enemy.position);
+      found = true;
+    }
+    return found;
   }
 
   /** Whether a living enemy stands within `radius` of `position` (a fireball touching one bursts). */
@@ -164,17 +189,35 @@ export class Horde implements Updatable, Disposable {
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
       if (enemy.position.distanceTo(position) > radius + enemy.config.colliderRadius) continue;
-      const killed = enemy.strike(damage, position, effects);
-      this.events.emit("enemy:hit", {
-        kind: enemy.kind,
-        position: enemy.position.clone(),
-        killed,
-        cause: "blast",
-        status: statusOf(effects, killed),
-      });
+      this.hit(enemy, damage, position, effects, "blast");
       hits++;
     }
     return hits;
+  }
+
+  /**
+   * Lands a hit on `enemy` from `from` and reports it (`enemy:hit`): rolls the weapon's element effects (a critical
+   * hit, a daze), opens a bleeding wound, and counts the mana it gives back.
+   */
+  private hit(enemy: Enemy, damage: number, from: THREE.Vector3, effects: HitEffects = NO_EFFECTS, cause: EnemyHitCause): void {
+    const critical = !!effects.crit && Math.random() < effects.crit.chance;
+    const dealt = critical ? damage * effects.crit!.multiplier : damage;
+    const dazed = !!effects.daze && Math.random() < effects.daze.chance;
+    const resolved = this.resolved;
+    resolved.chill = effects.chill;
+    resolved.stun = Math.max(effects.stun ?? 0, dazed ? effects.daze!.duration : 0);
+    const killed = enemy.strike(dealt, from, resolved);
+    const bleeding = !killed && !!effects.bleed;
+    if (bleeding) enemy.bleed(dealt * effects.bleed!.share, effects.bleed!.duration);
+    this.events.emit("enemy:hit", {
+      kind: enemy.kind,
+      position: enemy.position.clone(),
+      killed,
+      cause,
+      status: statusOf(resolved, killed, bleeding),
+      critical,
+      mana: effects.mana ?? 0,
+    });
   }
 
   /** The species of a kind, created on first use (a boss's reinforcements may be of a kind not on the roster). */
@@ -314,10 +357,11 @@ export class Horde implements Updatable, Disposable {
 }
 
 /** What a hit left on a surviving enemy. */
-function statusOf(effects: HitEffects | undefined, killed: boolean): EnemyStatus | null {
-  if (killed || !effects) return null;
+function statusOf(effects: HitEffects, killed: boolean, bleeding: boolean): EnemyStatus | null {
+  if (killed) return null;
   if (effects.stun) return "stunned";
-  return effects.chill ? "chilled" : null;
+  if (effects.chill) return "chilled";
+  return bleeding ? "bleeding" : null;
 }
 
 /** The sure loot of a slain enemy, plus each resource whose drop roll succeeds. */

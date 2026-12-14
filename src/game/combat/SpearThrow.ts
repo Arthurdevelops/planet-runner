@@ -7,8 +7,9 @@ import { disposeObject3D } from "@/core/utils/dispose";
 import { projectOnTangent, pushOutOfCircle, walkOnSphere, type Circle } from "@/math/sphere";
 import type { CombatPower } from "@/game/character/stats";
 import type { GameEventBus } from "@/game/events/GameEvents";
-import { hasAttack, type ItemId, type WeaponId } from "@/game/items/catalog";
+import { hasAttack, ITEMS, type ItemId, type WeaponId } from "@/game/items/catalog";
 import { createItemModel, SPEAR_TIP, type ItemModel } from "@/game/items/models";
+import { weaponEffects } from "./elements";
 import { SWING_PHASES, type AimMove, type Pierce } from "./moves";
 import type { Shaker } from "./SwordCombat";
 
@@ -84,6 +85,8 @@ export class SpearThrow implements Updatable, Disposable {
   private throwTime = -1;
   /** The spear out of the hand: flying, then planted. */
   private thrownId: WeaponId | null = null;
+  /** Seconds the thrown spear has lain on the ground. */
+  private lyingTime = 0;
   private thrown: ItemModel | null = null;
   private flying = false;
 
@@ -155,7 +158,7 @@ export class SpearThrow implements Updatable, Disposable {
     if (this.throwTime >= 0) this.updateThrow(attackDt);
     if (!this.thrown) return;
     if (this.flying) this.fly(dt);
-    else this.lie(elapsed);
+    else this.lie(dt, elapsed);
   }
 
   /** The world goes away with the scene: a spear left in it goes back to the inventory instead of being lost. */
@@ -260,6 +263,7 @@ export class SpearThrow implements Updatable, Disposable {
     this.axis.copy(this.heading).multiplyScalar(this.speed).addScaledVector(this.direction, this.climb).normalize();
     this.pass.position.copy(this.direction).multiplyScalar(this.terrain.radius);
     this.pass.damage = lerp(config.damage[0], config.damage[1], power) * this.combatPower.weapon(id);
+    this.pass.effects = weaponEffects(id);
     this.pass.struck.clear();
 
     this.thrower.unwield(weapon.object);
@@ -314,6 +318,7 @@ export class SpearThrow implements Updatable, Disposable {
 
   private land(): void {
     this.flying = false;
+    this.lyingTime = 0;
     this.altitude = -this.config.burial;
     this.feedback.thud(this.pass.position);
     // Only an obstacle stops the spear's horizontal flight.
@@ -324,8 +329,17 @@ export class SpearThrow implements Updatable, Disposable {
     this.marker.visible = true;
   }
 
-  /** Planted: the ring pulses until the thrower walks over the spear and picks it up. */
-  private lie(elapsed: number): void {
+  /**
+   * Planted: the ring pulses until the thrower walks over the spear and picks it up. A recalled spear (the Fortune
+   * spear) flies back to the hand by itself `recall` seconds after landing.
+   */
+  private lie(dt: number, elapsed: number): void {
+    this.lyingTime += dt;
+    const recall = this.thrownId ? ITEMS[this.thrownId].recall : undefined;
+    if (recall !== undefined && this.lyingTime >= recall) {
+      this.pickUp();
+      return;
+    }
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);
     this.marker.scale.setScalar(1 + 0.25 * pulse);
     this.marker.material.opacity = 0.35 + 0.45 * pulse;

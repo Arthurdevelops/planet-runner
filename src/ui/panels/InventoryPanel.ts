@@ -33,7 +33,7 @@ import {
   STAT_ICONS,
   WALLET_ICONS,
 } from "../icons";
-import { elementHint, itemBonus, PERK_LABELS, STAT_LABELS } from "../statTexts";
+import { elementHint, itemBonus, PERK_LABELS, STAT_LABELS, weaponEffect } from "../statTexts";
 import { filterableItem, ItemFilter, type Filterable, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -277,7 +277,7 @@ export class InventoryPanel extends Panel {
     if (item.kind === "cosmetic") {
       root.classList.add("tile--rarity");
       root.title = `${rarity} · ${itemBonus(item)}`;
-    } else if (item.kind === "weapon") root.title = `${rarity} · ${elementHint(id)}`;
+    } else if (item.kind === "weapon") root.title = [rarity, elementHint(id), weaponEffect(id), item.description].filter(Boolean).join(" · ");
     else if (item.kind === "consumable") root.title = `${rarity} : ${item.description}`;
     else root.title = rarity;
     root.addEventListener("click", () => this.pick(id));

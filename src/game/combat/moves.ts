@@ -26,12 +26,24 @@ export function comboMove(combo: readonly (readonly SwingMove[])[], step: number
   return moves ? moves[Math.floor(Math.random() * moves.length)] : null;
 }
 
-/** What a weapon does to an enemy besides the damage: stuns it, or chills it (slows it down). */
+/**
+ * What a weapon does to an enemy besides the damage: stuns it, or chills it (slows it down); and the effects of its
+ * element (`GAME_CONFIG.elements`), rolled for each enemy hit: a chance to daze it (earth), a bleeding wound (agility),
+ * a chance of a critical hit (luck), mana regained (intelligence).
+ */
 export interface HitEffects {
   /** Seconds the enemy stays stunned, even an unstoppable one. */
   readonly stun?: number;
   /** Seconds the enemy is slowed down, and to which share of its speed. */
   readonly chill?: { readonly duration: number; readonly slow: number };
+  /** Chance to stun the enemy for `duration` seconds. */
+  readonly daze?: { readonly chance: number; readonly duration: number };
+  /** The hit's damage times `share`, dealt again over `duration` seconds. */
+  readonly bleed?: { readonly share: number; readonly duration: number };
+  /** Chance of a hit `multiplier` times harder. */
+  readonly crit?: { readonly chance: number; readonly multiplier: number };
+  /** Mana regained per enemy hit. */
+  readonly mana?: number;
 }
 
 /** A melee sweep: what lies within `reach` of `origin` and `arc` radians of `forward` is struck. */
@@ -55,6 +67,7 @@ export interface Pierce {
   readonly radius: number;
   readonly damage: number;
   readonly struck: Set<unknown>;
+  readonly effects?: HitEffects;
 }
 
 /** A burst (fireball): every target within `radius` of `position` (on the surface) takes `damage` and is blown away from it. */

@@ -2182,6 +2182,10 @@ button.tile:hover:not(:disabled) {
   font-weight: 600;
 }
 
+.slot__effect {
+  font-style: italic;
+}
+
 /* ---------- Start screen: pick a character, or create one ---------- */
 
 .start {
