@@ -23,8 +23,8 @@ import {
 } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
-import { ITEM_ACCENTS, ITEM_ICONS, STAT_ACCENTS, WALLET_COLORS, WALLET_ICONS } from "../icons";
-import { itemBonus, STAT_LABELS, weaponEffect, weaponElement } from "../statTexts";
+import { ITEM_ACCENTS, ITEM_ICONS, WALLET_COLORS, WALLET_ICONS } from "../icons";
+import { CATEGORY_NAMES, itemLines, itemTip, totalStats, zeroStats, type CharacterStats } from "../itemDetails";
 import { filterableItem, ItemFilter, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -36,26 +36,24 @@ export interface ShopPanelOptions {
   shortcut: string;
 }
 
-interface Slot {
+interface Tile {
   readonly root: HTMLButtonElement;
   /** The number key that buys it, while it is among the first nine listed. */
   readonly key: HTMLElement;
-}
-
-/** One entry of an item's cost: a price, or a resource of a recipe shown as "owned/needed". */
-interface CostChip {
-  readonly entry: WalletEntry;
-  readonly amount: number;
-  readonly root: HTMLElement;
-  readonly value: HTMLElement;
+  /** Under the name: the price, or how far along the recipe is. */
+  readonly cost: HTMLElement;
 }
 
 /**
- * Lists a vendor's items, grouped by category when there are several (objects, consumables, weapons, hats, armors,
- * capes); a filter bar narrows them by rarity, type and element, and groups them along one of them instead.
- * A click (or its number key, for the first nine listed) sends `shop:purchase-requested`. Each price is shown in its
- * currency, and the header shows the balance of every currency the vendor takes. Every item shows its rarity;
- * outfit items wear its color and list the resources of their recipe, each as "owned/needed".
+ * A vendor's stall, a large window like the inventory's:
+ * - on the left, everything the vendor offers as tiles, under a filter bar (rarity, type, element) that also groups
+ *   them; each tile shows its rarity, its price (in red while it cannot be paid) or, for an outfit item, how much of
+ *   its recipe is gathered, and a check once owned;
+ * - on the right, the card of the selected item: large icon, rarity, what it is, its description, what it gives
+ *   (element, power and effect of a weapon; health, characteristics and perks of an outfit item), then its cost line
+ *   by line, each with what is owned, where to find a missing resource, and the button that buys or crafts it.
+ * A click on a tile selects it, a double click (or its number key, for the first nine listed) buys it right away:
+ * `shop:purchase-requested`. The header shows the balance of every currency the vendor takes.
  * Owned weapons and outfits, even lying in the world, are sold out.
  */
 export class ShopPanel extends Panel {
@@ -63,15 +61,18 @@ export class ShopPanel extends Panel {
   private readonly currencies: readonly Currency[];
   private readonly types: readonly FilterType[];
   private readonly filter: ItemFilter;
+  private readonly catalog = el("div", "bag shop__catalog");
+  private readonly detail = el("div", "shop__detail");
   private readonly empty = el("p", "panel__empty", "Aucun objet ne correspond à ces filtres.");
   /** The items listed, in order: the number keys buy the first nine. */
   private shown: ItemId[] = [];
-  private readonly slots = new Map<ItemId, Slot>();
-  private readonly chips = new Map<ItemId, CostChip[]>();
+  private selected: ItemId | null = null;
+  private readonly tiles = new Map<ItemId, Tile>();
   private balances: Balances = zeroBalances();
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
+  private stats: CharacterStats = zeroStats();
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -81,62 +82,35 @@ export class ShopPanel extends Panel {
     { vendor, title, shortcut }: ShopPanelOptions,
     controls = GAME_CONFIG.controls,
   ) {
-    super(container, { title, shortcut, onClose });
+    super(container, { title, shortcut, onClose, wide: true });
     this.items = VENDOR_ITEMS[vendor];
     this.currencies = CURRENCIES.filter((currency) => this.items.some((id) => (ITEMS[id].cost[currency] ?? 0) > 0));
-    this.footer.append("Les achats rejoignent l'inventaire", keycap(controls.inventory));
+    this.list.classList.add("shop");
+    this.footer.append(
+      "Clique pour voir le détail · double-clic ou chiffre pour acheter · les achats rejoignent l'inventaire",
+      keycap(controls.inventory),
+    );
     const categories = [...new Set(this.items.map(categoryOf))];
     this.types = categories.map((category) => ({ value: category, label: CATEGORY_LABELS[category] }));
     this.filter = new ItemFilter(this.types, () => this.render());
-    this.root.insertBefore(this.filter.root, this.list);
 
-    for (const id of this.items) {
-      const { label, description, cost } = ITEMS[id];
-      const slot = el("button", "slot");
-      slot.type = "button";
-      slot.style.setProperty("--accent", ITEM_ACCENTS[id]);
+    for (const id of this.items) this.tiles.set(id, this.createTile(id));
 
-      const body = el("span", "slot__body");
-      const item = ITEMS[id];
-      const rarity = el("span", "slot__rarity", RARITY_LABELS[item.rarity]);
-      rarity.style.setProperty("--rarity", RARITY_COLORS[item.rarity]);
-      body.append(rarity, el("span", "slot__name", label), el("span", "slot__desc", description));
-      if (item.kind === "cosmetic") {
-        slot.classList.add("slot--rarity");
-        body.append(el("span", "slot__desc slot__bonus", itemBonus(item)));
-      }
-      const chips = costEntries(cost).map(([entry, amount]) => createChip(entry, amount));
-      this.chips.set(id, chips);
-      const costs = el("span", "slot__cost");
-      costs.append(...chips.map((chip) => chip.root));
-      const side = el("span", "slot__side");
-      const key = keycap("Digit1");
-      side.append(costs, el("span", "slot__owned", "Possédé"), key);
-
-      const iconBox = icon(ITEM_ICONS[id], "slot__icon");
-      markElement(iconBox, id);
-      const element = weaponElement(id);
-      if (element) {
-        // The element named under the description too, in its color.
-        const tag = el("span", "slot__desc slot__element", `Élément : ${STAT_LABELS[element]}`);
-        tag.style.setProperty("--element", STAT_ACCENTS[element]);
-        body.append(tag);
-        const effect = weaponEffect(id);
-        if (effect) body.append(el("span", "slot__desc slot__effect", effect));
-      }
-      slot.append(iconBox, body, side);
-      slot.addEventListener("click", () => this.buy(id));
-      this.slots.set(id, { root: slot, key });
-    }
-
+    const side = el("div", "inventory__side");
+    side.append(this.filter.root, this.catalog);
+    this.list.append(side, this.detail);
     this.render();
-    this.refresh();
     this.unsubscribers = [
       events.on("wallet:changed", (balances) => {
         this.balances = balances;
         this.refresh();
       }),
       events.on("item:purchased", ({ itemId }) => this.flash(itemId)),
+      events.on("character:changed", ({ base, bonus }) => {
+        this.stats = totalStats(base, bonus);
+        this.showDetail();
+        this.tooltip.update();
+      }),
       events.on("inventory:changed", ({ counts, held, away }) => {
         this.counts = counts;
         this.held = held;
@@ -148,12 +122,44 @@ export class ShopPanel extends Panel {
 
   activate(index: number): void {
     const id = this.shown[index];
-    if (id) this.buy(id);
+    if (!id) return;
+    this.select(id);
+    this.buy(id);
   }
 
   override dispose(): void {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     super.dispose();
+  }
+
+  private createTile(id: ItemId): Tile {
+    const item = ITEMS[id];
+    const root = el("button", "tile tile--rarity shop-tile");
+    root.type = "button";
+    root.style.setProperty("--accent", ITEM_ACCENTS[id]);
+    root.style.setProperty("--rarity", RARITY_COLORS[item.rarity]);
+    const iconBox = icon(ITEM_ICONS[id], "tile__icon");
+    markElement(iconBox, id);
+    const key = el("kbd", "key tile__key");
+    const cost = el("span", "shop-tile__cost");
+    root.append(
+      iconBox,
+      el("span", "tile__name", item.label),
+      el("span", "shop-tile__rarity", RARITY_LABELS[item.rarity]),
+      cost,
+      key,
+      el("span", "tile__check", "✓"),
+    );
+    root.addEventListener("click", () => this.select(id));
+    root.addEventListener("dblclick", () => this.buy(id));
+    this.tooltip.bind(root, () => itemTip(id, this.stats));
+    return { root, key, cost };
+  }
+
+  private select(id: ItemId): void {
+    if (this.selected === id) return;
+    this.selected = id;
+    this.refresh();
   }
 
   private buy(id: ItemId): void {
@@ -178,65 +184,172 @@ export class ShopPanel extends Panel {
       this.items.filter((id) => this.filter.matches(filterableItem(id))),
       filterableItem,
     );
-    const groups = new Set(this.shown.map((id) => this.filter.groupOf(filterableItem(id))));
     const children: HTMLElement[] = [];
-    let group: string | null = null;
+    let heading: string | null = null;
+    let grid: HTMLElement | null = null;
+    const groups = new Set(this.shown.map((id) => this.filter.groupOf(filterableItem(id))));
     this.shown.forEach((id, index) => {
-      const heading = this.filter.groupOf(filterableItem(id));
-      if (groups.size > 1 && heading !== group) {
-        group = heading;
-        children.push(el("h3", "panel__section", heading));
+      const group = this.filter.groupOf(filterableItem(id));
+      if (!grid || group !== heading) {
+        heading = group;
+        if (groups.size > 1) children.push(el("h3", "panel__section", group));
+        grid = el("div", "bag__grid");
+        children.push(grid);
       }
-      const { root, key } = this.slots.get(id)!;
+      const { root, key } = this.tiles.get(id)!;
       key.hidden = index >= DIGIT_KEYS;
       key.textContent = String(index + 1);
-      children.push(root);
+      grid.append(root);
     });
-    this.list.replaceChildren(...(children.length ? children : [this.empty]));
+    this.catalog.replaceChildren(...(children.length ? children : [this.empty]));
+    if (!this.selected || !this.shown.includes(this.selected)) this.selected = this.shown[0] ?? null;
+    this.refresh();
   }
 
   private refresh(): void {
-    this.headerExtra.replaceChildren(
-      ...this.currencies.map((currency: Currency) => {
-        const balance = el("span", "price");
-        balance.style.setProperty("--price", WALLET_COLORS[currency]);
-        balance.append(icon(WALLET_ICONS[currency]), String(this.balances[currency]));
-        return balance;
-      }),
-    );
-    for (const [id, { root: slot }] of this.slots) {
-      const missing = this.missing(id);
-      const soldOut = this.isSoldOut(id);
-      slot.disabled = soldOut || missing.length > 0;
-      slot.classList.toggle("slot--owned", soldOut);
-      if (soldOut) slot.title = "Déjà à toi";
-      else if (missing.length > 0) slot.title = `Il manque : ${missing.map(([entry, lacking]) => amountLabel(entry, lacking)).join(", ")}`;
-      else slot.title = ITEMS[id].kind === "cosmetic" ? "Fabriquer" : "Acheter";
-      for (const { entry, amount, root, value } of this.chips.get(id)!) {
-        root.classList.toggle("price--missing", this.balances[entry] < amount);
-        // A recipe shows how many of each resource are owned; a price is a plain amount.
-        if (!isCurrency(entry)) value.textContent = `${Math.min(this.balances[entry], amount)}/${amount}`;
-      }
+    this.headerExtra.replaceChildren(...this.currencies.map((currency) => balanceChip(currency, this.balances[currency])));
+    for (const [id, tile] of this.tiles) this.refreshTile(id, tile);
+    this.showDetail();
+  }
+
+  private refreshTile(id: ItemId, { root, cost }: Tile): void {
+    const soldOut = this.isSoldOut(id);
+    const affordable = this.missing(id).length === 0;
+    root.classList.toggle("tile--equipped", soldOut);
+    root.classList.toggle("shop-tile--selected", id === this.selected);
+    root.classList.toggle("shop-tile--locked", !soldOut && !affordable);
+    if (soldOut) {
+      cost.replaceChildren(el("span", "shop-tile__owned", "Possédé"));
+      return;
+    }
+    const entries = costEntries(ITEMS[id].cost);
+    if (entries.every(([entry]) => isCurrency(entry))) {
+      cost.replaceChildren(...entries.map(([entry, amount]) => priceChip(entry, amount, this.balances[entry] >= amount)));
+    } else {
+      // A recipe: how much of it is gathered, as a bar.
+      const needed = entries.reduce((sum, [, amount]) => sum + amount, 0);
+      const owned = entries.reduce((sum, [entry, amount]) => sum + Math.min(this.balances[entry], amount), 0);
+      cost.replaceChildren(progressBar(owned / needed, affordable ? "Prêt à fabriquer" : `${owned}/${needed}`));
     }
   }
 
+  /** The card of the selected item. */
+  private showDetail(): void {
+    const id = this.selected;
+    if (!id) {
+      this.detail.replaceChildren(el("p", "panel__empty", "Choisis un objet pour voir ses détails."));
+      return;
+    }
+    const item = ITEMS[id];
+    const card: HTMLElement[] = [];
+    this.detail.style.setProperty("--accent", ITEM_ACCENTS[id]);
+    this.detail.style.setProperty("--rarity", RARITY_COLORS[item.rarity]);
+
+    const head = el("div", "shop__head");
+    const big = icon(ITEM_ICONS[id], "shop__icon");
+    markElement(big, id);
+    const titles = el("div", "shop__titles");
+    titles.append(
+      el("span", "shop__rarity", RARITY_LABELS[item.rarity]),
+      el("h3", "shop__name", item.label),
+      el("span", "shop__kind", CATEGORY_NAMES[categoryOf(id)]),
+    );
+    head.append(big, titles);
+    card.push(head, el("p", "shop__desc", item.description));
+
+    const stats = itemLines(id, this.stats);
+    if (stats.length) card.push(section(item.kind === "cosmetic" ? "Bonus une fois portée" : "Caractéristiques", stats));
+
+    const entries = costEntries(item.cost);
+    const recipe = isRecipe(id);
+    card.push(section(recipe ? "Recette" : "Prix", entries.map(([entry, amount]) => this.costLine(entry, amount))));
+
+    if (item.kind === "consumable" || item.kind === "placeable") {
+      card.push(el("p", "shop__owned-count", this.counts[id] > 0 ? `Dans ton sac : ×${this.counts[id]}` : "Tu n'en as pas encore."));
+    }
+    card.push(this.action(id));
+    this.detail.replaceChildren(...card);
+  }
+
+  /** One entry of the cost: what it is (and who drops it), owned against needed, and a bar. */
+  private costLine(entry: WalletEntry, amount: number): HTMLElement {
+    const owned = this.balances[entry];
+    const enough = owned >= amount;
+    const line = el("div", `shop-cost${enough ? " shop-cost--met" : ""}`);
+    line.style.setProperty("--price", WALLET_COLORS[entry]);
+    const text = el("span", "shop-cost__text");
+    text.append(el("span", "shop-cost__name", isCurrency(entry) ? amountLabel(entry, amount) : RESOURCES[entry].label));
+    if (!isCurrency(entry)) text.append(el("span", "shop-cost__source", `Sur : ${RESOURCES[entry].source}`));
+    const count = el("span", "shop-cost__count", isCurrency(entry) ? `${owned} en poche` : `${Math.min(owned, amount)}/${amount}`);
+    line.append(icon(WALLET_ICONS[entry], "shop-cost__icon"), text, count, progressBar(Math.min(owned / amount, 1)));
+    return line;
+  }
+
+  /** The buy (or craft) button, or why it cannot be pressed. */
+  private action(id: ItemId): HTMLElement {
+    const box = el("div", "shop__action");
+    const recipe = isRecipe(id);
+    const button = el("button", "shop__buy", recipe ? "Fabriquer" : "Acheter");
+    button.type = "button";
+    button.addEventListener("click", () => this.buy(id));
+    const missing = this.missing(id);
+    if (this.isSoldOut(id)) {
+      button.disabled = true;
+      button.textContent = "Déjà possédé";
+      box.append(button, el("p", "shop__hint", "Tu l'as déjà : retrouve-le dans ton inventaire."));
+    } else if (missing.length > 0) {
+      button.disabled = true;
+      box.append(button, el("p", "shop__hint shop__hint--missing", `Il manque : ${missing.map(([entry, lacking]) => amountLabel(entry, lacking)).join(", ")}`));
+    } else {
+      box.append(button);
+    }
+    return box;
+  }
+
   private flash(id: ItemId): void {
-    const slot = this.slots.get(id)?.root;
-    if (!slot) return;
-    slot.classList.remove("slot--flash");
-    void slot.offsetWidth; // restart the CSS animation
-    slot.classList.add("slot--flash");
+    for (const target of [this.tiles.get(id)?.root, this.selected === id ? this.detail : null]) {
+      if (!target) continue;
+      target.classList.remove("shop--flash");
+      void target.offsetWidth; // restart the CSS animation
+      target.classList.add("shop--flash");
+    }
   }
 }
 
-/** A cost entry: its icon, in its color, and its amount. */
-function createChip(entry: WalletEntry, amount: number): CostChip {
-  const root = el("span", "price");
-  root.style.setProperty("--price", WALLET_COLORS[entry]);
-  root.title = isCurrency(entry) ? amountLabel(entry, amount) : RESOURCES[entry].label;
-  const value = el("span", undefined, String(amount));
-  root.append(icon(WALLET_ICONS[entry]), value);
-  return { entry, amount, root, value };
+/** Outfit items are crafted from resources rather than bought. */
+function isRecipe(id: ItemId): boolean {
+  return ITEMS[id].kind === "cosmetic";
+}
+
+function balanceChip(currency: Currency, amount: number): HTMLElement {
+  const balance = el("span", "price shop__balance");
+  balance.style.setProperty("--price", WALLET_COLORS[currency]);
+  balance.title = amountLabel(currency, amount);
+  balance.append(icon(WALLET_ICONS[currency]), String(amount));
+  return balance;
+}
+
+function priceChip(entry: WalletEntry, amount: number, enough: boolean): HTMLElement {
+  const chip = el("span", `price${enough ? "" : " price--missing"}`);
+  chip.style.setProperty("--price", WALLET_COLORS[entry]);
+  chip.append(icon(WALLET_ICONS[entry]), String(amount));
+  return chip;
+}
+
+/** A thin bar filled to `share` (0 to 1), with an optional label over it. */
+function progressBar(share: number, label?: string): HTMLElement {
+  const bar = el("span", `shop-bar${share >= 1 ? " shop-bar--full" : ""}`);
+  const fill = el("span", "shop-bar__fill");
+  fill.style.width = `${Math.round(Math.min(share, 1) * 100)}%`;
+  bar.append(fill);
+  if (label) bar.append(el("span", "shop-bar__label", label));
+  return bar;
+}
+
+function section(title: string, lines: readonly HTMLElement[]): HTMLElement {
+  const box = el("div", "shop__section");
+  box.append(el("h4", "panel__section", title), ...lines);
+  return box;
 }
 
 function zeroCounts(): Readonly<Record<ItemId, number>> {

@@ -1,5 +1,6 @@
 import type { Disposable } from "@/core/types";
 import { el, keycap } from "../dom";
+import { ItemTooltip } from "../ItemTooltip";
 
 /** Number keys bound to the slots of the open panel (1 to 9); slots beyond are click-only. */
 export const DIGIT_KEYS = 9;
@@ -23,6 +24,8 @@ export abstract class Panel implements Disposable {
   protected readonly headerExtra = el("div", "panel__extra");
   protected readonly list = el("div", "panel__list");
   protected readonly footer = el("footer", "panel__footer");
+  /** The card describing the element under the pointer. */
+  protected readonly tooltip: ItemTooltip;
 
   constructor(container: HTMLElement, { title, shortcut, onClose, wide = false }: PanelOptions) {
     this.root.classList.toggle("panel--wide", wide);
@@ -37,12 +40,14 @@ export abstract class Panel implements Disposable {
     header.append(heading, this.headerExtra, close);
     this.root.append(header, this.list, this.footer);
     this.root.inert = true;
+    this.tooltip = new ItemTooltip(this.root);
     container.appendChild(this.root);
   }
 
   setOpen(open: boolean): void {
     this.root.classList.toggle("panel--open", open);
     this.root.inert = !open;
+    if (!open) this.tooltip.hide();
   }
 
   /** Triggers the slot at `index` (number-key shortcut). */

@@ -33,7 +33,8 @@ import {
   STAT_ICONS,
   WALLET_ICONS,
 } from "../icons";
-import { elementHint, itemBonus, PERK_LABELS, STAT_LABELS, weaponEffect } from "../statTexts";
+import { itemTip, note, resourceTip, spellTip, totalStats, zeroStats, type CharacterStats } from "../itemDetails";
+import { PERK_LABELS, STAT_LABELS } from "../statTexts";
 import { filterableItem, ItemFilter, type Filterable, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -142,6 +143,9 @@ export class InventoryPanel extends Panel {
   private weapons: Loadout = [null, null];
   private outfit: Outfit = { head: null, torso: null, back: null, feet: null };
   private spell: SpellId = SPELL_IDS[0];
+  private stats: CharacterStats = zeroStats();
+  /** What a click on each place of the doll does, shown at the bottom of its card. */
+  private readonly hints = new Map<DollSlot, string>();
   /** What is being dragged from the grid or the doll. */
   private dragging: ItemId | null = null;
   /** Ids of the listed tiles that answer the number keys, in order. */
@@ -210,7 +214,11 @@ export class InventoryPanel extends Panel {
         this.balances = balances;
         this.showResources(balances);
       }),
-      events.on("character:changed", (character) => this.showBonus(character)),
+      events.on("character:changed", (character) => {
+        this.stats = totalStats(character.base, character.bonus);
+        this.showBonus(character);
+        this.tooltip.update();
+      }),
     ];
   }
 
@@ -235,6 +243,12 @@ export class InventoryPanel extends Panel {
     text.append(el("span", "doll-slot__label", DOLL_LABELS[slot]), name, state);
     button.append(iconBox, text);
     button.addEventListener("click", () => this.pickPlace(slot));
+    this.tooltip.bind(button, () => {
+      const id = slot === "spell" ? null : slot === "primary" || slot === "secondary" ? this.weapons[slot === "primary" ? 0 : 1] : this.outfit[slot];
+      const tip = slot === "spell" ? spellTip(this.spell, this.stats) : id ? itemTip(id, this.stats) : null;
+      const hint = this.hints.get(slot);
+      return tip && hint ? [...tip, note(hint, true)] : tip;
+    });
 
     // Dragging an item over its place.
     button.addEventListener("dragover", (event) => {
@@ -273,13 +287,8 @@ export class InventoryPanel extends Panel {
     const iconBox = icon(ITEM_ICONS[id], "tile__icon");
     markElement(iconBox, id);
     root.append(iconBox, el("span", "tile__name", item.label), detail, key, el("span", "tile__check", "✓"));
-    const rarity = `${item.label} · ${RARITY_LABELS[item.rarity]}`;
-    if (item.kind === "cosmetic") {
-      root.classList.add("tile--rarity");
-      root.title = `${rarity} · ${itemBonus(item)}`;
-    } else if (item.kind === "weapon") root.title = [rarity, elementHint(id), weaponEffect(id), item.description].filter(Boolean).join(" · ");
-    else if (item.kind === "consumable") root.title = `${rarity} : ${item.description}`;
-    else root.title = rarity;
+    if (item.kind === "cosmetic") root.classList.add("tile--rarity");
+    this.tooltip.bind(root, () => itemTip(id, this.stats));
     root.addEventListener("click", () => this.pick(id));
     if (isWeapon(id) || isCosmetic(id)) {
       root.draggable = true;
@@ -291,11 +300,11 @@ export class InventoryPanel extends Panel {
   }
 
   private createSpellTile(id: SpellId): HTMLButtonElement {
-    const { label, description, cost } = SPELLS[id];
+    const { label, cost } = SPELLS[id];
     const root = el("button", "tile");
     root.type = "button";
     root.style.setProperty("--accent", SPELL_ACCENTS[id]);
-    root.title = `${label} : ${description}`;
+    this.tooltip.bind(root, () => spellTip(id, this.stats));
     const detail = el("span", "tile__detail", `${cost} magie`);
     const key = el("kbd", "key tile__key");
     root.append(icon(SPELL_ICONS[id], "tile__icon"), el("span", "tile__name", label), detail, key, el("span", "tile__check", "✓"));
@@ -305,10 +314,10 @@ export class InventoryPanel extends Panel {
   }
 
   private createResourceTile(id: ResourceId): HTMLElement {
-    const { label, rarity, source } = RESOURCES[id];
+    const { label, rarity } = RESOURCES[id];
     const root = el("div", "tile tile--resource tile--rarity");
     root.style.setProperty("--accent", RARITY_COLORS[rarity]);
-    root.title = `${label} · ${RARITY_LABELS[rarity]} · ${source}`;
+    this.tooltip.bind(root, () => resourceTip(id));
     const count = el("span", "tile__count", "0");
     root.append(icon(WALLET_ICONS[id], "tile__icon"), el("span", "tile__name", label), count);
     this.resourceTiles.set(id, { root, count });
@@ -456,7 +465,7 @@ export class InventoryPanel extends Panel {
     spell.icon.innerHTML = SPELL_ICONS[this.spell];
     spell.name.textContent = label;
     spell.state.textContent = "Cliquer pour changer";
-    spell.button.title = `${label} : ${SPELLS[this.spell].description}`;
+    this.hints.set("spell", "Cliquer pour changer de sort");
   }
 
   /** Shows `id` in its place of the doll (and on the silhouette), or the place empty. */
@@ -469,7 +478,7 @@ export class InventoryPanel extends Panel {
     markElement(place.icon, id);
     place.name.textContent = id ? ITEMS[id].label : "Vide";
     place.state.textContent = state;
-    place.button.title = id ? `${ITEMS[id].label}${hint ? ` · ${hint}` : ""}` : `${DOLL_LABELS[slot]} : vide`;
+    this.hints.set(slot, id ? hint : "");
     if (place.worn) {
       place.worn.hidden = !filled;
       place.worn.innerHTML = id ? ITEM_ICONS[id] : "";
