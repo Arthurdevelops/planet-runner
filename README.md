@@ -267,6 +267,8 @@ src/
 │   ├── LevelBar.ts                 # niveau et barre d'expérience sous la barre de magie, points à répartir (touche P), flash au passage de niveau ("character:changed", "character:leveled-up")
 │   ├── statTexts.ts                # libellés des caractéristiques (STAT_LABELS), armes qu'elles renforcent (statTargets), bonus d'une tenue (itemBonus), élément d'une arme (weaponElement, elementHint)
 │   ├── elementBadge.ts             # markElement : pastille de l'élément d'une arme dans le coin de son icône
+│   ├── itemDetails.ts              # ce que donne un objet (dégâts d'une arme selon les caractéristiques, bonus d'une tenue, effet d'une potion) et contenu des infobulles (itemTip, spellTip, resourceTip)
+│   ├── ItemTooltip.ts              # infobulle au-dessus d'un élément survolé ou focalisé d'un panneau (inventaire, étal), reconstruite à chaque affichage
 │   ├── start/
 │   │   ├── StartScreen.ts          # écran de démarrage : liste des personnages (jouer, supprimer) et création (nom + AppearanceForm)
 │   │   ├── AppearanceForm.ts       # tous les choix d'apparence (styles et nuanciers), partagé par la création et la potion de métamorphose

@@ -1,5 +1,4 @@
 import { GAME_CONFIG } from "@/config/game.config";
-import { PERK_IDS, STAT_IDS } from "@/game/character/stats";
 import type { Balances, Currency, GameEventBus } from "@/game/events/GameEvents";
 import {
   amountLabel,
@@ -19,24 +18,13 @@ import {
   ITEM_IDS,
   ITEMS,
   VENDOR_ITEMS,
-  type ItemCategory,
   type ItemId,
   type Vendor,
 } from "@/game/items/catalog";
 import { el, icon, keycap } from "../dom";
 import { markElement } from "../elementBadge";
-import {
-  HEART_ICON,
-  ITEM_ACCENTS,
-  ITEM_ICONS,
-  PERK_ACCENTS,
-  PERK_ICONS,
-  STAT_ACCENTS,
-  STAT_ICONS,
-  WALLET_COLORS,
-  WALLET_ICONS,
-} from "../icons";
-import { PERK_LABELS, STAT_LABELS, weaponEffect } from "../statTexts";
+import { ITEM_ACCENTS, ITEM_ICONS, WALLET_COLORS, WALLET_ICONS } from "../icons";
+import { CATEGORY_NAMES, itemLines, itemTip, totalStats, zeroStats, type CharacterStats } from "../itemDetails";
 import { filterableItem, ItemFilter, type FilterType } from "./ItemFilter";
 import { DIGIT_KEYS, Panel } from "./Panel";
 
@@ -47,17 +35,6 @@ export interface ShopPanelOptions {
   /** Key that toggles the panel, shown next to the title. */
   shortcut: string;
 }
-
-/** What an item is, in the singular, under its name in the detail card. */
-const CATEGORY_NAMES: Readonly<Record<ItemCategory, string>> = {
-  placeable: "Objet",
-  consumable: "Consommable",
-  weapon: "Arme",
-  head: "Coiffe",
-  torso: "Armure",
-  back: "Cape",
-  feet: "Bottes",
-};
 
 interface Tile {
   readonly root: HTMLButtonElement;
@@ -95,6 +72,7 @@ export class ShopPanel extends Panel {
   private counts = zeroCounts();
   private away = zeroCounts();
   private held: ItemId | null = null;
+  private stats: CharacterStats = zeroStats();
   private readonly unsubscribers: (() => void)[];
 
   constructor(
@@ -128,6 +106,11 @@ export class ShopPanel extends Panel {
         this.refresh();
       }),
       events.on("item:purchased", ({ itemId }) => this.flash(itemId)),
+      events.on("character:changed", ({ base, bonus }) => {
+        this.stats = totalStats(base, bonus);
+        this.showDetail();
+        this.tooltip.update();
+      }),
       events.on("inventory:changed", ({ counts, held, away }) => {
         this.counts = counts;
         this.held = held;
@@ -169,6 +152,7 @@ export class ShopPanel extends Panel {
     );
     root.addEventListener("click", () => this.select(id));
     root.addEventListener("dblclick", () => this.buy(id));
+    this.tooltip.bind(root, () => itemTip(id, this.stats));
     return { root, key, cost };
   }
 
@@ -236,7 +220,6 @@ export class ShopPanel extends Panel {
     root.classList.toggle("shop-tile--locked", !soldOut && !affordable);
     if (soldOut) {
       cost.replaceChildren(el("span", "shop-tile__owned", "Possédé"));
-      root.title = `${ITEMS[id].label} · déjà à toi`;
       return;
     }
     const entries = costEntries(ITEMS[id].cost);
@@ -248,7 +231,6 @@ export class ShopPanel extends Panel {
       const owned = entries.reduce((sum, [entry, amount]) => sum + Math.min(this.balances[entry], amount), 0);
       cost.replaceChildren(progressBar(owned / needed, affordable ? "Prêt à fabriquer" : `${owned}/${needed}`));
     }
-    root.title = `${ITEMS[id].label} · ${affordable ? (isRecipe(id) ? "double-clic pour fabriquer" : "double-clic pour acheter") : "ressources ou fonds insuffisants"}`;
   }
 
   /** The card of the selected item. */
@@ -275,7 +257,7 @@ export class ShopPanel extends Panel {
     head.append(big, titles);
     card.push(head, el("p", "shop__desc", item.description));
 
-    const stats = this.statLines(id);
+    const stats = itemLines(id, this.stats);
     if (stats.length) card.push(section(item.kind === "cosmetic" ? "Bonus une fois portée" : "Caractéristiques", stats));
 
     const entries = costEntries(item.cost);
@@ -287,33 +269,6 @@ export class ShopPanel extends Panel {
     }
     card.push(this.action(id));
     this.detail.replaceChildren(...card);
-  }
-
-  /** What the item gives: a weapon's element, power and effect; an outfit item's health, characteristics and perks. */
-  private statLines(id: ItemId): HTMLElement[] {
-    const item = ITEMS[id];
-    if (item.kind === "weapon") {
-      const lines = [
-        statLine(STAT_ICONS[item.stat], STAT_ACCENTS[item.stat], "Élément", STAT_LABELS[item.stat]),
-        statLine(ITEM_ICONS[id], RARITY_COLORS[item.rarity], "Puissance", `×${item.power.toLocaleString("fr-FR")}`),
-      ];
-      const effect = weaponEffect(id);
-      if (effect) lines.push(el("p", "shop__note", effect));
-      lines.push(el("p", "shop__note shop__note--muted", `Chaque point de ${STAT_LABELS[item.stat]} augmente ses dégâts.`));
-      return lines;
-    }
-    if (item.kind !== "cosmetic") return [];
-    const lines: HTMLElement[] = [];
-    if (item.health > 0) lines.push(statLine(HEART_ICON, "var(--health)", "Points de vie", `+${item.health}`));
-    for (const stat of STAT_IDS) {
-      const points = item.stats[stat];
-      if (points) lines.push(statLine(STAT_ICONS[stat], STAT_ACCENTS[stat], STAT_LABELS[stat], `+${points}`));
-    }
-    for (const perk of PERK_IDS) {
-      const bonus = item.perks[perk];
-      if (bonus) lines.push(statLine(PERK_ICONS[perk], PERK_ACCENTS[perk], PERK_LABELS[perk], `+${Math.round(bonus * 100)} %`));
-    }
-    return lines;
   }
 
   /** One entry of the cost: what it is (and who drops it), owned against needed, and a bar. */
@@ -389,13 +344,6 @@ function progressBar(share: number, label?: string): HTMLElement {
   bar.append(fill);
   if (label) bar.append(el("span", "shop-bar__label", label));
   return bar;
-}
-
-function statLine(svg: string, color: string, label: string, value: string): HTMLElement {
-  const line = el("div", "shop-stat");
-  line.style.setProperty("--stat", color);
-  line.append(icon(svg, "shop-stat__icon"), el("span", "shop-stat__label", label), el("span", "shop-stat__value", value));
-  return line;
 }
 
 function section(title: string, lines: readonly HTMLElement[]): HTMLElement {

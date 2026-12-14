@@ -1639,7 +1639,7 @@ button.shop-tile--selected:hover:not(:disabled) {
   margin: 0 0 2px;
 }
 
-.shop-stat {
+.item-stat {
   display: grid;
   grid-template-columns: 26px 1fr auto;
   align-items: center;
@@ -1649,37 +1649,37 @@ button.shop-tile--selected:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.shop-stat__icon {
+.item-stat__icon {
   display: grid;
   place-items: center;
   color: var(--stat);
 }
 
-.shop-stat__icon svg {
+.item-stat__icon svg {
   width: 18px;
   height: 18px;
 }
 
-.shop-stat__label {
+.item-stat__label {
   font-size: 13px;
 }
 
-.shop-stat__value {
+.item-stat__value {
   color: var(--stat);
   font-size: 14px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.shop__note {
+.item-note {
   margin: 2px 0 0;
-  color: color-mix(in srgb, var(--rarity) 70%, var(--text));
+  color: color-mix(in srgb, var(--rarity, var(--gem)) 70%, var(--text));
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.4;
 }
 
-.shop__note--muted {
+.item-note--muted {
   color: var(--muted);
   font-weight: 400;
 }
@@ -2819,6 +2819,107 @@ button.shop-tile--selected:hover:not(:disabled) {
   .start__body .preview {
     grid-row: 1;
   }
+}
+
+/* ---------- Item tooltip: the card over a tile of the inventory or the shop ---------- */
+
+.item-tip {
+  position: absolute;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  width: 270px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: rgba(14, 18, 36, 0.96);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  text-align: left;
+  pointer-events: none;
+  animation: item-tip-in 0.12s var(--ease-out);
+}
+
+.item-tip[hidden] {
+  display: none;
+}
+
+@keyframes item-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.item-tip--below {
+  animation-name: item-tip-in-below;
+}
+
+@keyframes item-tip-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.item-tip__head {
+  display: grid;
+  gap: 1px;
+}
+
+.item-tip__rarity {
+  color: var(--rarity);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.item-tip__name {
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.item-tip__kind {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.item-tip__desc {
+  margin: 0;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.item-tip__lines {
+  display: grid;
+  gap: 4px;
+}
+
+.item-tip .item-stat {
+  padding: 4px 8px;
+  gap: 8px;
+  grid-template-columns: 20px 1fr auto;
+}
+
+.item-tip .item-stat__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.item-tip .item-stat__label {
+  font-size: 12px;
+}
+
+.item-tip .item-stat__value {
+  font-size: 13px;
+}
+
+.item-tip .item-note {
+  margin: 0;
+  font-size: 11.5px;
 }
 
 /* ---------- Filter bar: rarity, type, element and sort, over the lists of the panels ---------- */
