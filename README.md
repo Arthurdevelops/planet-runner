@@ -223,6 +223,8 @@ src/
 │   │   ├── gateway/
 │   │   │   ├── Gateway.ts          # passage vers une autre planète : entrée à pied → aspiration ("travel:started", Traveler.warp) → "travel:requested" ; receive() à l'arrivée ; scellé sous son niveau minimal (Progress → "gateway:locked") ; gatewayClearing
 │   │   │   └── gatewayModels.ts    # modèles : grands portails de pierre (portal, titan doré ; vortex en shader, runes, piliers-obstacles) et petite faille temporelle (déchirure en shader tournée vers la caméra, débris en orbite) ; setOpen (éteint quand scellé)
+│   │   ├── lore/
+│   │   │   └── LoreStone.ts        # Stèle des Anciens (planète natale) : immense roche moussue, tablette aux runes gravées (CanvasTexture), cristal flottant ; obstacle ; "lore:changed" { canRead } au pied ; loreStoneClearing
 │   │   ├── arena/
 │   │   │   └── Arena.ts            # arène du boss : sol de sable, piliers-obstacles, braseros, colonne de lumière ; cercle rouge des frappes au sol ("boss:telegraphed") et onde de choc ("boss:slammed") ; arenaClearing
 │   │   └── environment/
@@ -270,7 +272,7 @@ src/
 │   ├── itemDetails.ts              # ce que donne un objet (dégâts d'une arme selon les caractéristiques, bonus d'une tenue, effet d'une potion) et contenu des infobulles (itemTip, spellTip, resourceTip)
 │   ├── ItemTooltip.ts              # infobulle au-dessus d'un élément survolé ou focalisé d'un panneau (inventaire, étal), reconstruite à chaque affichage
 │   ├── start/
-│   │   ├── StartScreen.ts          # écran de démarrage : liste des personnages (jouer, supprimer) et création (nom + AppearanceForm)
+│   │   ├── StartScreen.ts          # écran titre de jeu vidéo (ciel, planète et lune en CSS, logo, « appuie sur une touche ») → menu principal au clavier ou à la souris (Continuer, Personnages, Nouvelle partie) → liste des personnages (jouer, supprimer) ou création (nom + AppearanceForm) ; figurine sur scène avec plaque de nom
 │   │   ├── AppearanceForm.ts       # tous les choix d'apparence (styles et nuanciers), partagé par la création et la potion de métamorphose
 │   │   └── CharacterPreview.ts     # figurine du personnage qui tourne sur un socle, dans son propre petit WebGLRenderer (glisser pour la tourner)
 │   ├── SpellSlot.ts                # emplacement de sort (bas gauche) : sort, coût, touches, magie insuffisante, recharge ("spell:changed", "mana:changed", "spell:cast") ; clic → "spell:equip-requested"
@@ -283,6 +285,7 @@ src/
 │   └── panels/
 │       ├── Panel.ts                # panneau de base : latéral, ou grande fenêtre centrée (`wide`) ; en-tête, liste, pied, ouverture ; DIGIT_KEYS (touches 1 à 9)
 │       ├── ItemFilter.ts           # barre de filtres (rareté, type, élément) et tri ; Filterable, filterableItem, elementsOf
+│       ├── LorePanel.ts            # ce que dit la Stèle des Anciens (grande fenêtre, touche T à son pied) : niveaux, caractéristiques, consommables, habitants, portails ; chiffres lus dans GAME_CONFIG
 │       ├── AppearancePanel.ts      # potion de métamorphose (grande fenêtre) : figurine (CharacterPreview, seulement ouverte) + AppearanceForm → "appearance:change-requested"
 │       ├── ShopPanel.ts            # étal d'un marchand (armes ou provisions), grande fenêtre comme l'inventaire : tuiles filtrées à gauche, fiche de l'objet choisi à droite (bonus, coût ligne par ligne) → "shop:purchase-requested" (armes et tenues possédées affichées « Possédé »)
 │       ├── InventoryPanel.ts       # inventaire en grande fenêtre : à gauche la silhouette du personnage et ses emplacements (coiffe, armure, cape, armes principale et secondaire, sort ; clic → retirer / dégainer / changer de sort, glisser-déposer d'une arme ou d'une tenue) et le bonus de la tenue ; à droite des tuiles par section (armes, tenues, sorts, objets, ressources), clic → équiper
@@ -300,6 +303,7 @@ sequenceDiagram
   participant T as PointerTargeting
   participant P as Player
   participant V as Gateway
+  participant O as LoreStone
   participant I as ItemPlacement
   participant Q as Gear
   participant K as SwordCombat
@@ -323,6 +327,7 @@ sequenceDiagram
   S->>T: update → raycast pointeur → player.setDestination() (aucune destination si un panneau est ouvert)
   S->>P: update → rotation + déplacement sur grand cercle, collisions, animation
   S->>V: update → entrée du joueur → emit("travel:started"), aspiration (player.placeAt / warp) → emit("travel:requested") ; sortie après une arrivée ; animation du vortex ou de la faille
+  S->>O: update (planète natale) → cristal et runes animés, proximité du joueur → emit("lore:changed") si besoin
   S->>I: update → animation des objets, aperçu d'emprise devant le joueur → emit("placement:changed") si besoin
   S->>Q: update → recharge de la molette
   S->>K: update → avancée du coup en cours, impact → horde.strike() + secousse caméra
@@ -383,6 +388,8 @@ graph LR
   Merchant -- "merchant:changed" --> Shop
   Merchant -- "merchant:changed" --> Overlay
   Merchant -- "merchant:changed" --> ActionBar
+  LoreStone -- "lore:changed" --> Overlay
+  LoreStone -- "lore:changed" --> ActionBar
   Horde -- "enemy:hit" --> CombatEffects
   Horde -- "enemy:hit" --> Toast
   Horde -- "enemy:killed" --> LootDrops
@@ -503,7 +510,7 @@ Les événements sont déclarés dans [GameEvents.ts](src/game/events/GameEvents
 
 Quand une arme arrive en main depuis le dos (changement, ou mains libérées), `InventoryState` émet `weapon:drawn` : `Gear` fait jouer au personnage le geste `draw` (la main passe par-dessus l'épaule) et `SoundDirector` le bruit de dégainage. Ce n'est pas le cas pour une lance ramassée au sol. `outfit:changed { outfit }` est émis à part. `Gear` (système de la scène) construit les modèles de la tenue (`createItemModel`, dont les constructeurs sont dans `outfitModels.ts`) et les confie au personnage (`Outfitted.dress`, emplacements tête, torse et dos de `CharacterRig`). Il pend aussi en travers du dos, croisées, les armes de l'équipement qui ne sont ni en main ni au sol (`Outfitted.sheathe`, table `SLUNG` : sens et décalage de chaque arme). Il ne reconstruit que ce qui a changé. Une cape écarte un peu les armes du dos, et `CharacterRig` la fait pivoter selon la vitesse de course. La molette passe par `PointerInput.onWheel` : `Gear` cumule le défilement jusqu'à `loadout.wheelThreshold`, puis l'ignore pendant `loadout.switchCooldown` (un pavé tactile continue de défiler après le geste). Le personnage endormi ne change pas d'arme.
 
-**Marchands** : `vendorOf` (catalogue) range chaque objet chez un vendeur (`Vendor`, une clé de `GAME_CONFIG.merchants`) : les objets à poser et les consommables chez la marchande de provisions, les armes et les tenues chez le marchand d'armes. Chaque planète liste ses marchands (`worlds.*.merchants`) et `PlanetScene` crée un `Merchant` par vendeur. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) sous une barre `ItemFilter`, regroupés selon le tri (par catégorie par défaut : `categoryOf`, `CATEGORY_LABELS`), en tuiles dans une grande fenêtre (`wide`) comme l'inventaire ; un clic sélectionne un objet et affiche sa fiche à droite (élément, puissance et effet d'une arme, bonus d'une tenue, coût ligne par ligne avec ce qui est possédé et qui lâche chaque ressource, bouton Acheter / Fabriquer) ; un double-clic achète, et seules les neuf premières tuiles ont une touche (qui achète aussi). `Overlay` crée un `ShopPanel` par vendeur (`PanelId` = `Vendor` | `inventory` | `character` | `appearance`). Tous émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { vendor, canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` tient la liste des marchands à portée, `T` ouvre l'étal du dernier rencontré, et il se referme quand le joueur s'éloigne ; `ActionBar` affiche l'action avec le nom du marchand ; `Shop` refuse un achat hors de portée de son marchand. Chaque marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
+**Marchands** : `vendorOf` (catalogue) range chaque objet chez un vendeur (`Vendor`, une clé de `GAME_CONFIG.merchants`) : les objets à poser et les consommables chez la marchande de provisions, les armes et les tenues chez le marchand d'armes. Chaque planète liste ses marchands (`worlds.*.merchants`) et `PlanetScene` crée un `Merchant` par vendeur. `ShopPanel` affiche les objets d'un vendeur (`VENDOR_ITEMS`) sous une barre `ItemFilter`, regroupés selon le tri (par catégorie par défaut : `categoryOf`, `CATEGORY_LABELS`), en tuiles dans une grande fenêtre (`wide`) comme l'inventaire ; un clic sélectionne un objet et affiche sa fiche à droite (élément, puissance et effet d'une arme, bonus d'une tenue, coût ligne par ligne avec ce qui est possédé et qui lâche chaque ressource, bouton Acheter / Fabriquer) ; un double-clic achète, et seules les neuf premières tuiles ont une touche (qui achète aussi). `Overlay` crée un `ShopPanel` par vendeur (`PanelId` = `Vendor` | `inventory` | `character` | `appearance` | `lore`). Tous émettent le même `shop:purchase-requested` et `Shop` reste le seul service d'achat. `Merchant` émet `merchant:changed { vendor, canTrade }` quand le joueur entre ou sort de sa portée : `Overlay` tient la liste des marchands à portée, `T` ouvre l'étal du dernier rencontré, et il se referme quand le joueur s'éloigne ; `ActionBar` affiche l'action avec le nom du marchand ; `Shop` refuse un achat hors de portée de son marchand. Chaque marchand réutilise `CharacterRig` avec sa propre palette (`CharacterPalette`) et des accessoires attachés au corps (`attach`).
 
 **Consommables** : `kind: "consumable"` (catalogue `ConsumableItem`, `ConsumableId`, `effect`) ; ils s'empilent dans le sac (`isUnique` faux) et ne se prennent pas en main. `InventoryPanel` émet `item:use-requested` ; `Consumables` (service de `Game`, comme `Shop`) vérifie que l'effet sert à quelque chose, puis consomme (`InventoryState.consume`) et applique l'effet, ou répond `item:use-failed`. La métamorphose passe par l'UI : `appearance:edit-started` ouvre `AppearancePanel`, qui demande `appearance:change-requested` ; la potion n'est consommée qu'à ce moment, puis `Consumables` appelle `Looks.reshape` (implémenté par `Game`, propriétaire du profil). `Game` met à jour le profil, émet `appearance:changed` (aussi au démarrage, pour que l'UI connaisse l'apparence), puis, après la frame en cours, reconstruit la scène de la planète courante à partir de son `snapshot()` (comme un voyage, sans portail) et sauvegarde.
 
@@ -600,6 +607,12 @@ Les guides de référence se trouvent dans [.claude/skills/](.claude/skills/) : 
 ## Journal des changements d'architecture
 
 > Chaque modification de l'architecture (nouvelle couche, dossier, service global, convention, changement de flux ou de cycle de vie) est consignée ici, de la plus récente à la plus ancienne.
+
+### 2026-12-18 — Écran titre et Stèle des Anciens
+
+- `ui/start/StartScreen` devient un écran titre de jeu vidéo en quatre étapes (`title` → `menu` → `roster` / `create`, posées sur `data-view` de la racine pour le CSS) : décor animé purement CSS (étoiles, nébuleuse, planète natale, anneau et lune), logo, invite « appuie sur une touche », menu principal navigable au clavier (↑ ↓, Entrée, Échap) avec « Continuer » (dernier personnage joué), plaque de nom sous la figurine.
+- Nouveau dossier `game/world/lore/` : `LoreStone` (système `Updatable`, `Disposable`, inséré après les passages et l'arène), placé par la nouvelle clé `GAME_CONFIG.worlds.*.loreStone` (`{ angle, heading }` ou `null`) et réglé par la nouvelle section `GAME_CONFIG.loreStone`. Sa roche est un obstacle (`Planet.addObstacle`) et la planète laisse une clairière autour (`loreStoneClearing`).
+- Nouvel événement `lore:changed { canRead }` (émis par `LoreStone`, écouté par `Overlay` et `ActionBar`) ; nouveau `PanelId` `"lore"` et nouveau panneau `ui/panels/LorePanel`. La touche `controls.trade` ouvre l'étal du marchand à portée, sinon la stèle.
 
 ### 2026-12-14 — Rareté des armes, effets d'élément et effets légendaires
 

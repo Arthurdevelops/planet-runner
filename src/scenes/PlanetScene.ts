@@ -35,6 +35,7 @@ import { Lighting } from "@/game/world/environment/Lighting";
 import { createStarfield } from "@/game/world/environment/Starfield";
 import { Arena, arenaClearing } from "@/game/world/arena/Arena";
 import { Gateway, gatewayClearing, type Progress } from "@/game/world/gateway/Gateway";
+import { LoreStone, loreStoneClearing } from "@/game/world/lore/LoreStone";
 import { Planet } from "@/game/world/planet/Planet";
 import { randomSeed } from "@/math/random";
 
@@ -67,7 +68,8 @@ export interface PlanetSceneDeps {
 }
 
 /**
- * Composition root of a planet level: builds the world `world` (its look, enemies, merchants, gateways and arena),
+ * Composition root of a planet level: builds the world `world` (its look, enemies, merchants, gateways, arena and
+ * stele),
  * wires dependencies, orders updates.
  */
 export class PlanetScene implements GameScene {
@@ -93,10 +95,12 @@ export class PlanetScene implements GameScene {
 
     const clearings = world.gateways.map((settings) => gatewayClearing(settings, world.radius));
     if (world.arena) clearings.push(arenaClearing(world.arena, world.radius));
+    if (world.loreStone) clearings.push(loreStoneClearing(world.loreStone, world.radius));
     const planet = new Planet(saved?.seed ?? randomSeed(), world, clearings);
     const player = new Player(planet, look, perks);
     const gateways = world.gateways.map((settings) => new Gateway(settings, planet, player, this.camera, events, progress));
     const arena = world.arena ? new Arena(world.arena, planet, events) : null;
+    const loreStone = world.loreStone ? new LoreStone(world.loreStone, planet, player, events) : null;
     // Before anything that reads where the player stands: the camera snaps to it, enemies spawn away from it.
     if (arrival) (gateways.find((gateway) => gateway.destination === arrival) ?? gateways[0]).receive();
     else if (saved) {
@@ -153,12 +157,14 @@ export class PlanetScene implements GameScene {
     );
     for (const merchant of merchants) this.scene.add(merchant.object);
     if (arena) this.scene.add(arena.object);
+    if (loreStone) this.scene.add(loreStone.object);
 
     this.systems = [
       targeting,
       player,
       ...gateways,
       ...(arena ? [arena] : []),
+      ...(loreStone ? [loreStone] : []),
       placement,
       gear,
       combat,
@@ -195,6 +201,7 @@ export class PlanetScene implements GameScene {
       combatEffects,
       horde,
       ...(arena ? [arena] : []),
+      ...(loreStone ? [loreStone] : []),
       sleep,
       loot,
       soundDirector,

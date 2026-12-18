@@ -13,7 +13,8 @@ export const GAME_CONFIG = {
    * radians from the spawn point (the north pole), turned `heading` radians around it, and the planet it leads to;
    * `minLevel`: the character level it opens at (sealed before). `enemies`: how many of each kind roam the planet.
    * `merchants`: the wandering merchants of the planet (see `merchants`).
-   * `arena`: where the final boss waits (see `arena`). `chords`: pad chords of the ambient music, in MIDI notes,
+   * `arena`: where the final boss waits (see `arena`). `loreStone`: where the stele explaining the game stands
+   * (see `loreStone`), or null. `chords`: pad chords of the ambient music, in MIDI notes,
    * looped (the melody picks among their tones).
    */
   worlds: {
@@ -42,6 +43,7 @@ export const GAME_CONFIG = {
         { kind: "titan", angle: 0.6, heading: -1.25, destination: "giant", minLevel: 5 },
       ],
       arena: null,
+      loreStone: { angle: 0.34, heading: 0.62 },
       chords: [
         [53, 57, 60, 64], // Fmaj7
         [48, 55, 59, 64], // Cmaj7
@@ -72,6 +74,7 @@ export const GAME_CONFIG = {
       merchants: [] as const,
       gateways: [{ kind: "rift", angle: 0.3, heading: 0, destination: "home", minLevel: 1 }],
       arena: null,
+      loreStone: null,
       chords: [
         [45, 48, 52, 57], // Am
         [46, 50, 53, 58], // B♭
@@ -102,6 +105,7 @@ export const GAME_CONFIG = {
       merchants: [] as const,
       gateways: [{ kind: "rift", angle: 0.25, heading: 0, destination: "home", minLevel: 1 }],
       arena: { angle: 1.4, heading: Math.PI },
+      loreStone: null,
       chords: [
         [41, 48, 53, 57], // F5 with its third: wide and heroic
         [43, 50, 55, 58], // Gm
@@ -587,6 +591,23 @@ export const GAME_CONFIG = {
    * pillars with four gaps to come in, braziers, and a column of light standing over it, seen from afar.
    * `radius`: of the floor, in world units; `beam`: height of the column of light.
    */
+  /**
+   * The Stele of the Ancients, on the home planet (`worlds.*.loreStone`): a huge carved rock that explains how the
+   * game works. Within `readRadius` of its foot, `controls.trade` opens what it says. Sizes in world units.
+   */
+  loreStone: {
+    width: 2.4, // half-width of the rock
+    height: 6.2,
+    depth: 1.5, // half-depth
+    colliderRadius: 2.3,
+    readRadius: 4.6, // from the stone's center
+    clearance: 4.5, // kept free of trees and rocks around it
+    stoneColor: 0xa49cb2,
+    tabletColor: 0xd9d1c4,
+    mossColor: 0x7fb069,
+    runeColor: 0x7ff3ff,
+    crystalColor: 0x9fd8ff,
+  },
   arena: {
     radius: 12,
     pillars: 20, // around the floor, four of them left out for the gaps

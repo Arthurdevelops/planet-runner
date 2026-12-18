@@ -14,6 +14,7 @@ import { LootFeed } from "./LootFeed";
 import { AppearancePanel } from "./panels/AppearancePanel";
 import { CharacterPanel } from "./panels/CharacterPanel";
 import { InventoryPanel } from "./panels/InventoryPanel";
+import { LorePanel } from "./panels/LorePanel";
 import { DIGIT_KEYS, type Panel } from "./panels/Panel";
 import { ShopPanel } from "./panels/ShopPanel";
 import { PauseMenu } from "./PauseMenu";
@@ -28,7 +29,7 @@ import { Toast } from "./Toast";
  * UI composition root: builds every widget, binds the UI shortcuts and keeps at most one panel open
  * ("panel:changed" tells the game when the character must hold still, and who the player talks to).
  * A merchant's stall only opens next to that merchant (the trade key opens the stall of the last one met), and
- * closes when the player walks away. A metamorphosis potion opens the new looks (`appearance:edit-started`),
+ * closes when the player walks away; the same key reads the Stele of the Ancients at its foot. A metamorphosis potion opens the new looks (`appearance:edit-started`),
  * closed once they are chosen.
  */
 export class Overlay implements Disposable {
@@ -51,6 +52,8 @@ export class Overlay implements Disposable {
   private paused = false;
   /** The merchants the player stands at, the last one met last. */
   private trading: Vendor[] = [];
+  /** The player stands at the foot of the Stele of the Ancients. */
+  private reading = false;
   private readonly unbindKeys: (() => void)[];
   private readonly unsubscribers: (() => void)[];
 
@@ -85,6 +88,7 @@ export class Overlay implements Disposable {
       inventory: new InventoryPanel(container, events, close, controls),
       character: new CharacterPanel(container, events, close, controls),
       appearance: new AppearancePanel(container, events, close),
+      lore: new LorePanel(container, close, controls),
     };
     this.throwGauge = new ThrowGauge(container, events);
     this.toast = new Toast(container, events);
@@ -100,6 +104,7 @@ export class Overlay implements Disposable {
       keyboard.onPress(controls.trade, () => {
         const vendor = this.trading.at(-1);
         if (vendor) this.toggle(vendor);
+        else if (this.reading) this.toggle("lore");
       }),
       keyboard.onPress(controls.close, () => this.back()),
       // Held down: the character stays put until the key goes up.
@@ -120,6 +125,10 @@ export class Overlay implements Disposable {
         this.trading = this.trading.filter((other) => other !== vendor);
         if (canTrade) this.trading.push(vendor);
         else if (this.active === vendor) this.show(null);
+      }),
+      events.on("lore:changed", ({ canRead }) => {
+        this.reading = canRead;
+        if (!canRead && this.active === "lore") this.show(null);
       }),
       events.on("appearance:edit-started", () => this.show("appearance")),
       events.on("appearance:changed", () => {

@@ -11,8 +11,11 @@ import type { SpellId } from "../magic/spells";
 /** Why the player sleeps: by choice in a tent, or knocked out at 0 health. */
 export type SleepReason = "tent" | "faint";
 
-/** Side panels of the UI, one open at a time: a merchant's stall, the inventory, the character, the new looks. */
-export type PanelId = Vendor | "inventory" | "character" | "appearance";
+/**
+ * Side panels of the UI, one open at a time: a merchant's stall, the inventory, the character, the new looks, what
+ * the Stele of the Ancients says.
+ */
+export type PanelId = Vendor | "inventory" | "character" | "appearance" | "lore";
 
 /** The planets of the universe, linked by gateways. */
 export type WorldId = keyof typeof GAME_CONFIG.worlds;
@@ -78,6 +81,8 @@ export type GameEvents = {
   "outfit:changed": { outfit: Outfit };
   /** Whether the player stands close enough to the merchant `vendor` to trade; emitted only when it changes. */
   "merchant:changed": { vendor: Vendor; canTrade: boolean };
+  /** Whether the player stands close enough to the Stele of the Ancients to read it; emitted only when it changes. */
+  "lore:changed": { canRead: boolean };
   /** The UI asks to use up a consumable of the inventory. */
   "item:use-requested": { itemId: ConsumableId };
   /** A consumable was used up (its effect applied). */

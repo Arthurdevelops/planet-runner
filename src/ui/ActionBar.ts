@@ -7,7 +7,7 @@ import { ITEM_ACCENTS, ITEM_ICONS, MOUSE_ICON } from "./icons";
 
 /**
  * Discreet bottom bar listing the actions available right now (contextual key hints: attack, throw or shoot,
- * switch weapons, sleep, trade). The anchor hint is also a button: holding it down does the same as holding its key.
+ * switch weapons, sleep, trade, read the stele). The anchor hint is also a button: holding it down does the same as holding its key.
  */
 export class ActionBar implements Disposable {
   private readonly root = el("div", "action-bar");
@@ -23,6 +23,8 @@ export class ActionBar implements Disposable {
   private readonly tradeLabel = el("span");
   /** The merchants the player stands at, the last one met last (the trade key opens its stall). */
   private trading: Vendor[] = [];
+  /** At the foot of the Stele of the Ancients: the trade key reads it (when no merchant is at hand). */
+  private reading = false;
   private readonly moveLabel = el("span", undefined, "Se déplacer");
   private readonly anchor = el("button", "action action--button");
   private readonly anchorLabel = el("span");
@@ -107,12 +109,21 @@ export class ActionBar implements Disposable {
       events.on("merchant:changed", ({ vendor, canTrade }) => {
         this.trading = this.trading.filter((other) => other !== vendor);
         if (canTrade) this.trading.push(vendor);
-        const last = this.trading.at(-1);
-        this.trade.hidden = !last;
-        if (last) this.tradeLabel.textContent = GAME_CONFIG.merchants[last].label;
+        this.updateTrade();
+      }),
+      events.on("lore:changed", ({ canRead }) => {
+        this.reading = canRead;
+        this.updateTrade();
       }),
       events.on("anchor:changed", ({ anchored }) => this.setAnchored(anchored)),
     ];
+  }
+
+  /** The trade key opens the stall of the last merchant met, or else reads the stele. */
+  private updateTrade(): void {
+    const last = this.trading.at(-1);
+    this.trade.hidden = !last && !this.reading;
+    this.tradeLabel.textContent = last ? GAME_CONFIG.merchants[last].label : "Lire la stèle";
   }
 
   setPanelOpen(open: boolean): void {
